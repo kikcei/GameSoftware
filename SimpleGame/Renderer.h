@@ -1,35 +1,31 @@
 #pragma once
+#include <vector>
+#include "Dependencies/glew.h"
 
-#include <string>
-#include <cstdlib>
-#include <fstream>
-#include <iostream>
+struct Point { float x, y; };
+struct Color { float r, g, b, a; Color(float R, float G, float B, float A = 1) : r(R), g(G), b(B), a(A) {} };
 
-#include "Dependencies\glew.h"
-
+// Screen-space triangle batch. Coordinates start at the top-left, in pixels.
 class Renderer
 {
 public:
-	Renderer(int windowSizeX, int windowSizeY);
-	~Renderer();
-
-	bool IsInitialized();
-	void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
-
+    Renderer(int width, int height);
+    ~Renderer();
+    bool IsInitialized() const { return program != 0 && vao != 0 && vbo != 0; }
+    void Resize(int width, int height);
+    void Begin();
+    void Flush();
+    void Triangle(Point a, Point b, Point c, Color color);
+    void Quad(Point a, Point b, Point c, Point d, Color color);
+    void Rect(float x, float y, float w, float h, Color color);
+    void Ellipse(float x, float y, float rx, float ry, Color color);
+    void Line(Point a, Point b, float thickness, Color color);
+    void Text(float x, float y, const char* text, Color color);
+    void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
 private:
-	void Initialize(int windowSizeX, int windowSizeY);
-	bool ReadFile(char* filename, std::string *target);
-	void AddShader(GLuint ShaderProgram, const char* pShaderText, GLenum ShaderType);
-	GLuint CompileShaders(char* filenameVS, char* filenameFS);
-	void CreateVertexBufferObjects();
-	void GetGLPosition(float x, float y, float *newX, float *newY);
-
-	bool m_Initialized = false;
-	
-	unsigned int m_WindowSizeX = 0;
-	unsigned int m_WindowSizeY = 0;
-
-	GLuint m_VBORect = 0;
-	GLuint m_SolidRectShader = 0;
+    struct Vertex { float x, y, r, g, b, a; };
+    std::vector<Vertex> vertices;
+    GLuint program = 0, vao = 0, vbo = 0;
+    GLint viewportUniform = -1;
+    int width = 1, height = 1;
 };
-

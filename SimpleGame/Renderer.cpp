@@ -1,196 +1,136 @@
 #include "stdafx.h"
 #include "Renderer.h"
+#include "Dependencies/freeglut.h"
+#include <cmath>
+#include <iostream>
 
-Renderer::Renderer(int windowSizeX, int windowSizeY)
+namespace {
+GLuint Shader(GLenum type, const char* source)
 {
-	Initialize(windowSizeX, windowSizeY);
+    GLuint shader = glCreateShader(type);
+    if (!shader) return 0;
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[2048] = {};
+        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+        std::cerr << "Shader compilation failed: " << log << '\n';
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
 }
 
+Renderer::Renderer(int w, int h)
+{
+    Resize(w, h);
+    // Embedded prototype shaders remove dependencies on the process working directory.
+    const char* vs = "#version 330\nlayout(location=0) in vec2 position;\n"
+        "layout(location=1) in vec4 color; uniform vec2 viewport; out vec4 tint;\n"
+        "void main(){gl_Position=vec4(position.x*2.0/viewport.x-1.0,"
+        "1.0-position.y*2.0/viewport.y,0,1);tint=color;}";
+    const char* fs = "#version 330\nin vec4 tint; out vec4 outputColor;\n"
+        "void main(){outputColor=tint;}";
+    GLuint vertex = Shader(GL_VERTEX_SHADER, vs);
+    GLuint fragment = Shader(GL_FRAGMENT_SHADER, fs);
+    if (!vertex || !fragment) {
+        if (vertex) glDeleteShader(vertex);
+        if (fragment) glDeleteShader(fragment);
+        return;
+    }
+    program = glCreateProgram();
+    if (program) {
+        glAttachShader(program, vertex);
+        glAttachShader(program, fragment);
+        glLinkProgram(program);
+        GLint ok = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            char log[2048] = {};
+            glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+            std::cerr << "Shader link failed: " << log << '\n';
+            glDeleteProgram(program);
+            program = 0;
+        }
+    }
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+    if (!program) return;
+    viewportUniform = glGetUniformLocation(program, "viewport");
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(2 * sizeof(float)));
+    glBindVertexArray(0);
+    vertices.reserve(100000);
+}
 
 Renderer::~Renderer()
 {
+    if (vbo) glDeleteBuffers(1, &vbo);
+    if (vao) glDeleteVertexArrays(1, &vao);
+    if (program) glDeleteProgram(program);
 }
-
-void Renderer::Initialize(int windowSizeX, int windowSizeY)
+void Renderer::Resize(int w, int h) { width = w > 0 ? w : 1; height = h > 0 ? h : 1; glViewport(0, 0, width, height); }
+void Renderer::Begin()
 {
-	//Set window size
-	m_WindowSizeX = windowSizeX;
-	m_WindowSizeY = windowSizeY;
-
-	//Load shaders
-	m_SolidRectShader = CompileShaders("./Shaders/SolidRect.vs", "./Shaders/SolidRect.fs");
-	
-	//Create VBOs
-	CreateVertexBufferObjects();
-
-	if (m_SolidRectShader > 0 && m_VBORect > 0)
-	{
-		m_Initialized = true;
-	}
+    vertices.clear();
+    glClearColor(.055f, .075f, .095f, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
-
-bool Renderer::IsInitialized()
+void Renderer::Flush()
 {
-	return m_Initialized;
+    if (vertices.empty() || !IsInitialized()) return;
+    glUseProgram(program);
+    glUniform2f(viewportUniform, static_cast<float>(width), static_cast<float>(height));
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), vertices.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    glBindVertexArray(0);
+    glUseProgram(0);
+    vertices.clear();
 }
-
-void Renderer::CreateVertexBufferObjects()
+void Renderer::Triangle(Point a, Point b, Point c, Color t)
 {
-	float rect[]
-		=
-	{
-		-1.f / m_WindowSizeX, -1.f / m_WindowSizeY, 0.f, -1.f / m_WindowSizeX, 1.f / m_WindowSizeY, 0.f, 1.f / m_WindowSizeX, 1.f / m_WindowSizeY, 0.f, //Triangle1
-		-1.f / m_WindowSizeX, -1.f / m_WindowSizeY, 0.f,  1.f / m_WindowSizeX, 1.f / m_WindowSizeY, 0.f, 1.f / m_WindowSizeX, -1.f / m_WindowSizeY, 0.f, //Triangle2
-	};
-
-	glGenBuffers(1, &m_VBORect);
-	glBindBuffer(GL_ARRAY_BUFFER, m_VBORect);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(rect), rect, GL_STATIC_DRAW);
+    for (Point p : {a,b,c}) vertices.push_back({p.x,p.y,t.r,t.g,t.b,t.a});
 }
-
-void Renderer::AddShader(GLuint ShaderProgram, const char* pShaderText, GLenum ShaderType)
+void Renderer::Quad(Point a, Point b, Point c, Point d, Color t) { Triangle(a,b,c,t); Triangle(a,c,d,t); }
+void Renderer::Rect(float x,float y,float w,float h,Color t) { Quad({x,y},{x+w,y},{x+w,y+h},{x,y+h},t); }
+void Renderer::Ellipse(float x,float y,float rx,float ry,Color t)
 {
-	//쉐이더 오브젝트 생성
-	GLuint ShaderObj = glCreateShader(ShaderType);
-
-	if (ShaderObj == 0) {
-		fprintf(stderr, "Error creating shader type %d\n", ShaderType);
-	}
-
-	const GLchar* p[1];
-	p[0] = pShaderText;
-	GLint Lengths[1];
-
-	size_t slen = strlen(pShaderText);
-	if (slen > INT_MAX) {
-		// Handle error
-	}
-	GLint len = (GLint)slen;
-
-	Lengths[0] = len;
-	//쉐이더 코드를 쉐이더 오브젝트에 할당
-	glShaderSource(ShaderObj, 1, p, Lengths);
-
-	//할당된 쉐이더 코드를 컴파일
-	glCompileShader(ShaderObj);
-
-	GLint success;
-	// ShaderObj 가 성공적으로 컴파일 되었는지 확인
-	glGetShaderiv(ShaderObj, GL_COMPILE_STATUS, &success);
-	if (!success) {
-		GLchar InfoLog[1024];
-
-		//OpenGL 의 shader log 데이터를 가져옴
-		glGetShaderInfoLog(ShaderObj, 1024, NULL, InfoLog);
-		fprintf(stderr, "Error compiling shader type %d: '%s'\n", ShaderType, InfoLog);
-		printf("%s \n", pShaderText);
-	}
-
-	// ShaderProgram 에 attach!!
-	glAttachShader(ShaderProgram, ShaderObj);
+    const int segments = 24;
+    for (int i=0;i<segments;++i) {
+        float a=i*6.2831853f/segments, b=(i+1)*6.2831853f/segments;
+        Triangle({x,y},{x+std::cos(a)*rx,y+std::sin(a)*ry},{x+std::cos(b)*rx,y+std::sin(b)*ry},t);
+    }
 }
-
-bool Renderer::ReadFile(char* filename, std::string *target)
+void Renderer::Line(Point a,Point b,float thickness,Color t)
 {
-	std::ifstream file(filename);
-	if (file.fail())
-	{
-		std::cout << filename << " file loading failed.. \n";
-		file.close();
-		return false;
-	}
-	std::string line;
-	while (getline(file, line)) {
-		target->append(line.c_str());
-		target->append("\n");
-	}
-	return true;
+    float dx=b.x-a.x,dy=b.y-a.y,len=std::sqrt(dx*dx+dy*dy);
+    if (len<.001f) return;
+    float nx=-dy/len*thickness*.5f,ny=dx/len*thickness*.5f;
+    Quad({a.x+nx,a.y+ny},{b.x+nx,b.y+ny},{b.x-nx,b.y-ny},{a.x-nx,a.y-ny},t);
 }
-
-GLuint Renderer::CompileShaders(char* filenameVS, char* filenameFS)
+void Renderer::Text(float x,float y,const char* text,Color t)
 {
-	GLuint ShaderProgram = glCreateProgram(); //빈 쉐이더 프로그램 생성
-
-	if (ShaderProgram == 0) { //쉐이더 프로그램이 만들어졌는지 확인
-		fprintf(stderr, "Error creating shader program\n");
-	}
-
-	std::string vs, fs;
-
-	//shader.vs 가 vs 안으로 로딩됨
-	if (!ReadFile(filenameVS, &vs)) {
-		printf("Error compiling vertex shader\n");
-		return -1;
-	};
-
-	//shader.fs 가 fs 안으로 로딩됨
-	if (!ReadFile(filenameFS, &fs)) {
-		printf("Error compiling fragment shader\n");
-		return -1;
-	};
-
-	// ShaderProgram 에 vs.c_str() 버텍스 쉐이더를 컴파일한 결과를 attach함
-	AddShader(ShaderProgram, vs.c_str(), GL_VERTEX_SHADER);
-
-	// ShaderProgram 에 fs.c_str() 프레그먼트 쉐이더를 컴파일한 결과를 attach함
-	AddShader(ShaderProgram, fs.c_str(), GL_FRAGMENT_SHADER);
-
-	GLint Success = 0;
-	GLchar ErrorLog[1024] = { 0 };
-
-	//Attach 완료된 shaderProgram 을 링킹함
-	glLinkProgram(ShaderProgram);
-
-	//링크가 성공했는지 확인
-	glGetProgramiv(ShaderProgram, GL_LINK_STATUS, &Success);
-
-	if (Success == 0) {
-		// shader program 로그를 받아옴
-		glGetProgramInfoLog(ShaderProgram, sizeof(ErrorLog), NULL, ErrorLog);
-		std::cout << filenameVS << ", " << filenameFS << " Error linking shader program\n" << ErrorLog;
-		return -1;
-	}
-
-	glValidateProgram(ShaderProgram);
-	glGetProgramiv(ShaderProgram, GL_VALIDATE_STATUS, &Success);
-	if (!Success) {
-		glGetProgramInfoLog(ShaderProgram, sizeof(ErrorLog), NULL, ErrorLog);
-		std::cout << filenameVS << ", " << filenameFS << " Error validating shader program\n" << ErrorLog;
-		return -1;
-	}
-
-	glUseProgram(ShaderProgram);
-	std::cout << filenameVS << ", " << filenameFS << " Shader compiling is done.";
-
-	return ShaderProgram;
+    Flush();
+    // FreeGLUT bitmap text uses the explicitly requested compatibility context.
+    glColor4f(t.r,t.g,t.b,t.a);
+    glWindowPos2f(x,static_cast<float>(height)-y);
+    for (const char* p=text;*p;++p) glutBitmapCharacter(GLUT_BITMAP_8_BY_13,*p);
 }
-
-void Renderer::DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a)
+void Renderer::DrawSolidRect(float x,float y,float,float size,float r,float g,float b,float a)
 {
-	float newX, newY;
-
-	GetGLPosition(x, y, &newX, &newY);
-
-	//Program select
-	glUseProgram(m_SolidRectShader);
-
-	glUniform4f(glGetUniformLocation(m_SolidRectShader, "u_Trans"), newX, newY, 0, size);
-	glUniform4f(glGetUniformLocation(m_SolidRectShader, "u_Color"), r, g, b, a);
-
-	int attribPosition = glGetAttribLocation(m_SolidRectShader, "a_Position");
-	glEnableVertexAttribArray(attribPosition);
-	glBindBuffer(GL_ARRAY_BUFFER, m_VBORect);
-	glVertexAttribPointer(attribPosition, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
-
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-
-	glDisableVertexAttribArray(attribPosition);
-
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-}
-
-void Renderer::GetGLPosition(float x, float y, float *newX, float *newY)
-{
-	*newX = x * 2.f / m_WindowSizeX;
-	*newY = y * 2.f / m_WindowSizeY;
+    Rect(width*.5f+x-size*.5f,height*.5f-y-size*.5f,size,size,Color(r,g,b,a));
 }

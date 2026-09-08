@@ -1,0 +1,18 @@
+Runtime dependency repair (2026-09-08)
+
+The supplied import libraries are x86. The machine's System32 and SysWOW64
+copies of freeglut.dll and glew32.dll were both x64 (PE machine 0x8664).
+The user reported startup failure 0xc000007b after an x86 build.
+
+App-local x86 (PE machine 0x014C) DLLs are now included:
+- freeglut.dll: local Downloads/freeglut/bin, FreeGLUT 3.0.0 MSVC package.
+- glew32.dll: local Downloads/glew-2.1.0-win32/glew-2.1.0/bin/Release/Win32.
+
+The corresponding import libraries in these local packages have exactly the
+same SHA-256 hashes as the project's existing import libraries:
+freeglut.lib: 6ED233488B42D8E0AB5A533EEDAE19A28FEE51962C810E887C44779393A03BDE
+glew32.lib: 79B338B7F54C7D41A12C735812B260115672E05C0917FD30EF61C739B6A1994C
+
+License notices: freeglut-LICENSE.txt and glew-LICENSE.txt.
+The existing post-build copy target deploys these DLLs beside the executable.
+System DLLs were not modified. No build or execution was performed.
