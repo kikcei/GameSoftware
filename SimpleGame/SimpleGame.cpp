@@ -45,6 +45,20 @@ void KeyDown(unsigned char key,int,int) {
     keys[key]=true;
 }
 void KeyUp(unsigned char key,int,int) {keys[Lower(key)]=false;}
+void SpecialKey(int key,int,int) {
+    if(!renderer) return;
+    auto& fx=renderer->Effects().settings;
+    switch(key) {
+    case GLUT_KEY_F1: fx.enabled=!fx.enabled;break;
+    case GLUT_KEY_F2: fx.bloom=!fx.bloom;break;
+    case GLUT_KEY_F3: fx.vignette=!fx.vignette;break;
+    case GLUT_KEY_F4: fx.edgeBlur=!fx.edgeBlur;break;
+    case GLUT_KEY_F5: fx.exposure=(std::max)(.25f,fx.exposure-.1f);break;
+    case GLUT_KEY_F6: fx.exposure=(std::min)(3.f,fx.exposure+.1f);break;
+    case GLUT_KEY_F7: fx=PostProcessing::Settings();break;
+    }
+    glutPostRedisplay();
+}
 void Tick(int) {
     if(!renderer) return;
     auto now=Clock::now();
@@ -83,6 +97,7 @@ int main(int argc,char** argv)
     glutReshapeFunc(Resize);
     glutKeyboardFunc(KeyDown);
     glutKeyboardUpFunc(KeyUp);
+    glutSpecialFunc(SpecialKey);
     glutCloseFunc(Cleanup); // Release GPU objects while the context still exists.
     glutIgnoreKeyRepeat(1);
     lastTick=Clock::now();

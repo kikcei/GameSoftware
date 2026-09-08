@@ -141,11 +141,9 @@ class Prototype
             int mood=inherited ? legacy.people[o.successor].life.mood : legacy.current.mood;
             Color feeling=mood==1 ? Color(.62f,.51f,.83f) : (mood==2 ? Color(.96f,.72f,.35f) : Color(.65f,.94f,.78f));
             if(inherited) {
-                r.Ellipse(x,y-24*s,25*s,35*s,Color(.25f,.80f,.70f,.10f));
-                Diamond(r,{x,y-61*s},4*s,7*s,feeling);
+                Diamond(r,{x,y-61*s},4*s,7*s,Color(feeling.r,feeling.g,feeling.b,1,2.5f));
             }
             // Cloaked traveler with a staff and warm lantern.
-            r.Ellipse(x,y,12*s,5*s,Color(.65f,.77f,.62f,.4f));
             r.Line({x-5*s,y-4*s},{x-6*s,y-14*s},4*s,Color(.17f,.19f,.22f));
             r.Line({x+5*s,y-4*s},{x+4*s,y-14*s},4*s,Color(.17f,.19f,.22f));
             r.Triangle({x,y-44*s},{x-15*s,y-9*s},{x+14*s,y-9*s},inherited?Color(.24f,.58f,.52f):Color(.48f,.28f,.35f));
@@ -153,8 +151,8 @@ class Prototype
             r.Ellipse(x,y-40*s,9*s,10*s,Color(.18f,.15f,.23f));
             r.Rect(x-4*s,y-42*s,8*s,7*s,Color(.76f,.64f,.48f));
             r.Line({x+19*s,y},{x+19*s,y-49*s},3*s,Color(.59f,.44f,.28f));
-            r.Ellipse(x+19*s,y-43*s,13*s,13*s,Color(1,.62f,.23f,.12f));
-            r.Ellipse(x+19*s,y-43*s,4*s,5*s,feeling);
+            // Only the lamp core emits; its halo is produced by post-processing.
+            r.Ellipse(x+19*s,y-43*s,4*s,5*s,Color(feeling.r,feeling.g,feeling.b,1,4.f));
         } else if(o.kind==Tree) {
             r.Rect(x-4*s,y-33*s,8*s,33*s,Color(.24f,.20f,.17f));
             for(int k=0;k<3;++k) {
@@ -169,7 +167,9 @@ class Prototype
             r.Quad({x-6*s,y-83*s},{x+31*s,y-65*s},{x+44*s,y-56*s},{x+8*s,y-43*s},Color(.23f,.17f,.22f));
             r.Line({x-32*s,y-17*s},{x-32*s,y-54*s},3*s,Color(.19f,.17f,.17f));
             r.Line({x-2*s,y},{x-2*s,y-37*s},3*s,Color(.19f,.17f,.17f));
-            r.Rect(x-25*s,y-39*s,10*s,14*s,Color(.91f,.65f,.31f));
+            r.Rect(x-25*s,y-39*s,10*s,14*s,Color(.95f,.70f,.36f,1,3.f));
+            r.Line({x-20*s,y-39*s},{x-20*s,y-25*s},1.5f*s,Color(.20f,.17f,.14f));
+            r.Line({x-25*s,y-32*s},{x-15*s,y-32*s},1.5f*s,Color(.20f,.17f,.14f));
             r.Quad({x+10*s,y-3*s},{x+22*s,y-9*s},{x+22*s,y-34*s},{x+10*s,y-28*s},Color(.12f,.14f,.16f));
             r.Rect(x+23*s,y-85*s,8*s,22*s,Color(.30f,.29f,.28f));
         } else if(o.kind==Grave) {
@@ -178,22 +178,19 @@ class Prototype
             r.Line({x,y-26*s},{x,y-9*s},2*s,Color(.20f,.28f,.28f));
             r.Line({x-4*s,y-21*s},{x+4*s,y-21*s},2*s,Color(.20f,.28f,.28f));
         } else if(o.kind==Crystal) {
-            r.Ellipse(x,y-5*s,18*s,9*s,Color(.28f,.75f,.65f,.12f));
-            r.Triangle({x,y-24*s},{x-7*s,y-4*s},{x,y},Color(.43f,.86f,.77f));
+            r.Triangle({x,y-24*s},{x-7*s,y-4*s},{x,y},Color(.43f,.86f,.77f,1,2.8f));
             r.Triangle({x,y-24*s},{x,y},{x+8*s,y-6*s},Color(.21f,.48f,.53f));
         } else if(o.kind==Altar) {
             Diamond(r,{x,y},37*s,18*s,Color(.24f,.28f,.30f));
-            r.Ellipse(x,y-4*s,29*s,13*s,Color(.32f,.67f,.59f,.22f));
             for(int k=0;k<12;++k) {
                 float a=k*6.2831853f/12;
                 r.Line({x+std::cos(a)*22*s,y-5*s+std::sin(a)*10*s},
-                    {x+std::cos(a)*27*s,y-5*s+std::sin(a)*13*s},2*s,Color(.59f,.82f,.68f));
+                    {x+std::cos(a)*27*s,y-5*s+std::sin(a)*13*s},2*s,Color(.59f,.82f,.68f,1,1.4f));
             }
             r.Rect(x-10*s,y-30*s,20*s,23*s,Color(.31f,.35f,.36f));
             Diamond(r,{x,y-30*s},15*s,7*s,Color(.49f,.51f,.46f));
             float fy=y-(47+std::sin(time*1.6f)*3)*s;
-            r.Ellipse(x,fy,22*s,24*s,Color(.40f,.83f,.73f,.07f));
-            Diamond(r,{x,fy},7*s,13*s,Color(.57f,.88f,.76f));
+            Diamond(r,{x,fy},7*s,13*s,Color(.57f,.88f,.76f,1,4.f));
         }
     }
     void DrawInterface(Renderer& r) {
@@ -203,8 +200,8 @@ class Prototype
             std::string fitted=text.substr(0,count);r.Text(x,y,fitted.c_str(),color);
         };
         float panel=(std::min)(358.f,width-40.f);
-        r.Rect(20,20,panel,156,Color(.045f,.065f,.08f,.94f));
-        r.Rect(20,20,3,156,accent);
+        r.Rect(20,20,panel,210,Color(.045f,.065f,.08f,.94f));
+        r.Rect(20,20,3,210,accent);
         label(36,43,"THE UNWRITTEN / INHERITANCE",ink,panel-28);
         label(36,65,"ONE DEATH. ONE NEW LIFE.",accent,panel-28);
         std::ostringstream line;
@@ -215,10 +212,17 @@ class Prototype
         line.str("");line.clear();line<<"TRAVEL "<<static_cast<int>(legacy.current.distance)<<"   CRYSTALS "<<legacy.current.gathered;
         label(36,135,line.str(),muted,panel-28);
         label(36,157,"1 Calm / 2 Grief / 3 Resolve",muted,panel-28);
+        const auto& fx=r.Effects().settings;
+        line.str("");line.clear();
+        line<<"POST "<<(r.Effects().IsReady()?(fx.enabled?"ON":"OFF"):"UNAVAILABLE")
+            <<" / EXP "<<std::fixed<<std::setprecision(2)<<fx.exposure;
+        label(36,179,line.str(),accent,panel-28);
+        label(36,199,std::string("BLOOM ")+(fx.bloom?"ON":"OFF")+" / VIG "+(fx.vignette?"ON":"OFF")+" / BLUR "+(fx.edgeBlur?"ON":"OFF"),muted,panel-28);
+        label(36,217,"F1-4 toggle / F5-6 exp / F7 reset",muted,panel-28);
 
-        if(showJournal && height>490) {
+        if(showJournal && height>490 && (width>=820 || height>670)) {
             float w=(std::min)(374.f,width-40.f),x=width>=820 ? width-w-20.f : 20.f;
-            float y=width>=820 ? 20.f : 186.f;
+            float y=width>=820 ? 20.f : 240.f;
             r.Rect(x,y,w,204,Color(.045f,.065f,.08f,.96f));r.Rect(x,y,3,204,accent);
             label(x+16,y+24,"MEMORY / [ ] BROWSE / J CLOSE",accent,w-30);
             int index=selected>=0 ? selected : static_cast<int>(legacy.people.size())-1;
@@ -373,6 +377,7 @@ public:
                it->first.second<chunkY-keep || it->first.second>chunkY+keep) it=chunks.erase(it);
             else ++it;
         }
+        r.FinishScene();
         DrawInterface(r);
         r.Flush();
     }
