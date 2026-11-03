@@ -3,6 +3,10 @@
 ###############################################################################
 * text=auto
 
+# Preserve upstream source bytes for provenance checks.
+SimpleGame/Dependencies/GLFW/3.5.1/** -text
+SimpleGame/Dependencies/GLEW/2.1.0/** -text
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

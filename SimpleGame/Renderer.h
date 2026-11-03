@@ -2,7 +2,7 @@
 #include <vector>
 #include <array>
 #include <cstddef>
-#include "Dependencies/glew.h"
+#include <GL/glew.h>
 #include "PostProcessing.h"
 #include "Actor.h"
 #include "FontAtlas.h"

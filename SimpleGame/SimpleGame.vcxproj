@@ -94,8 +94,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>$(ProjectDir)Dependencies;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);opengl32.lib;freeglut.lib;glew32.lib;</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -109,8 +108,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>$(ProjectDir)Dependencies\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);freeglut.lib;glew32.lib;</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -128,8 +126,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>$(ProjectDir)Dependencies;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);freeglut.lib;glew32.lib;</AdditionalDependencies>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -147,8 +144,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);freeglut.lib;glew32.lib;</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(ProjectDir)Dependencies\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;%(AdditionalDependencies);</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup>
@@ -213,22 +209,35 @@
     <None Include="Shaders\BloomFilter.fs" />
     <None Include="Shaders\Composite.fs" />
   </ItemGroup>
+  <Import Project="Dependencies\GraphicsDependencies.props" />
+  <ItemGroup>
+    <ProjectReference Include="Dependencies\GLFW\GLFW.vcxproj">
+      <Project>{4133DD91-86D3-41A5-B4D6-10CFBF128A54}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="Dependencies\GLEW\GLEW.vcxproj">
+      <Project>{69561472-738C-4B09-BD0A-C681B902F1CF}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <None Include="Dependencies\GraphicsDependencies.props" />
+    <None Include="Dependencies\StaticLibrary.props" />
+    <Text Include="..\GLFW_전환_및_빌드_안내.txt" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <Target Name="CheckPrototypeLibraries" BeforeTargets="PrepareForBuild" Condition="'$(Platform)'=='x64'">
-    <Error Condition="!Exists('$(ProjectDir)Dependencies\x64\freeglut.lib') Or !Exists('$(ProjectDir)Dependencies\x64\glew32.lib')" Text="The bundled libraries are Win32. Select x86 in the solution platform (Win32 in project settings), or provide x64 freeglut.lib and glew32.lib in Dependencies\x64." />
-  </Target>
   <Target Name="CopyPrototypeRuntime" AfterTargets="Build">
     <ItemGroup>
-      <PrototypeRuntime Include="$(ProjectDir)Dependencies\*.dll" Condition="'$(Platform)'=='Win32'" />
-      <PrototypeRuntime Include="$(ProjectDir)Dependencies\x64\*.dll" Condition="'$(Platform)'=='x64'" />
       <PrototypeShader Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
       <PrototypeModel Include="$(ProjectDir)..\Assets\**\*.glb;$(ProjectDir)..\Assets\**\*.json" />
     </ItemGroup>
-    <Copy SourceFiles="@(PrototypeRuntime)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'@(PrototypeRuntime)'!=''" />
     <MakeDir Directories="$(TargetDir)Shaders" />
     <Copy SourceFiles="@(PrototypeShader)" DestinationFolder="$(TargetDir)Shaders" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)ModelAssets.json" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeModel)" DestinationFiles="@(PrototypeModel->'$(TargetDir)Assets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(TargetDir)Licenses" />
+    <Copy SourceFiles="$(ProjectDir)Dependencies\GLFW\3.5.1\LICENSE.md" DestinationFiles="$(TargetDir)Licenses\GLFW-LICENSE.md" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Dependencies\GLEW\2.1.0\LICENSE.txt" DestinationFiles="$(TargetDir)Licenses\GLEW-LICENSE.txt" SkipUnchangedFiles="true" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

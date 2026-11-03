@@ -364,6 +364,9 @@ FodyWeavers.xsd
 # Generated renderer disk cache
 MeshCache/
 
+# Vendored GLFW/GLEW build outputs; upstream sources remain tracked.
+SimpleGame/Dependencies/.build/
+
 # Generated world monitoring snapshots and received messages
 **/Monitoring/snapshot.json
 **/Monitoring/snapshot.json.*.tmp

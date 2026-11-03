@@ -10,8 +10,9 @@ but WITHOUT ANY WARRANTY.
 #define NOMINMAX
 #endif
 #include <Windows.h>
-#include "Dependencies/glew.h"
-#include "Dependencies/freeglut.h"
+#include <GL/glew.h>
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
 #include "Renderer.h"
 #include "Prototype.h"
 #include "RenderDiagnostics.h"
@@ -20,18 +21,79 @@ but WITHOUT ANY WARRANTY.
 #include <iomanip>
 #include <limits>
 #include <sstream>
+#include <cstring>
+#include <cstdlib>
+#include <memory>
+#include <stdexcept>
+#include <cmath>
 
 namespace
 {
     Renderer* renderer = nullptr;
     Prototype world;
-    bool keys[256] = {};
+    bool keys[GLFW_KEY_LAST + 1] = {};
     using Clock = std::chrono::steady_clock;
     auto lastTick = Clock::now();
+    bool focused = true, iconified = false, resizePending = true, resetSchedule = true;
+    int framebufferWidth = 1280, framebufferHeight = 800;
 
-    unsigned char Lower(unsigned char key)
+    struct LoopOptions
     {
-        return key >= 'A' && key <= 'Z' ? key - 'A' + 'a' : key;
+        int swapInterval = 1;
+        double targetFps = 60;
+    };
+
+    struct LoopMetrics
+    {
+        double eventMs = 0, updateMs = 0, waitMs = 0, targetFps = 0;
+        bool focused = true, resumed = false;
+        int swapInterval = 1;
+    };
+
+    double Milliseconds(Clock::time_point start, Clock::time_point end)
+    {
+        return std::chrono::duration<double, std::milli>(end - start).count();
+    }
+
+    void ClearKeys()
+    {
+        for (bool& key : keys)
+        {
+            key = false;
+        }
+    }
+
+    LoopOptions ReadOptions(int argc, char** argv)
+    {
+        LoopOptions options;
+        for (int i = 1; i < argc; ++i)
+        {
+            if (std::strcmp(argv[i], "--vsync=0") == 0)
+            {
+                options.swapInterval = 0;
+            }
+            else if (std::strcmp(argv[i], "--vsync=1") == 0)
+            {
+                options.swapInterval = 1;
+            }
+            else if (std::strncmp(argv[i], "--fps=", 6) == 0)
+            {
+                const char* value = argv[i] + 6;
+                char* end = nullptr;
+                const double fps = std::strtod(value, &end);
+                if (!*value || !end || *end || !std::isfinite(fps) || fps < 0 || fps > 1000 ||
+                    (fps > 0 && fps < 1))
+                {
+                    throw std::invalid_argument("--fps 값은 0(무제한) 또는 1~1000이어야 합니다.");
+                }
+                options.targetFps = fps;
+            }
+            else
+            {
+                throw std::invalid_argument("지원 인자: --vsync=0|1 --fps=0|1..1000");
+            }
+        }
+        return options;
     }
 
     void Cleanup()
@@ -47,7 +109,7 @@ namespace
 
     // Count every frame; rate-limit console I/O to avoid profiling the logger itself.
     void LogFrame(const Renderer::FrameStats& stats, double drawMilliseconds,
-                  double swapMilliseconds)
+                  double swapMilliseconds, const LoopMetrics& loop)
     {
         const double renderMilliseconds = drawMilliseconds + swapMilliseconds;
         static auto windowStart =
@@ -61,6 +123,15 @@ namespace
         static unsigned long long frameNumber = 0;
         static auto lastFrame = windowStart;
         const auto frameEnd = Clock::now();
+        if (loop.resumed)
+        {
+            windowStart = frameEnd;
+            frames = 0;
+            drawSum = 0;
+            renderSum = 0;
+            minimum = (std::numeric_limits<unsigned>::max)();
+            maximum = 0;
+        }
         const double frameInterval =
             std::chrono::duration<double, std::milli>(frameEnd - lastFrame).count();
         lastFrame = frameEnd;
@@ -80,7 +151,9 @@ namespace
             << stats.models.drawCalls << ',' << stats.models.instances << ','
             << stats.models.triangles << ',' << stats.models.meshUploads << ','
             << stats.models.poseEvaluations << ',' << stats.models.poseCacheHits << ','
-            << stats.models.uploadBytes << '\n';
+            << stats.models.uploadBytes << ',' << loop.eventMs << ',' << loop.updateMs << ','
+            << loop.waitMs << ',' << loop.targetFps << ',' << loop.swapInterval << ','
+            << loop.focused << ',' << loop.resumed << '\n';
         RenderDiagnostics::Get().Frame(csv.str());
         ++frames;
         drawSum += stats.DrawCalls();
@@ -124,18 +197,18 @@ namespace
         maximum = 0;
     }
 
-    void Display()
+    void Display(GLFWwindow* window, const LoopMetrics& loop)
     {
         if (renderer)
         {
             const auto start = Clock::now();
             world.Draw(*renderer);
             const auto drawn = Clock::now();
-            glutSwapBuffers();
+            glfwSwapBuffers(window);
             const auto swapped = Clock::now();
             LogFrame(renderer->Stats(),
                      std::chrono::duration<double, std::milli>(drawn - start).count(),
-                     std::chrono::duration<double, std::milli>(swapped - drawn).count());
+                     std::chrono::duration<double, std::milli>(swapped - drawn).count(), loop);
         }
     }
 
@@ -149,70 +222,68 @@ namespace
         world.Resize(w, h);
     }
 
-    void KeyDown(unsigned char key, int, int)
+    void KeyDown(GLFWwindow* window, int key)
     {
-        key = Lower(key);
-
         if (!keys[key])
         {
-            if (key == 27)
+            if (key == GLFW_KEY_ESCAPE)
             {
-                glutLeaveMainLoop();
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
 
                 return;
             }
 
-            if (key == 'g')
+            if (key == GLFW_KEY_G)
             {
                 world.ToggleGrid();
             }
 
-            if (key == 'q')
+            if (key == GLFW_KEY_Q)
             {
                 world.ToggleRange();
             }
 
-            if (key == 'm')
+            if (key == GLFW_KEY_M)
             {
                 world.ToggleVillageMap();
             }
 
-            if (key == 'r')
+            if (key == GLFW_KEY_R)
             {
                 world.Home();
             }
 
-            if (key == 'e')
+            if (key == GLFW_KEY_E)
             {
                 world.Interact();
             }
 
-            if (key == 'j')
+            if (key == GLFW_KEY_J)
             {
                 world.Journal();
             }
 
-            if (key == '[')
+            if (key == GLFW_KEY_LEFT_BRACKET)
             {
                 world.Browse(-1);
             }
 
-            if (key == ']')
+            if (key == GLFW_KEY_RIGHT_BRACKET)
             {
                 world.Browse(1);
             }
 
-            if (key >= '1' && key <= '3')
+            if (key >= GLFW_KEY_1 && key <= GLFW_KEY_3)
             {
-                world.Mood(key - '1');
+                world.Mood(key - GLFW_KEY_1);
             }
 
-            if (key == '+' || key == '=')
+            if (key == GLFW_KEY_EQUAL || key == GLFW_KEY_KP_ADD)
             {
                 world.Zoom(.1f);
             }
 
-            if (key == '-' || key == '_')
+            if (key == GLFW_KEY_MINUS || key == GLFW_KEY_KP_SUBTRACT)
             {
                 world.Zoom(-.1f);
             }
@@ -221,12 +292,7 @@ namespace
         keys[key] = true;
     }
 
-    void KeyUp(unsigned char key, int, int)
-    {
-        keys[Lower(key)] = false;
-    }
-
-    void SpecialKey(int key, int, int)
+    void SpecialKey(int key)
     {
         if (!renderer)
         {
@@ -237,113 +303,272 @@ namespace
 
         switch (key)
         {
-        case GLUT_KEY_F1:
+        case GLFW_KEY_F1:
             fx.enabled = !fx.enabled;
             break;
-        case GLUT_KEY_F2:
+        case GLFW_KEY_F2:
             fx.bloom = !fx.bloom;
             break;
-        case GLUT_KEY_F3:
+        case GLFW_KEY_F3:
             fx.vignette = !fx.vignette;
             break;
-        case GLUT_KEY_F4:
+        case GLFW_KEY_F4:
             fx.edgeBlur = !fx.edgeBlur;
             break;
-        case GLUT_KEY_F5:
+        case GLFW_KEY_F5:
             fx.exposure = (std::max)(.25f, fx.exposure - .1f);
             break;
-        case GLUT_KEY_F6:
+        case GLFW_KEY_F6:
             fx.exposure = (std::min)(3.f, fx.exposure + .1f);
             break;
-        case GLUT_KEY_F7:
+        case GLFW_KEY_F7:
             fx = PostProcessing::Settings();
             break;
-        case GLUT_KEY_F8:
+        case GLFW_KEY_F8:
             renderer->ModelSystem().enabled = !renderer->ModelSystem().enabled;
             break;
         }
-
-        glutPostRedisplay();
     }
 
-    void Tick(int)
+    void KeyCallback(GLFWwindow* window, int key, int, int action, int)
     {
-        if (!renderer)
+        if (key < 0 || key > GLFW_KEY_LAST || action == GLFW_REPEAT)
         {
             return;
         }
-
-        auto now = Clock::now();
-        float dt = std::chrono::duration<float>(now - lastTick).count();
-        lastTick = now;
-        dt = (std::min)(dt, .05f);
-        // Windows focus loss must not leave movement keys stuck.
-        bool focused = GetForegroundWindow() == GetActiveWindow();
-
-        if (!focused)
+        if (action == GLFW_RELEASE)
         {
-            for (bool& key : keys)
-            {
-                key = false;
-            }
+            keys[key] = false;
+            return;
         }
+        if (action != GLFW_PRESS || !focused)
+        {
+            return;
+        }
+        if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F8)
+        {
+            if (!keys[key])
+            {
+                SpecialKey(key);
+            }
+            keys[key] = true;
+        }
+        else
+        {
+            KeyDown(window, key);
+        }
+    }
 
-        bool fast = focused && (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-        world.Update(focused ? dt : 0.f, (keys['d'] ? 1.f : 0.f) - (keys['a'] ? 1.f : 0.f),
-                     (keys['s'] ? 1.f : 0.f) - (keys['w'] ? 1.f : 0.f), fast, keys['x'], dt);
-        glutPostRedisplay();
-        glutTimerFunc(16, Tick, 0);
+    void FocusCallback(GLFWwindow*, int state)
+    {
+        focused = state == GLFW_TRUE;
+        ClearKeys();
+        resetSchedule = true;
+    }
+
+    void IconifyCallback(GLFWwindow*, int state)
+    {
+        iconified = state == GLFW_TRUE;
+        ClearKeys();
+        resetSchedule = true;
+    }
+
+    void FramebufferCallback(GLFWwindow*, int width, int height)
+    {
+        framebufferWidth = width;
+        framebufferHeight = height;
+        resizePending = true;
+        resetSchedule = true;
+    }
+
+    void Tick(bool active)
+    {
+        const auto now = Clock::now();
+        const float elapsed = std::chrono::duration<float>(now - lastTick).count();
+        lastTick = now;
+        const float dt = active ? (std::min)(elapsed, .05f) : 0.f;
+        const bool fast = active && (keys[GLFW_KEY_LEFT_SHIFT] || keys[GLFW_KEY_RIGHT_SHIFT]);
+        // Background society keeps advancing; large suspend/debugger gaps are bounded.
+        world.Update(dt, (keys[GLFW_KEY_D] ? 1.f : 0.f) - (keys[GLFW_KEY_A] ? 1.f : 0.f),
+                     (keys[GLFW_KEY_S] ? 1.f : 0.f) - (keys[GLFW_KEY_W] ? 1.f : 0.f), fast,
+                     keys[GLFW_KEY_X], (std::min)(elapsed, .5f));
+    }
+
+    void RunLoop(GLFWwindow* window, const LoopOptions& options)
+    {
+        auto nextFrame = Clock::now();
+        lastTick = nextFrame;
+        LoopMetrics loop;
+        bool resumed = true;
+        int appliedWidth = framebufferWidth, appliedHeight = framebufferHeight;
+        while (!glfwWindowShouldClose(window))
+        {
+            const auto eventsStart = Clock::now();
+            glfwPollEvents();
+            loop.eventMs += Milliseconds(eventsStart, Clock::now());
+            if (glfwWindowShouldClose(window))
+            {
+                break;
+            }
+            if (resetSchedule)
+            {
+                nextFrame = Clock::now();
+                resetSchedule = false;
+                resumed = true;
+            }
+            const auto now = Clock::now();
+            if (now < nextFrame)
+            {
+                const auto waitStart = Clock::now();
+                glfwWaitEventsTimeout(std::chrono::duration<double>(nextFrame - now).count());
+                loop.waitMs += Milliseconds(waitStart, Clock::now());
+                continue;
+            }
+            const bool visible = !iconified && framebufferWidth > 0 && framebufferHeight > 0;
+            const bool active = visible && focused;
+            // Use one pacing source: VSync OR software deadlines. Never add a timer
+            // delay after a blocking swap on the foreground VSync path.
+            const double limit =
+                !visible ? 4.0
+                         : (!focused ? 10.0 : (options.swapInterval ? 0.0 : options.targetFps));
+            if (visible && resizePending)
+            {
+                if (appliedWidth != framebufferWidth || appliedHeight != framebufferHeight)
+                {
+                    Resize(framebufferWidth, framebufferHeight);
+                    appliedWidth = framebufferWidth;
+                    appliedHeight = framebufferHeight;
+                }
+                resizePending = false;
+            }
+            const auto updateStart = Clock::now();
+            Tick(active);
+            loop.updateMs = Milliseconds(updateStart, Clock::now());
+            loop.focused = active;
+            loop.resumed = resumed;
+            loop.targetFps = limit;
+            loop.swapInterval = options.swapInterval;
+            if (visible)
+            {
+                Display(window, loop);
+                resumed = false;
+            }
+            else
+            {
+                resumed = true;
+            }
+            if (limit > 0)
+            {
+                nextFrame += std::chrono::duration_cast<Clock::duration>(
+                    std::chrono::duration<double>(1.0 / limit));
+                // Slow frames do not accumulate a burst of catch-up renders.
+                nextFrame = (std::max)(nextFrame, Clock::now());
+            }
+            else
+            {
+                nextFrame = Clock::now();
+            }
+            loop = LoopMetrics();
+        }
     }
 } // namespace
+
+int RunApplication(const LoopOptions& options)
+{
+    glfwSetErrorCallback(
+        [](int code, const char* message)
+        {
+            std::cerr << "[GLFW] " << code << ": " << (message ? message : "unknown") << '\n';
+        });
+    if (!glfwInit())
+    {
+        return 1;
+    }
+
+    struct GlfwLifetime
+    {
+        ~GlfwLifetime()
+        {
+            glfwTerminate();
+        }
+    } glfwLifetime;
+
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+    glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+    glfwWindowHint(GLFW_DEPTH_BITS, 24);
+    glfwWindowHint(GLFW_SAMPLES, 0);
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_FALSE);
+    std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> window(
+        glfwCreateWindow(1280, 800, u8"기록되지 않은 세계 - 레벨 1: 잿빛 숲", nullptr, nullptr),
+        glfwDestroyWindow);
+    if (!window)
+    {
+        return 1;
+    }
+    glfwMakeContextCurrent(window.get());
+    glfwSwapInterval(options.swapInterval);
+    glewExperimental = GL_TRUE;
+    const GLenum result = glewInit();
+    if (result != GLEW_OK || !GLEW_VERSION_3_3)
+    {
+        std::cerr << "OpenGL 3.3 호환 컨텍스트와 GLEW 초기화가 필요합니다.\n";
+        return 1;
+    }
+    glfwGetFramebufferSize(window.get(), &framebufferWidth, &framebufferHeight);
+    renderer = new Renderer(framebufferWidth, framebufferHeight);
+
+    struct GameLifetime
+    {
+        ~GameLifetime()
+        {
+            Cleanup();
+        } // GPU resources are released before the window/context.
+    } gameLifetime;
+
+    if (!renderer->IsInitialized())
+    {
+        return 1;
+    }
+    world.Resize(framebufferWidth, framebufferHeight);
+    world.OpenSave(&renderer->ModelSystem().Assets());
+    focused = glfwGetWindowAttrib(window.get(), GLFW_FOCUSED) == GLFW_TRUE;
+    iconified = glfwGetWindowAttrib(window.get(), GLFW_ICONIFIED) == GLFW_TRUE;
+    glfwSetFramebufferSizeCallback(window.get(), FramebufferCallback);
+    glfwSetKeyCallback(window.get(), KeyCallback);
+    glfwSetWindowFocusCallback(window.get(), FocusCallback);
+    glfwSetWindowIconifyCallback(window.get(), IconifyCallback);
+    RenderDiagnostics::Get().Event(
+        std::string("framework=GLFW version=") + glfwGetVersionString() +
+        " glew=2.1.0_static vsync=" + std::to_string(options.swapInterval) +
+        " software_cap=" + std::to_string(options.swapInterval ? 0.0 : options.targetFps) +
+        " background_fps=10 minimized_updates_per_second=4");
+    int logicalWidth = 0, logicalHeight = 0;
+    float scaleX = 1, scaleY = 1;
+    glfwGetWindowSize(window.get(), &logicalWidth, &logicalHeight);
+    glfwGetWindowContentScale(window.get(), &scaleX, &scaleY);
+    RenderDiagnostics::Get().Event(
+        "window=" + std::to_string(logicalWidth) + "x" + std::to_string(logicalHeight) +
+        " framebuffer=" + std::to_string(framebufferWidth) + "x" +
+        std::to_string(framebufferHeight) + " content_scale=" + std::to_string(scaleX) + "," +
+        std::to_string(scaleY));
+    std::cout << "WASD 이동 | 자동 조준·공격·습득 | Q 사거리 | E 교감·채집 | R 캠프 | J 기억 | "
+                 "F8 모델 전환 | Esc 저장·종료\n";
+    RunLoop(window.get(), options);
+    return 0;
+}
 
 int main(int argc, char** argv)
 {
     SetConsoleOutputCP(CP_UTF8);
-    glutInit(&argc, argv);
-    glutInitContextVersion(3, 3);
-    glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
-    glutInitWindowSize(1280, 800);
-    glutCreateWindow("SimpleGame");
-    // FreeGLUT's narrow title API uses the Windows ANSI code page; set Unicode explicitly.
-    if (const HWND window = WindowFromDC(wglGetCurrentDC()))
+    try
     {
-        SetWindowTextW(window, L"기록되지 않은 세계 - 레벨 1: 잿빛 숲");
+        return RunApplication(ReadOptions(argc, argv));
     }
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
-    glewExperimental = GL_TRUE;
-    GLenum result = glewInit();
-
-    if (result != GLEW_OK || !GLEW_VERSION_3_3)
+    catch (const std::exception& error)
     {
-        std::cerr << "OpenGL 3.3 호환 컨텍스트와 GLEW 초기화가 필요합니다.\n";
-
+        std::cerr << "게임 시작 또는 실행 오류: " << error.what() << '\n';
         return 1;
     }
-
-    renderer = new Renderer(1280, 800);
-
-    if (!renderer->IsInitialized())
-    {
-        Cleanup();
-
-        return 1;
-    }
-
-    world.OpenSave(&renderer->ModelSystem().Assets());
-    glutDisplayFunc(Display);
-    glutReshapeFunc(Resize);
-    glutKeyboardFunc(KeyDown);
-    glutKeyboardUpFunc(KeyUp);
-    glutSpecialFunc(SpecialKey);
-    glutCloseFunc(Cleanup); // Release GPU objects while the context still exists.
-    glutIgnoreKeyRepeat(1);
-    lastTick = Clock::now();
-    glutTimerFunc(0, Tick, 0);
-    std::cout << "WASD 이동 | 자동 조준·공격·습득 | Q 사거리 | E 교감·채집 | R 캠프 | J 기억 | "
-                 "F8 모델 전환 | Esc 저장·종료\n";
-    glutMainLoop();
-    world.Save();
-
-    return 0;
 }

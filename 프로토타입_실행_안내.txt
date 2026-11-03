@@ -1,9 +1,15 @@
 2.5D 월드 렌더링 프로토타입 — 2026-09-08
 
+2026-11-03 최신 프레임워크 안내
+창/입력/프레임 루프를 GLFW 3.5.1로 전환했다. 빌드와 의존성은
+GLFW_전환_및_빌드_안내.txt가 아래 과거 기록보다 우선한다.
+GLFW/GLEW 소스를 함께 빌드하며 x86/x64 모두 외부 그래픽 DLL을 준비하지 않는다.
+기본 VSync, 성능 측정 인자 --vsync=0 --fps=0, 상세 CSV 스키마 5를 사용한다.
+
 2026-10-20 추가 안내
 일곱 마을, 350명 주민, NPC별 주택과 편지/이사 구현은 마을_주민_소통_안내.txt를 따른다.
 M으로 마을 안내를 열고 E로 주민·집·게시판을 확인할 수 있다.
-저장 형식은 LEGACY_V3이며, 아래 과거 기록보다 최신 안내가 우선한다.
+현재 저장 형식은 모델 외형을 포함한 LEGACY_V4이며 모델_로더_사용_안내.txt를 따른다.
 
 목적
 중세 주술 세계의 첫 화면과 지속 확장 월드의 이동 구조를 구현한다.
@@ -33,23 +39,14 @@ M으로 마을 안내를 열고 E로 주민·집·게시판을 확인할 수 있
 사용자 빌드 준비
 1. SimpleGame.sln을 Visual Studio에서 연다.
 2. 프로젝트가 지정한 v143 C++ 도구 집합과 Windows SDK가 필요하다.
-3. 솔루션 플랫폼에서 x86을 선택한다 (프로젝트 플랫폼에서는 Win32).
-   제공된 freeglut.lib의 아키텍처는 x86(0x014C)으로 확인했다.
-   Win32의 라이브러리 경로: SimpleGame/Dependencies
-   x64의 라이브러리 경로: SimpleGame/Dependencies/x64
-   현재 x64 폴더는 제공되지 않았으므로 x64를 사용하려면 해당 아키텍처의
-   freeglut.lib, glew32.lib를 먼저 준비해야 한다.
-4. 선택한 아키텍처 및 라이브러리와 일치하는 freeglut.dll, glew32.dll이 필요하다.
-   해당 Dependencies 폴더에 두면 빌드 후 실행 파일 폴더로 복사한다.
-   2026-09-08: 기존 라이브러리와 해시가 일치하는 로컬 배포본에서 x86 DLL을
-   Dependencies 폴더와 현재 Debug 실행 폴더에 배치했다.
-   FreeGLUT 3.0.0 및 GLEW 2.1.0의 DLL과 라이선스를 함께 포함한다.
-   향후 빌드에서도 기존 CopyPrototypeRuntime 단계가 DLL을 자동 복사한다.
+3. 솔루션 플랫폼에서 x86 또는 x64를 선택한다 (프로젝트 x86 이름은 Win32).
+4. GLFW/GLEW 정적 프로젝트를 참조하여 같은 아키텍처와 CRT로 자동 빌드한다.
+   DLL 복사나 시스템 설치가 필요 없다. Dependencies/GLFW와 GLEW 소스를 포함한다.
 5. OpenGL 3.3 compatibility context를 지원하는 그래픽 환경이 필요하다.
 6. 빌드하고 실행한다. 오류 메시지는 콘솔에 출력한다.
    셰이더는 SimpleGame/Shaders의 .vs/.fs 파일로 분리되어 있다.
    빌드 시 실행 파일 옆 Shaders 폴더로 자동 복사하며, 실행 시 이 폴더에서 읽는다.
-   실행 파일을 다른 곳에 옮길 때 DLL과 Shaders 폴더도 함께 옮긴다.
+   실행 파일을 옮길 때 Shaders, Assets, ModelAssets.json, Licenses도 함께 옮긴다.
    기존 Shaders/SolidRect 파일은 보존했으며 시제품에서는 사용하지 않는다.
 
 조작

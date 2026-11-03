@@ -1,5 +1,5 @@
 #pragma once
-#include "Dependencies/glew.h"
+#include <GL/glew.h>
 
 // Linear HDR scene -> half-resolution filters -> tone mapped SDR output.
 // HUD rendering begins after Composite(). No HDR monitor is required.

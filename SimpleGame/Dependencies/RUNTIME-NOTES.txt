@@ -1,18 +1,22 @@
-Runtime dependency repair (2026-09-08)
+Graphics dependency configuration - 2026-11-03
 
-The supplied import libraries are x86. The machine's System32 and SysWOW64
-copies of freeglut.dll and glew32.dll were both x64 (PE machine 0x8664).
-The user reported startup failure 0xc000007b after an x86 build.
+Window/input: GLFW 3.5.1, built from GLFW/3.5.1/src by GLFW/GLFW.vcxproj.
+OpenGL loader: GLEW 2.1.0, built from GLEW/2.1.0/src/glew.c by GLEW/GLEW.vcxproj.
+Project references build and link architecture-matched static libraries automatically.
+Debug uses /MTd, Release uses /MT in the application and both libraries.
+No third-party graphics DLL or VC runtime DLL is copied beside the executable.
+Windows system DLLs and a working OpenGL driver are still required.
 
-App-local x86 (PE machine 0x014C) DLLs are now included:
-- freeglut.dll: local Downloads/freeglut/bin, FreeGLUT 3.0.0 MSVC package.
-- glew32.dll: local Downloads/glew-2.1.0-win32/glew-2.1.0/bin/Release/Win32.
+Required: Windows, Visual Studio 2022 C++ workload, MSVC v143 x86/x64 tools,
+and Windows 10/11 SDK. No CMake or package restore is needed.
+Build SimpleGame.sln (x86/x64) or SimpleGame/SimpleGame.vcxproj (Win32/x64).
+See GLFW_전환_및_빌드_안내.txt at repository root for full instructions.
 
-The corresponding import libraries in these local packages have exactly the
-same SHA-256 hashes as the project's existing import libraries:
-freeglut.lib: 6ED233488B42D8E0AB5A533EEDAE19A28FEE51962C810E887C44779393A03BDE
-glew32.lib: 79B338B7F54C7D41A12C735812B260115672E05C0917FD30EF61C739B6A1994C
+Old FreeGLUT files, GLEW import libraries and graphics DLLs were removed.
+The previous 0xc000007b repair is historical; active builds no longer depend on
+system or app-local freeglut.dll/glew32.dll architecture.
+Old build folders may still contain those files; new executables do not import them.
 
-License notices: freeglut-LICENSE.txt and glew-LICENSE.txt.
-The existing post-build copy target deploys these DLLs beside the executable.
-System DLLs were not modified. No build or execution was performed.
+Shaders, ModelAssets.json, Assets GLB/JSON and Licenses are copied after building.
+Saves, Logs, Monitoring snapshots and MeshCache remain runtime-generated data.
+Source URLs, versions and archive hashes: GLFW/README.txt and GLEW/README.txt.

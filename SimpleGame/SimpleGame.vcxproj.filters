@@ -20,6 +20,9 @@
   <ItemGroup>
     <Text Include="..\프로토타입_실행_안내.txt" />
     <Text Include="..\모델_로더_사용_안내.txt" />
+    <Text Include="..\GLFW_전환_및_빌드_안내.txt" />
+    <None Include="Dependencies\GraphicsDependencies.props" />
+    <None Include="Dependencies\StaticLibrary.props" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="stdafx.h">
