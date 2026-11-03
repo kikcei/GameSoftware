@@ -1,0 +1,487 @@
+#pragma once
+
+#include "RenderDiagnostics.h"
+#include <condition_variable>
+#include <array>
+#include <cstdint>
+#include <iomanip>
+#include <exception>
+#include <deque>
+#include <locale>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+// Monitoring DTOs contain values only; the worker never accesses gameplay or OpenGL objects.
+namespace Monitoring
+{
+    inline std::uint64_t NowMilliseconds()
+    {
+        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                              std::chrono::system_clock::now().time_since_epoch())
+                                              .count());
+    }
+
+    inline void String(std::ostream& out, const std::string& value)
+    {
+        out << '"';
+        const char* hex = "0123456789abcdef";
+        for (unsigned char c : value)
+        {
+            if (c == '"' || c == '\\')
+            {
+                out << '\\' << static_cast<char>(c);
+            }
+            else if (c < 32)
+            {
+                out << "\\u00" << hex[c >> 4] << hex[c & 15];
+            }
+            else
+            {
+                out << static_cast<char>(c);
+            }
+        }
+        out << '"';
+    }
+
+    struct Npc
+    {
+        std::string id, villageId, mood, trait, state;
+        std::string name, role, homeId, homeVillageId, destinationVillageId, locationVillageId;
+        double homeX = 0, homeY = 0;
+        int knownVillages = 0;
+        std::int64_t chunkX = 0, chunkY = 0;
+        double x = 0, y = 0, inheritedSeconds = 0, distance = 0;
+        unsigned gathered = 0;
+        std::size_t waypoint = 0;
+    };
+
+    struct Village
+    {
+        std::string id, name, kind, atmosphere;
+        std::int64_t chunkX = 0, chunkY = 0;
+        std::size_t npcCount = 0, mobCount = 0, houses = 0;
+        bool loaded = false;
+        double x = 0, y = 0;
+        int residents = 0, incoming = 0, departing = 0;
+        int safety = 0, trade = 0, arcane = 0;
+    };
+
+    struct Mob
+    {
+        unsigned id = 0;
+        double x = 0, y = 0;
+        float health = 0, maxHealth = 0;
+        bool boss = false;
+        std::string state;
+    };
+
+    struct Event
+    {
+        std::uint64_t id = 0, timestamp = 0;
+        std::string type, message, villageId, subjectId;
+        std::string status = "confirmed";
+    };
+
+    struct Home
+    {
+        std::string id, villageId, ownerId, reservedBy;
+        double x = 0, y = 0;
+    };
+
+    struct News
+    {
+        std::string knownByVillageId, originVillageId, headline;
+        unsigned version = 0;
+        bool rumor = false;
+    };
+
+    struct Letter
+    {
+        std::string courierId, fromVillageId, toVillageId;
+        double x = 0, y = 0;
+        bool returning = false;
+        std::array<unsigned, 7> reportVersions = {};
+    };
+
+    struct Snapshot
+    {
+        std::uint64_t sequence = 0, timestamp = 0;
+        double playerX = 0, playerY = 0;
+        float playerHealth = 0;
+        int playerLevel = 1, kills = 0;
+        unsigned farmingLessons = 0;
+        bool bossAwakened = false, bossDefeated = false;
+        std::size_t chunks = 0;
+        std::vector<Npc> npcs;
+        std::vector<Village> villages;
+        std::vector<Mob> mobs;
+        std::vector<Event> events;
+        std::vector<Home> homes;
+        std::vector<News> news;
+        std::vector<Letter> letters;
+        unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
+    };
+
+    inline std::string Serialize(const Snapshot& state, const std::string& session)
+    {
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::setprecision(12);
+        std::size_t settlementCount = 0;
+        for (const auto& village : state.villages)
+        {
+            if (village.kind == "camp" || village.kind == "settlement")
+            {
+                ++settlementCount;
+            }
+        }
+        out << "{\"schemaVersion\":1,\"sessionId\":";
+        String(out, session);
+        out << ",\"sequence\":" << state.sequence << ",\"timestampMs\":" << state.timestamp
+            << ",\"source\":\"game\",\"player\":{\"x\":" << state.playerX
+            << ",\"y\":" << state.playerY << ",\"health\":" << state.playerHealth
+            << ",\"level\":" << state.playerLevel << "},\"counts\":{\"npcs\":" << state.npcs.size()
+            << ",\"mobs\":" << state.mobs.size() << ",\"villages\":" << settlementCount
+            << ",\"areas\":" << state.villages.size() << ",\"loadedChunks\":" << state.chunks
+            << "},\"combat\":{\"farmingLessons\":" << state.farmingLessons
+            << ",\"kills\":" << state.kills
+            << ",\"bossAwakened\":" << (state.bossAwakened ? "true" : "false")
+            << ",\"bossDefeated\":" << (state.bossDefeated ? "true" : "false") << "},\"npcs\":[";
+        bool first = true;
+        for (const auto& npc : state.npcs)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"id\":";
+            String(out, npc.id);
+            out << ",\"villageId\":";
+            String(out, npc.villageId);
+            out << ",\"mood\":";
+            String(out, npc.mood);
+            out << ",\"trait\":";
+            String(out, npc.trait);
+            out << ",\"state\":";
+            String(out, npc.state);
+            out << ",\"name\":";
+            String(out, npc.name);
+            out << ",\"role\":";
+            String(out, npc.role);
+            out << ",\"homeId\":";
+            String(out, npc.homeId);
+            out << ",\"homeVillageId\":";
+            String(out, npc.homeVillageId);
+            out << ",\"destinationVillageId\":";
+            String(out, npc.destinationVillageId);
+            out << ",\"locationVillageId\":";
+            String(out, npc.locationVillageId);
+            out << ",\"homeX\":" << npc.homeX << ",\"homeY\":" << npc.homeY
+                << ",\"knownVillages\":" << npc.knownVillages;
+            out << ",\"chunkX\":" << npc.chunkX << ",\"chunkY\":" << npc.chunkY
+                << ",\"x\":" << npc.x << ",\"y\":" << npc.y
+                << ",\"inheritedSeconds\":" << npc.inheritedSeconds
+                << ",\"distance\":" << npc.distance << ",\"gathered\":" << npc.gathered
+                << ",\"waypoint\":" << npc.waypoint << '}';
+        }
+        out << "],\"villages\":[";
+        first = true;
+        for (const auto& village : state.villages)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"id\":";
+            String(out, village.id);
+            out << ",\"name\":";
+            String(out, village.name);
+            out << ",\"kind\":";
+            String(out, village.kind);
+            out << ",\"classification\":\"unclassified\",\"classificationSource\":\"unset\","
+                   "\"atmosphere\":";
+            String(out, village.atmosphere);
+            out << ",\"chunkX\":" << village.chunkX << ",\"chunkY\":" << village.chunkY
+                << ",\"x\":" << village.x << ",\"y\":" << village.y << ",\"radius\":24"
+                << ",\"residentCount\":" << village.residents
+                << ",\"incoming\":" << village.incoming << ",\"departing\":" << village.departing
+                << ",\"safety\":" << village.safety << ",\"trade\":" << village.trade
+                << ",\"arcane\":" << village.arcane << ",\"npcCount\":" << village.npcCount
+                << ",\"mobCount\":" << village.mobCount << ",\"houses\":" << village.houses
+                << ",\"loaded\":" << (village.loaded ? "true" : "false") << '}';
+        }
+        out << "],\"mobs\":[";
+        first = true;
+        for (const auto& mob : state.mobs)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"id\":" << mob.id << ",\"x\":" << mob.x << ",\"y\":" << mob.y
+                << ",\"health\":" << mob.health << ",\"maxHealth\":" << mob.maxHealth
+                << ",\"boss\":" << (mob.boss ? "true" : "false") << ",\"state\":";
+            String(out, mob.state);
+            out << '}';
+        }
+        out << "],\"events\":[";
+        first = true;
+        for (const auto& event : state.events)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"id\":\"game/" << event.id << "\",\"timestampMs\":" << event.timestamp
+                << ",\"status\":";
+            String(out, event.status);
+            out << ",\"source\":\"game\",\"type\":";
+            String(out, event.type);
+            out << ",\"message\":";
+            String(out, event.message);
+            out << ",\"villageId\":";
+            String(out, event.villageId);
+            out << ",\"subjectId\":";
+            String(out, event.subjectId);
+            out << '}';
+        }
+        out << "],\"communication\":{\"lettersSent\":" << state.lettersSent
+            << ",\"lettersDelivered\":" << state.lettersDelivered
+            << ",\"conversations\":" << state.conversations
+            << ",\"migrations\":" << state.migrations << "},\"homes\":[";
+        first = true;
+        for (const auto& home : state.homes)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"id\":";
+            String(out, home.id);
+            out << ",\"villageId\":";
+            String(out, home.villageId);
+            out << ",\"ownerId\":";
+            String(out, home.ownerId);
+            out << ",\"reservedBy\":";
+            String(out, home.reservedBy);
+            out << ",\"x\":" << home.x << ",\"y\":" << home.y << '}';
+        }
+        out << "],\"villageNews\":[";
+        first = true;
+        for (const auto& news : state.news)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"knownByVillageId\":";
+            String(out, news.knownByVillageId);
+            out << ",\"originVillageId\":";
+            String(out, news.originVillageId);
+            out << ",\"headline\":";
+            String(out, news.headline);
+            out << ",\"version\":" << news.version << ",\"status\":";
+            String(out, news.rumor ? "unverified" : "confirmed");
+            out << '}';
+        }
+        out << "],\"letters\":[";
+        first = true;
+        for (const auto& letter : state.letters)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"courierId\":";
+            String(out, letter.courierId);
+            out << ",\"fromVillageId\":";
+            String(out, letter.fromVillageId);
+            out << ",\"toVillageId\":";
+            String(out, letter.toVillageId);
+            out << ",\"x\":" << letter.x << ",\"y\":" << letter.y
+                << ",\"returning\":" << (letter.returning ? "true" : "false")
+                << ",\"reportVersions\":[";
+            for (std::size_t i = 0; i < letter.reportVersions.size(); ++i)
+            {
+                if (i)
+                {
+                    out << ',';
+                }
+                out << letter.reportVersions[i];
+            }
+            out << "]}";
+        }
+        out << "]}";
+        return out.str();
+    }
+
+    class Publisher
+    {
+    public:
+
+        ~Publisher()
+        {
+            Stop();
+        }
+
+        void Record(const std::string& type, const std::string& message,
+                    const std::string& village = "", const std::string& subject = "",
+                    const std::string& status = "confirmed")
+        {
+            events.push_back(
+                {++eventId, NowMilliseconds(), type, message, village, subject, status});
+            if (events.size() > 256)
+            {
+                events.pop_front();
+            }
+        }
+
+        bool Due()
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (now < nextPublish)
+            {
+                return false;
+            }
+            nextPublish = now + std::chrono::seconds(1);
+            return true;
+        }
+
+        void Submit(Snapshot state)
+        {
+            if (!started)
+            {
+                directory = RenderArtifactDirectory(L"Monitoring");
+                if (directory.empty())
+                {
+                    if (!reportedError)
+                    {
+                        std::cerr << "[Monitor] Cannot create output directory.\n";
+                    }
+                    reportedError = true;
+                    return;
+                }
+                session =
+                    std::to_string(NowMilliseconds()) + "-" + std::to_string(GetCurrentProcessId());
+                try
+                {
+                    worker = std::thread(
+                        [this]()
+                        {
+                            WriteLoop();
+                        });
+                }
+                catch (const std::exception& e)
+                {
+                    if (!reportedError)
+                    {
+                        std::cerr << "[Monitor] " << e.what() << '\n';
+                    }
+                    reportedError = true;
+                    return;
+                }
+                started = true;
+                std::wcerr << L"[Monitor] JSON: " << directory << L"\\snapshot.json\n";
+            }
+            state.sequence = ++sequence;
+            state.timestamp = NowMilliseconds();
+            state.events.assign(events.begin(), events.end());
+            {
+                std::lock_guard<std::mutex> guard(mutex);
+                pending = std::make_unique<Snapshot>(std::move(state));
+            }
+            wake.notify_one();
+        }
+
+        void Stop()
+        {
+            {
+                std::lock_guard<std::mutex> guard(mutex);
+                stopping = true;
+            }
+            wake.notify_one();
+            if (worker.joinable())
+            {
+                worker.join();
+            }
+        }
+
+    private:
+
+        std::deque<Event> events;
+        std::uint64_t eventId = 0, sequence = 0;
+        std::chrono::steady_clock::time_point nextPublish;
+        std::wstring directory;
+        std::string session;
+        bool started = false, reportedError = false, stopping = false;
+        std::mutex mutex;
+        std::condition_variable wake;
+        std::unique_ptr<Snapshot> pending;
+        std::thread worker;
+
+        void WriteLoop()
+        {
+            bool failed = false;
+            for (;;)
+            {
+                std::unique_ptr<Snapshot> state;
+                {
+                    std::unique_lock<std::mutex> guard(mutex);
+                    wake.wait(guard,
+                              [this]()
+                              {
+                                  return stopping || pending != nullptr;
+                              });
+                    if (!pending && stopping)
+                    {
+                        return;
+                    }
+                    state = std::move(pending);
+                }
+                try
+                {
+                    const auto json = Serialize(*state, session);
+                    const auto destination = directory + L"\\snapshot.json";
+                    const auto temporary =
+                        destination + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+                    std::ofstream file(temporary.c_str(), std::ios::binary | std::ios::trunc);
+                    file.write(json.data(), static_cast<std::streamsize>(json.size()));
+                    file.close();
+                    const bool ok = file && MoveFileExW(temporary.c_str(), destination.c_str(),
+                                                        MOVEFILE_REPLACE_EXISTING);
+                    if (!ok)
+                    {
+                        DeleteFileW(temporary.c_str());
+                        if (!failed)
+                        {
+                            std::cerr
+                                << "[Monitor] Snapshot write failed; retrying on next snapshot.\n";
+                        }
+                        failed = true;
+                    }
+                    else
+                    {
+                        failed = false;
+                    }
+                }
+                catch (const std::exception& e)
+                {
+                    if (!failed)
+                    {
+                        std::cerr << "[Monitor] Serialization failed: " << e.what() << '\n';
+                    }
+                    failed = true;
+                }
+            }
+        }
+    };
+} // namespace Monitoring

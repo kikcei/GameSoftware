@@ -1,0 +1,81 @@
+{
+  "scope": "Six modular presets at sampled poses; handheld equipment clearance reported separately.",
+  "clips": [
+    {
+      "clip": "Walk",
+      "garment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": -1.7708657651382964e-07,
+        "NPC_PREVIEW_NPC_0003": -1.7708657651382964e-07,
+        "NPC_PREVIEW_NPC_0004": -1.7708657651382964e-07,
+        "NPC_PREVIEW_NPC_0005": -1.7708657651382964e-07,
+        "NPC_PREVIEW_NPC_0006": -1.7708657651382964e-07,
+        "NPC_PREVIEW_NPC_0008": -1.7708657651382964e-07
+      },
+      "hand_equipment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": null,
+        "NPC_PREVIEW_NPC_0003": 0.1106138527393341,
+        "NPC_PREVIEW_NPC_0004": 0.3788922429084778,
+        "NPC_PREVIEW_NPC_0005": 0.020025551319122314,
+        "NPC_PREVIEW_NPC_0006": null,
+        "NPC_PREVIEW_NPC_0008": 0.020025551319122314
+      }
+    },
+    {
+      "clip": "Run",
+      "garment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": -1.9559132624635822e-07,
+        "NPC_PREVIEW_NPC_0003": -1.9559132624635822e-07,
+        "NPC_PREVIEW_NPC_0004": -1.9559132624635822e-07,
+        "NPC_PREVIEW_NPC_0005": -1.9559132624635822e-07,
+        "NPC_PREVIEW_NPC_0006": -1.9559132624635822e-07,
+        "NPC_PREVIEW_NPC_0008": -1.9559132624635822e-07
+      },
+      "hand_equipment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": null,
+        "NPC_PREVIEW_NPC_0003": 0.3740366995334625,
+        "NPC_PREVIEW_NPC_0004": 0.5916123986244202,
+        "NPC_PREVIEW_NPC_0005": 0.300966739654541,
+        "NPC_PREVIEW_NPC_0006": null,
+        "NPC_PREVIEW_NPC_0008": 0.300966739654541
+      }
+    },
+    {
+      "clip": "Jump",
+      "garment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": -1.898249877285707e-07,
+        "NPC_PREVIEW_NPC_0003": -1.898249877285707e-07,
+        "NPC_PREVIEW_NPC_0004": -1.898249877285707e-07,
+        "NPC_PREVIEW_NPC_0005": -1.898249877285707e-07,
+        "NPC_PREVIEW_NPC_0006": -1.898249877285707e-07,
+        "NPC_PREVIEW_NPC_0008": -1.898249877285707e-07
+      },
+      "hand_equipment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": null,
+        "NPC_PREVIEW_NPC_0003": 0.1357261836528778,
+        "NPC_PREVIEW_NPC_0004": 0.4066768288612366,
+        "NPC_PREVIEW_NPC_0005": 0.045137882232666016,
+        "NPC_PREVIEW_NPC_0006": null,
+        "NPC_PREVIEW_NPC_0008": 0.045137882232666016
+      }
+    },
+    {
+      "clip": "Turn_L90",
+      "garment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": -1.0825471008502063e-07,
+        "NPC_PREVIEW_NPC_0003": -1.0825471008502063e-07,
+        "NPC_PREVIEW_NPC_0004": -1.0825471008502063e-07,
+        "NPC_PREVIEW_NPC_0005": -1.0825471008502063e-07,
+        "NPC_PREVIEW_NPC_0006": -1.0825471008502063e-07,
+        "NPC_PREVIEW_NPC_0008": -1.0825471008502063e-07
+      },
+      "hand_equipment_min_vertex_z_m": {
+        "NPC_PREVIEW_NPC_0001": null,
+        "NPC_PREVIEW_NPC_0003": 0.10972632467746735,
+        "NPC_PREVIEW_NPC_0004": 0.3806769847869873,
+        "NPC_PREVIEW_NPC_0005": 0.01913801208138466,
+        "NPC_PREVIEW_NPC_0006": null,
+        "NPC_PREVIEW_NPC_0008": 0.01913801208138466
+      }
+    }
+  ]
+}

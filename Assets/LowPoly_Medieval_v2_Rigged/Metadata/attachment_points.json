@@ -1,0 +1,49 @@
+{
+  "catalog_version": "2.0.0",
+  "space": "NPC root, Blender Z-up metres",
+  "all_part_object_transforms": "identity",
+  "points": {
+    "ground": [
+      0,
+      0,
+      0
+    ],
+    "neck": [
+      0,
+      0,
+      1.2
+    ],
+    "head_center": [
+      0,
+      0,
+      1.5
+    ],
+    "hat": [
+      0,
+      0,
+      1.835
+    ],
+    "hand_right": [
+      -0.537,
+      -0.006,
+      0.809
+    ],
+    "hand_left": [
+      0.537,
+      -0.006,
+      0.809
+    ],
+    "back": [
+      0,
+      0.23,
+      1.0
+    ],
+    "waist": [
+      0,
+      0,
+      0.7
+    ]
+  },
+  "note_ko": "제공 메시 자체는 발 중심 원점으로 정렬되어 있다. 조립 시 소켓 이동을 다시 적용하면 이중 이동. 소켓은 후속 리깅/추가 장비 모델링용 참고.",
+  "rig_hand_convention": "Anatomical L is Blender +X / glTF +X. v1 hand_left/right labels had signs reversed; corrected in v2. Current hand-slot equipment is authored on L."
+}

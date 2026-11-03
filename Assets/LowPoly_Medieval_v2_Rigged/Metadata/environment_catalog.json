@@ -1,0 +1,845 @@
+{
+  "catalog_version": "2.0.0",
+  "source": "v1.0.0 unchanged static environmental models",
+  "assets": [
+    {
+      "mesh_id": "M_ENV_Cottage_01",
+      "category": "environment",
+      "label_ko": "목골조 민가",
+      "file": "Environment/M_ENV_Cottage_01.glb",
+      "vertices": 476,
+      "triangles": 792,
+      "bounds_blender_xyz_m": [
+        [
+          -1.65907,
+          1.65907
+        ],
+        [
+          -1.625,
+          1.4
+        ],
+        [
+          0.0,
+          3.56
+        ]
+      ],
+      "materials": [
+        "stone",
+        "plaster",
+        "wood",
+        "wood_light",
+        "brass",
+        "window_amber",
+        "roof_alt",
+        "stone_light",
+        "roof"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_AlchemyShop_01",
+      "category": "environment",
+      "label_ko": "연금술 상점",
+      "file": "Environment/M_ENV_AlchemyShop_01.glb",
+      "vertices": 644,
+      "triangles": 1084,
+      "bounds_blender_xyz_m": [
+        [
+          -1.85623,
+          1.85623
+        ],
+        [
+          -1.93627,
+          1.5
+        ],
+        [
+          0.0,
+          3.76
+        ]
+      ],
+      "materials": [
+        "stone",
+        "plaster",
+        "wood",
+        "wood_light",
+        "brass",
+        "window_amber",
+        "roof_alt",
+        "stone_light",
+        "iron",
+        "soul_teal",
+        "leaf",
+        "roof"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_WitchCabin_01",
+      "category": "environment",
+      "label_ko": "숲의 주술사 오두막",
+      "file": "Environment/M_ENV_WitchCabin_01.glb",
+      "vertices": 548,
+      "triangles": 908,
+      "bounds_blender_xyz_m": [
+        [
+          -1.4697,
+          1.4697
+        ],
+        [
+          -1.525,
+          1.3
+        ],
+        [
+          0.0,
+          3.48
+        ]
+      ],
+      "materials": [
+        "stone",
+        "plaster_ochre",
+        "wood",
+        "wood_light",
+        "brass",
+        "window_amber",
+        "roof_alt",
+        "stone_light",
+        "soul_teal",
+        "roof"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Module_TimberWall_1m",
+      "category": "environment",
+      "label_ko": "1m 목골조 벽",
+      "file": "Environment/M_ENV_Module_TimberWall_1m.glb",
+      "vertices": 48,
+      "triangles": 72,
+      "bounds_blender_xyz_m": [
+        [
+          -0.5,
+          0.5
+        ],
+        [
+          -0.135,
+          0.08
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "materials": [
+        "plaster",
+        "wood"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Module_StoneWall_1m",
+      "category": "environment",
+      "label_ko": "1m 돌담",
+      "file": "Environment/M_ENV_Module_StoneWall_1m.glb",
+      "vertices": 288,
+      "triangles": 528,
+      "bounds_blender_xyz_m": [
+        [
+          -0.488,
+          0.528
+        ],
+        [
+          -0.125,
+          0.125
+        ],
+        [
+          0.01,
+          0.99
+        ]
+      ],
+      "materials": [
+        "stone_light",
+        "stone"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Module_GableRoof_1m",
+      "category": "environment",
+      "label_ko": "1m 박공지붕",
+      "file": "Environment/M_ENV_Module_GableRoof_1m.glb",
+      "vertices": 90,
+      "triangles": 140,
+      "bounds_blender_xyz_m": [
+        [
+          -0.54348,
+          0.54348
+        ],
+        [
+          -0.58129,
+          0.55
+        ],
+        [
+          -0.04831,
+          0.53
+        ]
+      ],
+      "materials": [
+        "roof",
+        "wood",
+        "roof_alt"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Module_Door_01",
+      "category": "environment",
+      "label_ko": "독립 목문",
+      "file": "Environment/M_ENV_Module_Door_01.glb",
+      "vertices": 106,
+      "triangles": 176,
+      "bounds_blender_xyz_m": [
+        [
+          -0.32,
+          0.32
+        ],
+        [
+          -0.11,
+          0.05
+        ],
+        [
+          0.0,
+          1.1
+        ]
+      ],
+      "materials": [
+        "wood",
+        "wood_light",
+        "iron",
+        "brass"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Module_Window_01",
+      "category": "environment",
+      "label_ko": "독립 십자 창문",
+      "file": "Environment/M_ENV_Module_Window_01.glb",
+      "vertices": 56,
+      "triangles": 92,
+      "bounds_blender_xyz_m": [
+        [
+          -0.27,
+          0.27
+        ],
+        [
+          -0.135,
+          0.025
+        ],
+        [
+          -0.01,
+          0.615
+        ]
+      ],
+      "materials": [
+        "wood",
+        "window_amber",
+        "wood_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Tree_Oak_01",
+      "category": "environment",
+      "label_ko": "둥근 참나무",
+      "file": "Environment/M_ENV_Tree_Oak_01.glb",
+      "vertices": 256,
+      "triangles": 464,
+      "bounds_blender_xyz_m": [
+        [
+          -1.14015,
+          1.18868
+        ],
+        [
+          -0.75,
+          0.97
+        ],
+        [
+          -0.00587,
+          2.8
+        ]
+      ],
+      "materials": [
+        "bark",
+        "leaf"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Tree_Oak_02",
+      "category": "environment",
+      "label_ko": "밝은 참나무",
+      "file": "Environment/M_ENV_Tree_Oak_02.glb",
+      "vertices": 256,
+      "triangles": 464,
+      "bounds_blender_xyz_m": [
+        [
+          -1.14015,
+          1.18868
+        ],
+        [
+          -0.75,
+          0.97
+        ],
+        [
+          -0.00587,
+          2.8
+        ]
+      ],
+      "materials": [
+        "bark",
+        "leaf_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Tree_Pine_01",
+      "category": "environment",
+      "label_ko": "층진 침엽수",
+      "file": "Environment/M_ENV_Tree_Pine_01.glb",
+      "vertices": 88,
+      "triangles": 140,
+      "bounds_blender_xyz_m": [
+        [
+          -0.80919,
+          0.80919
+        ],
+        [
+          -0.7478,
+          0.83
+        ],
+        [
+          0.0,
+          2.79
+        ]
+      ],
+      "materials": [
+        "bark",
+        "leaf"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Tree_Dead_01",
+      "category": "environment",
+      "label_ko": "잿빛 숲 고사목",
+      "file": "Environment/M_ENV_Tree_Dead_01.glb",
+      "vertices": 122,
+      "triangles": 196,
+      "bounds_blender_xyz_m": [
+        [
+          -0.80843,
+          0.80539
+        ],
+        [
+          -0.34834,
+          0.34834
+        ],
+        [
+          -0.00892,
+          2.38411
+        ]
+      ],
+      "materials": [
+        "bark"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Grass_Clump_01",
+      "category": "environment",
+      "label_ko": "풀 무리",
+      "file": "Environment/M_ENV_Grass_Clump_01.glb",
+      "vertices": 84,
+      "triangles": 112,
+      "bounds_blender_xyz_m": [
+        [
+          -0.2644,
+          0.18204
+        ],
+        [
+          -0.20073,
+          0.2866
+        ],
+        [
+          0.0,
+          0.3261
+        ]
+      ],
+      "materials": [
+        "grass"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Grass_Clump_02",
+      "category": "environment",
+      "label_ko": "마른 풀 무리",
+      "file": "Environment/M_ENV_Grass_Clump_02.glb",
+      "vertices": 84,
+      "triangles": 112,
+      "bounds_blender_xyz_m": [
+        [
+          -0.20671,
+          0.2653
+        ],
+        [
+          -0.2214,
+          0.22622
+        ],
+        [
+          0.0,
+          0.34899
+        ]
+      ],
+      "materials": [
+        "dry_grass"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Plant_Fern_01",
+      "category": "environment",
+      "label_ko": "입체 잎 고사리",
+      "file": "Environment/M_ENV_Plant_Fern_01.glb",
+      "vertices": 742,
+      "triangles": 1232,
+      "bounds_blender_xyz_m": [
+        [
+          -0.34395,
+          0.35499
+        ],
+        [
+          -0.34766,
+          0.34766
+        ],
+        [
+          0.00168,
+          0.23029
+        ]
+      ],
+      "materials": [
+        "grass",
+        "leaf_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Shrub_01",
+      "category": "environment",
+      "label_ko": "둥근 관목",
+      "file": "Environment/M_ENV_Shrub_01.glb",
+      "vertices": 126,
+      "triangles": 240,
+      "bounds_blender_xyz_m": [
+        [
+          -0.54581,
+          0.58532
+        ],
+        [
+          -0.4,
+          0.4
+        ],
+        [
+          0.0,
+          0.7
+        ]
+      ],
+      "materials": [
+        "leaf"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Plant_Wildflowers_01",
+      "category": "environment",
+      "label_ko": "숲 들꽃",
+      "file": "Environment/M_ENV_Plant_Wildflowers_01.glb",
+      "vertices": 350,
+      "triangles": 580,
+      "bounds_blender_xyz_m": [
+        [
+          -0.24853,
+          0.25988
+        ],
+        [
+          -0.25188,
+          0.21543
+        ],
+        [
+          0.0,
+          0.388
+        ]
+      ],
+      "materials": [
+        "grass",
+        "flower"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Plant_Mushrooms_01",
+      "category": "environment",
+      "label_ko": "버섯 무리",
+      "file": "Environment/M_ENV_Plant_Mushrooms_01.glb",
+      "vertices": 90,
+      "triangles": 156,
+      "bounds_blender_xyz_m": [
+        [
+          -0.25,
+          0.21
+        ],
+        [
+          -0.24,
+          0.19
+        ],
+        [
+          0.0,
+          0.27
+        ]
+      ],
+      "materials": [
+        "linen",
+        "mushroom"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Rock_01",
+      "category": "environment",
+      "label_ko": "작은 바위",
+      "file": "Environment/M_ENV_Rock_01.glb",
+      "vertices": 12,
+      "triangles": 20,
+      "bounds_blender_xyz_m": [
+        [
+          -0.28622,
+          0.28622
+        ],
+        [
+          -0.22967,
+          0.22967
+        ],
+        [
+          0.0,
+          0.44
+        ]
+      ],
+      "materials": [
+        "stone"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Rock_02",
+      "category": "environment",
+      "label_ko": "이끼 큰 바위",
+      "file": "Environment/M_ENV_Rock_02.glb",
+      "vertices": 54,
+      "triangles": 100,
+      "bounds_blender_xyz_m": [
+        [
+          -0.58966,
+          0.58966
+        ],
+        [
+          -0.49,
+          0.49
+        ],
+        [
+          0.0,
+          0.88
+        ]
+      ],
+      "materials": [
+        "stone",
+        "moss"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Rock_03",
+      "category": "environment",
+      "label_ko": "납작한 바위",
+      "file": "Environment/M_ENV_Rock_03.glb",
+      "vertices": 12,
+      "triangles": 20,
+      "bounds_blender_xyz_m": [
+        [
+          -0.60821,
+          0.60821
+        ],
+        [
+          -0.39129,
+          0.39129
+        ],
+        [
+          0.0,
+          0.3
+        ]
+      ],
+      "materials": [
+        "stone"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Crystal_Soul_01",
+      "category": "environment",
+      "label_ko": "영혼석 결정 군집",
+      "file": "Environment/M_ENV_Crystal_Soul_01.glb",
+      "vertices": 60,
+      "triangles": 92,
+      "bounds_blender_xyz_m": [
+        [
+          -0.33094,
+          0.33094
+        ],
+        [
+          -0.25519,
+          0.25519
+        ],
+        [
+          -0.01,
+          0.75
+        ]
+      ],
+      "materials": [
+        "soul_teal",
+        "stone"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_RitualAltar_01",
+      "category": "environment",
+      "label_ko": "전승 주술 제단",
+      "file": "Environment/M_ENV_Prop_RitualAltar_01.glb",
+      "vertices": 184,
+      "triangles": 336,
+      "bounds_blender_xyz_m": [
+        [
+          -0.65,
+          0.65
+        ],
+        [
+          -0.475,
+          0.475
+        ],
+        [
+          0.0,
+          1.04
+        ]
+      ],
+      "materials": [
+        "stone",
+        "stone_light",
+        "brass",
+        "linen",
+        "window_amber",
+        "soul_teal"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Gravestone_01",
+      "category": "environment",
+      "label_ko": "원형 문양 묘비",
+      "file": "Environment/M_ENV_Prop_Gravestone_01.glb",
+      "vertices": 112,
+      "triangles": 212,
+      "bounds_blender_xyz_m": [
+        [
+          -0.33,
+          0.33
+        ],
+        [
+          -0.23,
+          0.23
+        ],
+        [
+          0.0,
+          0.815
+        ]
+      ],
+      "materials": [
+        "stone",
+        "brass"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Gravestone_02",
+      "category": "environment",
+      "label_ko": "각진 묘비",
+      "file": "Environment/M_ENV_Prop_Gravestone_02.glb",
+      "vertices": 64,
+      "triangles": 112,
+      "bounds_blender_xyz_m": [
+        [
+          -0.33,
+          0.33
+        ],
+        [
+          -0.2,
+          0.2
+        ],
+        [
+          0.0,
+          0.73
+        ]
+      ],
+      "materials": [
+        "stone",
+        "stone_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Fence_1m",
+      "category": "environment",
+      "label_ko": "1m 목책",
+      "file": "Environment/M_ENV_Prop_Fence_1m.glb",
+      "vertices": 96,
+      "triangles": 176,
+      "bounds_blender_xyz_m": [
+        [
+          -0.55,
+          0.55
+        ],
+        [
+          -0.05,
+          0.05
+        ],
+        [
+          0.0,
+          0.8
+        ]
+      ],
+      "materials": [
+        "wood",
+        "wood_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Cauldron_01",
+      "category": "environment",
+      "label_ko": "연금술 솥",
+      "file": "Environment/M_ENV_Prop_Cauldron_01.glb",
+      "vertices": 124,
+      "triangles": 228,
+      "bounds_blender_xyz_m": [
+        [
+          -0.355,
+          0.355
+        ],
+        [
+          -0.355,
+          0.355
+        ],
+        [
+          -0.03182,
+          0.44
+        ]
+      ],
+      "materials": [
+        "iron",
+        "soul_teal"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Barrel_01",
+      "category": "environment",
+      "label_ko": "나무 통",
+      "file": "Environment/M_ENV_Prop_Barrel_01.glb",
+      "vertices": 216,
+      "triangles": 380,
+      "bounds_blender_xyz_m": [
+        [
+          -0.29,
+          0.29
+        ],
+        [
+          -0.29,
+          0.29
+        ],
+        [
+          0.0,
+          0.64
+        ]
+      ],
+      "materials": [
+        "wood",
+        "iron",
+        "wood_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Crate_01",
+      "category": "environment",
+      "label_ko": "목재 상자",
+      "file": "Environment/M_ENV_Prop_Crate_01.glb",
+      "vertices": 64,
+      "triangles": 104,
+      "bounds_blender_xyz_m": [
+        [
+          -0.285,
+          0.285
+        ],
+        [
+          -0.32,
+          0.265
+        ],
+        [
+          0.0,
+          0.56
+        ]
+      ],
+      "materials": [
+        "wood",
+        "wood_light"
+      ],
+      "tags": []
+    },
+    {
+      "mesh_id": "M_ENV_Prop_Lantern_01",
+      "category": "environment",
+      "label_ko": "철제 등불",
+      "file": "Environment/M_ENV_Prop_Lantern_01.glb",
+      "vertices": 135,
+      "triangles": 238,
+      "bounds_blender_xyz_m": [
+        [
+          -0.24,
+          0.24
+        ],
+        [
+          -0.24,
+          0.24
+        ],
+        [
+          0.01,
+          0.654
+        ]
+      ],
+      "materials": [
+        "iron",
+        "linen",
+        "window_amber"
+      ],
+      "tags": []
+    }
+  ]
+}

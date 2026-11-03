@@ -1,0 +1,151 @@
+모니터링 시스템 사용 안내 — 갱신 2026-10-20
+
+1. 실행
+- 변경된 게임을 사용자가 빌드하고 실행한다.
+- 게임이 약 1초마다 실행 파일 옆 Monitoring/snapshot.json을 게시한다.
+- 기본 주민 350명과 누적 전승 NPC를 표시한다. 전승 NPC는 X 전승 또는 전투 사망 후 추가된다.
+- Python 3.10 이상이 필요하며 추가 패키지는 설치하지 않는다.
+- 저장소의 StartMonitoring.cmd를 실행하거나 다음 명령을 사용한다.
+
+  python tools/run_monitor.py
+
+- 브라우저에서 http://127.0.0.1:8765 를 연다.
+- HTML은 서버를 통해 연다. index.html을 직접 더블클릭하는 방식은 사용하지 않는다.
+- 서버 종료는 Ctrl+C이다. 게임이 없어도 서버는 상태 수신을 기다린다.
+- 이번 작업에서는 빌드/실행/화면 확인/네트워크 검증을 수행하지 않았다.
+
+2. 다른 게임 빌드 경로
+- 기본 경로는 Debug/Monitoring/snapshot.json이다.
+- 기존 파일이 있으면 Debug/Release/x64/프로젝트 출력 경로 중 최신 파일을 선택한다.
+- 서버 시작 시 선택된 경로가 콘솔에 출력되며 이후 자동으로 다른 빌드 경로로 바뀌지 않는다.
+- 여러 빌드를 사용하면 경로를 명시한다. 게임 콘솔의 [Monitor] JSON 경로와 일치시킨다.
+
+  python tools/run_monitor.py --snapshot "Debug/Monitoring/snapshot.json"
+  python tools/run_monitor.py --snapshot "Release/Monitoring/snapshot.json" --port 8766
+
+- 두 번째 예시에서는 http://127.0.0.1:8766 로 접속한다.
+
+3. 표시 정보와 데이터 범위
+- NPC: 일반 주민과 전승 NPC. ID, 소속/목적 마을, 주택, 이동/배달/이사 상태, 성향과 위치를 표시한다.
+  전승 NPC에는 기존 생존 시간/이동 거리/채집 수도 표시한다.
+- NPC 검색과 마을/상태 필터, 50명씩 페이지 이동을 지원한다. 데이터를 잘라서 게시하지 않는다.
+- 몹: 현재 LevelOneCombat의 살아 있는 전체 적. 보스도 전체 몹 수에 포함한다.
+- 정식 마을은 village/0~6의 7개다. 청크 수와 마을 수를 별개로 관리한다.
+- 마을의 npcCount는 소속 주민 및 전승 NPC 수다. residentCount는 일반 주민 수다.
+- NPC의 villageId/homeVillageId는 거주 마을이며, locationVillageId가 현재 위치의 마을이다.
+  이사 중에는 목적지 집을 예약하고 도착 후 주소/소속을 바꾼다.
+- loaded=false는 주거 중심부가 지형 캐시에 없다는 뜻이며 사회 갱신은 계속된다.
+- 분위기는 몹 위협과 현지 소식의 안전/상업 값으로 추정한다. 실제 도덕 성향 판정은 아니다.
+- 해적/선량/적대/중립 분류는 기본 unclassified이다. 현재 게임에 도덕 성향 판정 규칙이 없다.
+- 별도 village JSON 메시지로 분류와 분위기를 지정하면 JSON 지정으로 표시한다.
+- 지도는 플레이어 중심 96x96 타일 또는 일곱 마을 전체를 전환하며 NPC·주택·편지 위치를 표시한다.
+
+4. 실제 게임에서 기록하는 사건
+- session_started: 게임 관측 시작
+- life_inherited: 사망/전승에 따른 NPC 생성
+- mob_defeated: 몹 처치 (한 Update에서 발생한 수를 묶어서 기록)
+- boss_awakened / boss_defeated: 보스 등장/처치
+- mood_changed: 플레이어가 선택한 기분 변경
+- crystal_gathered: 수정 채집
+- 게임 사건은 최근 256건을 상태에 포함한다. 실제 행동은 confirmed, 생성된 소문은 unverified다.
+- 일반 사회 소식의 전달/이사는 구현했고, NPC 살인 규칙은 아직 없다. 몹 처치/전승을 살인으로 기록하지 않는다.
+- murder_rumor와 murder 등은 JSON 메시지로 수신해 관측할 수 있다.
+- 외부 사건 최근 500건과 마을 지정은 received-messages.json에 보관하고 서버 재시작 시 읽는다.
+- 상태 표시 5초 이상 지연 시 마지막 관측 데이터임을 표시한다.
+
+5. JSON 통신
+구조: 게임 -> 비동기 JSON 파일 게시 -> 로컬 Python HTTP 서버 -> HTML의 JSON 수신
+- 게임 스레드는 DTO 값을 약 1초 간격으로 복사한다.
+- 직렬화와 파일 기록은 작업 스레드가 수행한다. 작업 대기는 최신 스냅샷 한 개만 유지한다.
+- 임시 파일 기록 완료 후 snapshot.json을 교체해 불완전한 JSON 읽기를 줄인다.
+- 브라우저는 GET /api/state를 약 1초 간격으로 호출한다. 겹치는 폴링을 실행하지 않는다.
+- timestampMs는 UTC Unix 밀리초이며 화면에서 로컬 시간으로 표시한다.
+- schemaVersion, sessionId, sequence로 메시지 버전과 실행 세션을 구분한다.
+- 이 버전은 HTTP JSON/폴링이다. 웹소켓 연결이 필요하지 않다.
+- POST /api/messages는 application/json으로 kind/data 형태의 메시지를 수신한다.
+- 서버는 127.0.0.1에 바인딩한다. 게임이 HTTP 연결을 유지할 필요는 없다.
+- 로컬 상태 파일은 최대 128 MiB, POST 메시지는 최대 2 MiB이다.
+- 파일/JSON 오류는 마지막 정상 데이터를 유지한다. 메시지 필드 오류는 HTTP 400이다.
+- JSON 입력은 모니터 관측 기록을 추가한다. 게임 AI·NPC 성격·저장 파일을 수정하지 않는다.
+
+6. 소문 메시지 예시
+HTML의 'JSON 메시지 입력'에서 예시를 고르고 전송할 수 있다.
+소문은 기본 unverified이고, 확정/기각은 명시적으로 지정한다.
+예시 파일: Monitoring/examples/murder-rumor.json
+
+  {
+    "kind": "event",
+    "data": {
+      "type": "murder_rumor",
+      "message": "동쪽 길에서 살인이 있었다는 소문이 돌고 있다.",
+      "villageId": "village/0",
+      "status": "unverified"
+    }
+  }
+
+- status 허용 값: unverified, confirmed, dismissed
+- type은 확장 가능한 문자열이다. subjectId와 timestampMs는 선택 사항이다.
+- id와 source는 수신 서버가 지정한다. 메시지는 별도 기록이며 같은 내용의 재전송도 새 사건이다.
+- 사건 목록은 종류/확정 상태/문구로 필터하고 30건씩 페이지 이동한다.
+
+PowerShell에서 파일 메시지 전송:
+
+  Invoke-RestMethod -Uri 'http://127.0.0.1:8765/api/messages' -Method Post -ContentType 'application/json' -InFile 'Monitoring/examples/murder-rumor.json'
+
+7. 마을 분류 메시지 예시
+예시 파일: Monitoring/examples/pirate-village.json
+
+  {
+    "kind": "village",
+    "data": {
+      "villageId": "village/5",
+      "name": "해적들의 항구",
+      "classification": "pirate",
+      "atmosphere": "fearful"
+    }
+  }
+
+- classification: unclassified, pirate, benevolent, hostile, neutral
+- atmosphere 선택 값: unknown, calm, grieving, resolute, threatened, fearful, celebrating
+- 같은 villageId에 대한 후속 메시지는 기존 지정 값을 대체한다.
+- 지정된 name/atmosphere를 생략한 후속 메시지는 게임의 기본 이름/추정 분위기를 사용한다.
+- 게임에 없는 villageId도 외부 관측 기록으로 표시하며 실제 정착지 수에는 포함하지 않는다.
+- 예시 이름/분류는 설명을 위한 입력이다. 실행 시 자동 전송되지 않는다.
+
+8. 스냅샷 메시지
+- kind=snapshot, data=게임 snapshot.json 전체 객체 형태도 POST 수신한다.
+- schemaVersion=1과 player/counts/combat/npcs/villages/mobs/events가 필요하다.
+- sequence와 timestampMs, sessionId를 포함한다. 개체 수는 배열 길이와 일치해야 한다.
+- 파일 스냅샷과 POST 스냅샷 중 timestampMs가 더 최신인 데이터를 표시한다.
+- 전체 스냅샷 POST는 세션 메모리에만 유지하며 서버 재시작 시 파일 상태를 다시 읽는다.
+- 현재 게임 통합은 파일 게시 경로를 사용한다. 이 엔드포인트는 향후 별도 시뮬레이터의 입력용이다.
+
+9. 파일 및 확장 지점
+- SimpleGame/WorldMonitoring.h: 전송 DTO, JSON 인코딩, 비동기 Publisher
+- SimpleGame/Prototype.h: 실제 게임 모델 추출, 구역 집계, 사건 기록
+- tools/run_monitor.py: 로컬 서버, 상태 수신, JSON 메시지 검증·저장
+- Monitoring/index.html, app.js, style.css: 대시보드
+- 실행 파일 옆 Monitoring/snapshot.json: 최신 게임 스냅샷
+- 같은 폴더 received-messages.json: 외부 사건/마을 지정 보관
+- NPC 체력/살인/사회 평판 판정은 아직 없으므로 가짜 값을 만들지 않는다.
+- 주민 소속/집/이사/소식은 VillageSociety의 실제 데이터를 DTO에 연결한다.
+- 대규모 NPC/무한 구역에서는 게임 DTO 복사와 전체 JSON 전송 비용을 측정하고
+  구역 구독/변경분 메시지/서버 페이지 조회로 확장한다.
+
+2026-10-13 레벨 1 학습 상태 추가
+- combat.farmingLessons에 완료 비트 마스크를 추가한다.
+- 비트 0~5는 자동 공격 / 영혼석 습득 / 레벨업 / 무기 강화 / 실제 회복 / 보스 처치다.
+- 새로 완료한 단계는 farming_lesson 확정 사건으로 표시한다.
+
+2026-10-20 일곱 마을 / 주민 사회 변경
+- 최신 배치 및 사용법은 마을_주민_소통_안내.txt를 우선한다.
+- 마을 ID는 청크별 area/x/y에서 실제 마을의 village/0~6으로 바뀐다.
+- 마을 주민 350명과 누적 전승 NPC를 함께 표시하며 NPC마다 집 주소가 있다.
+- 마을 카드에서 주택 소유자/예약자와 게시판에 전해진 소식을 펼쳐 본다.
+- 편지 패널과 전체 마을 지도에서 배달부, 우편 출발/도착, 이사를 관측한다.
+- JSON에 communication, homes, villageNews, letters를 추가했다.
+- 새 게임 소문은 unverified로 표시한다. 편지 전달이나 실제 이사 자체의 사건은 confirmed다.
+- 예전 area/x/y에 지정했던 외부 주석은 새 마을에 자동 적용하지 않는다.
+  필요한 주석은 village/번호로 다시 지정한다. 실제 마을 집계는 7개를 유지한다.
+- 서버가 켜져 있다면 재시작하고 브라우저를 새로고침한다.
+- 외부 JSON 주석은 게임의 편지/주민 지식/이사 판단에 주입되지 않는다.

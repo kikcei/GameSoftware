@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "pack": "LowPoly_Medieval_v2_Rigged",
+  "meters_per_tile": 2.0,
+  "animation_speed_scale": 1.0,
+  "roles": {
+    "tree": ["M_ENV_Tree_Oak_01", "M_ENV_Tree_Oak_02", "M_ENV_Tree_Pine_01", "M_ENV_Tree_Dead_01"],
+    "house": ["M_ENV_Cottage_01", "M_ENV_AlchemyShop_01", "M_ENV_WitchCabin_01"],
+    "grave": ["M_ENV_Prop_Gravestone_01", "M_ENV_Prop_Gravestone_02"],
+    "altar": ["M_ENV_Prop_RitualAltar_01"],
+    "crystal": ["M_ENV_Crystal_Soul_01"],
+    "mob": ["M_MOB_000_Wolf", "M_MOB_001_Boar", "M_MOB_002_Bear", "M_MOB_003_Deer", "M_MOB_004_Goat", "M_MOB_005_ForestGoblin"],
+    "boss": ["M_MOB_006_AshGolem"]
+  }
+}

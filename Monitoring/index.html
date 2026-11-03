@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>기록되지 않은 세계 · 월드 모니터</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><p class="eyebrow">기록되지 않은 세계 / 세계 관측소</p><h1>월드 모니터</h1><p class="muted">전승된 삶, 마을의 분위기, 세계에 남는 사건</p></div>
+    <div class="connection"><span id="connection" class="badge">연결 대기</span><p id="updated" class="muted">JSON 상태 수신 대기 중</p></div>
+  </header>
+  <main>
+    <p id="notice" class="notice" role="status">게임을 실행하면 상태가 약 1초마다 갱신됩니다.</p>
+    <section class="metrics" aria-label="전체 상태">
+      <article><span>전체 NPC</span><strong id="npc-count">—</strong><small>마을 주민 + 전승 여행자</small></article>
+      <article><span>살아 있는 몹</span><strong id="mob-count">—</strong><small id="boss-state">보스 정보 대기</small></article>
+      <article><span>일곱 마을</span><strong id="village-count">—</strong><small id="area-count">초기 주민 50명씩</small></article>
+      <article><span>기록된 사건</span><strong id="event-count">—</strong><small id="rumor-count">미확인 소문 대기</small></article>
+    </section>
+    <div class="overview">
+      <section class="panel map-panel"><div class="section-title"><h2>세계와 주택</h2><button id="map-mode" type="button">일곱 마을 전체 보기</button><span id="player-position" class="muted">—</span></div>
+        <canvas id="world-map" width="1000" height="430" aria-label="플레이어 주변 NPC와 몹의 위치"></canvas>
+        <p class="legend"><span class="dot player"></span>플레이어 <span class="dot npc"></span>NPC <span class="dot mob"></span>몹 <span class="dot village"></span>마을 · 사각형: 주택 / 금빛: 우편·이사</p>
+      </section>
+      <section class="panel"><div class="section-title"><h2>마을 · 구역</h2><span id="village-summary" class="muted">—</span></div>
+        <p class="muted compact">주민 50명으로 시작하는 7개 마을입니다. 이웃 마을 경계 사이 70타일, 기본 걷기로 약 20초입니다. 주택에는 주민별 소유자가 있습니다.</p>
+        <div id="villages" class="villages"><p class="empty">마을 상태 수신 대기</p></div>
+      </section>
+    </div>
+    <section class="panel">
+      <div class="section-title"><h2>편지 · 소식 전달</h2><span id="communication-summary" class="muted">수신 대기</span></div>
+      <p class="muted compact">편지는 배달부가 도착했을 때 게시판에 반영됩니다. 주민은 현지 게시판이나 가까운 NPC에게 들은 소식으로 이사를 판단합니다.</p>
+      <div id="letters" class="events"><p class="empty">편지 정보 수신 대기</p></div>
+    </section>
+    <section class="panel">
+      <div class="section-title"><h2>NPC 개별 상태</h2><span id="npc-result" class="muted">—</span></div>
+      <div class="toolbar">
+        <input id="npc-search" type="search" placeholder="이름 · ID · 성격 · 주소 검색" aria-label="NPC 검색">
+        <select id="npc-village" aria-label="마을 필터"><option value="">전체 마을 / 구역</option></select>
+        <select id="npc-state" aria-label="NPC 상태 필터"><option value="">모든 상태</option><option value="at_home">집에서 휴식</option><option value="to_square">광장으로 이동</option><option value="socializing">교류 중</option><option value="returning_home">귀가 중</option><option value="delivering_letter">편지 배달 중</option><option value="courier_return">배달 후 귀환</option><option value="migrating">이사 중</option><option value="traveling">전승 여행자 이동</option><option value="idle">전승 여행자 대기</option><option value="dormant">전승 여행자 휴면</option></select>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>NPC</th><th>상태</th><th>기분 / 성격</th><th>소속 · 목적지</th><th>개별 주택</th><th>월드 위치</th><th>소식 · 전승 기록</th></tr></thead><tbody id="npcs"><tr><td colspan="7" class="empty">NPC 정보 수신 대기</td></tr></tbody></table></div>
+      <div class="pagination"><button id="npc-prev" type="button">이전</button><span id="npc-page">—</span><button id="npc-next" type="button">다음</button></div>
+    </section>
+    <section class="panel">
+      <div class="section-title"><h2>사건 · 소문</h2><span class="muted">소문과 확정 사건 구분</span></div>
+      <div class="toolbar">
+        <input id="event-search" type="search" placeholder="살인 · 보스 · 탄생 등 검색" aria-label="사건 검색">
+        <select id="event-status" aria-label="사건 확정 상태"><option value="">모든 기록</option><option value="unverified">미확인 소문</option><option value="confirmed">확정 사건</option><option value="dismissed">기각됨</option></select>
+        <select id="event-type" aria-label="사건 종류"><option value="">모든 종류</option><option value="migration_started">이사 출발</option><option value="migration_arrived">이사 완료</option><option value="letter_sent">편지 발송</option><option value="letter_delivered">편지 도착</option><option value="traveler_news">여행자 소식 전달</option><option value="village_news">마을 소식</option><option value="village_rumor">마을 소문</option><option value="murder_rumor">살인 소문</option><option value="murder">살인 사건</option><option value="life_inherited">전승 NPC 탄생</option><option value="mob_defeated">몹 처치</option><option value="boss_awakened">보스 등장</option><option value="boss_defeated">보스 처치</option></select>
+      </div>
+      <div id="events" class="events"><p class="empty">사건 수신 대기</p></div>
+      <div class="pagination"><button id="event-prev" type="button">이전</button><span id="event-page">—</span><button id="event-next" type="button">다음</button></div>
+    </section>
+    <details class="panel">
+      <summary>JSON 메시지 입력</summary>
+      <p class="muted">POST /api/messages로 수신합니다. 모니터의 관측 기록을 추가하며 게임 데이터는 수정하지 않습니다.</p>
+      <div class="toolbar"><button id="event-example" type="button">살인 소문 예시</button><button id="village-example" type="button">마을 성향 예시</button></div>
+      <form id="message-form">
+        <textarea id="message-json" rows="9" spellcheck="false" aria-label="JSON 메시지" required></textarea>
+        <button type="submit">JSON 보내기</button><span id="message-result" role="status" class="muted"></span>
+      </form>
+    </details>
+  </main>
+  <footer><span id="session">세션 대기</span><span>로컬 관측 · JSON · 읽기 전용 게임 상태</span></footer>
+</body>
+</html>

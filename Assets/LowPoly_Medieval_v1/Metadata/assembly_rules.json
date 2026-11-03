@@ -1,0 +1,68 @@
+{
+  "catalog_version": "1.0.0",
+  "required_slots": [
+    "body",
+    "face",
+    "top",
+    "bottom",
+    "boots"
+  ],
+  "optional_slots": [
+    "hair",
+    "headgear",
+    "belt",
+    "back",
+    "hand"
+  ],
+  "optional_none_index": 0,
+  "rules": [
+    {
+      "if": {
+        "headgear": [
+          3
+        ]
+      },
+      "allowed": {
+        "hair": [
+          0,
+          1,
+          2
+        ]
+      },
+      "reason_ko": "투구의 옆판과 긴머리 겹침 방지"
+    },
+    {
+      "if": {
+        "headgear": [
+          1
+        ]
+      },
+      "allowed": {
+        "hair": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "reason_ko": "모자 아래 머리카락 공용"
+    },
+    {
+      "if": {
+        "back": [
+          2
+        ]
+      },
+      "allowed": {
+        "hair": [
+          0,
+          1,
+          2
+        ]
+      },
+      "reason_ko": "긴머리와 망토 겹침 방지"
+    }
+  ],
+  "note_ko": "배타적 슬롯은 한 파트만 선택. 직업/성별과 의상은 고정 결합하지 않는다. 불가 조합을 강제 보정하는 게임 코드는 없음."
+}

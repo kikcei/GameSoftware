@@ -1,0 +1,9 @@
+{
+  "kind": "village",
+  "data": {
+    "villageId": "village/5",
+    "name": "해적들의 항구",
+    "classification": "pirate",
+    "atmosphere": "fearful"
+  }
+}

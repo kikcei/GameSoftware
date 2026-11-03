@@ -1,0 +1,91 @@
+{
+  "catalog_version": "2.0.0",
+  "npc": {
+    "walk": {
+      "duty_factor": 0.64,
+      "cycle_seconds": 1.0666666666666667,
+      "phase_offsets": {
+        "L": 0,
+        "R": 0.5
+      }
+    },
+    "run": {
+      "duty_factor": 0.4,
+      "cycle_seconds": 0.6666666666666666,
+      "phase_offsets": {
+        "L": 0,
+        "R": 0.5
+      }
+    }
+  },
+  "quadruped": {
+    "walk": {
+      "duty_factor": 0.72,
+      "phase_offsets": {
+        "H.L": 0,
+        "F.L": 0.25,
+        "H.R": 0.5,
+        "F.R": 0.75
+      }
+    },
+    "trot": {
+      "species": [
+        "Boar",
+        "Bear"
+      ],
+      "duty_factor": 0.46,
+      "phase_offsets": {
+        "H.L": 0,
+        "F.R": 0,
+        "H.R": 0.5,
+        "F.L": 0.5
+      }
+    },
+    "gallop": {
+      "species": [
+        "Wolf",
+        "Deer",
+        "Goat"
+      ],
+      "duty_factor": 0.34,
+      "phase_offsets": {
+        "H.L": 0,
+        "H.R": 0.09,
+        "F.L": 0.44,
+        "F.R": 0.53
+      }
+    }
+  },
+  "suggested_transition_seconds": {
+    "idle_walk": 0.15,
+    "walk_run": 0.18,
+    "direction_turn": 0.12,
+    "jump_takeoff": 0.08,
+    "jump_land": 0.1
+  },
+  "turn_usage_ko": "정지 회전은 Turn_L/R45 또는90. 이동 중 회전은 WalkTurn/RunTurn. root 뼈에 회전이 포함되므로 Actor 회전과 중복 적용하지 않는다. 원하는 각도는 해당 클립 사이에 회전/시간을 보간하는 후속 구현이 필요.",
+  "contact_space_ko": "이동 클립은 제자리 보행. 실제 지면 접지는 권장 속도로 캐릭터를 이동시켰을 때의 기준. 런타임 IK 및 임의 속도 보정은 미구현.",
+  "jump_events_normalized": {
+    "anticipation": [
+      0,
+      0.22
+    ],
+    "takeoff": [
+      0.22,
+      0.32
+    ],
+    "flight": [
+      0.32,
+      0.76
+    ],
+    "landing": [
+      0.76,
+      0.9
+    ],
+    "recovery": [
+      0.9,
+      1
+    ]
+  },
+  "jump_vertical_motion_ko": "Jump는 root의 수평 이동 없이 pelvis의 높이에 도약 곡선을 구운 완결 클립. 물리 점프 높이와 그대로 중복 적용하면 이중 상승. 물리 기반 적용 시 이 곡선을 추출/제거하거나 애니메이션 높이에 맞춰 충돌체를 이동하는 후속 처리가 필요."
+}

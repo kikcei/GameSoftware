@@ -361,3 +361,11 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Generated renderer disk cache
+MeshCache/
+
+# Generated world monitoring snapshots and received messages
+**/Monitoring/snapshot.json
+**/Monitoring/snapshot.json.*.tmp
+**/Monitoring/received-messages.json
+**/Monitoring/received-messages.tmp

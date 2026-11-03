@@ -1,0 +1,1200 @@
+{
+  "catalog_version": "2.0.0",
+  "previous_version": "1.0.0",
+  "mesh_ids_and_slot_indices": "preserved from v1",
+  "coordinates": {
+    "blend": "right-handed Z-up, front -Y, metres",
+    "glb": "right-handed Y-up, front +Z, metres",
+    "glb_mapping_from_blender": "(x,y,z) -> (x,z,-y)"
+  },
+  "slots": {
+    "body": [
+      {
+        "index": 0,
+        "mesh_id": "M_NPC_BODY_000_Male",
+        "label_ko": "남성 기본형"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_BODY_001_Female",
+        "label_ko": "여성 기본형"
+      }
+    ],
+    "face": [
+      {
+        "index": 0,
+        "mesh_id": "M_NPC_FACE_000_Calm",
+        "label_ko": "평온"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_FACE_001_Stern",
+        "label_ko": "단호"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_FACE_002_Kind",
+        "label_ko": "온화"
+      }
+    ],
+    "hair": [
+      {
+        "index": 0,
+        "mesh_id": null,
+        "label_ko": "없음"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_HAIR_001_ShortCrop",
+        "label_ko": "짧은 기본 머리"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_HAIR_002_ShortSidepart",
+        "label_ko": "짧은 가르마 머리"
+      },
+      {
+        "index": 3,
+        "mesh_id": "M_NPC_HAIR_003_LongStraight",
+        "label_ko": "긴 생머리"
+      },
+      {
+        "index": 4,
+        "mesh_id": "M_NPC_HAIR_004_LongBraided",
+        "label_ko": "긴 땋은 머리"
+      }
+    ],
+    "headgear": [
+      {
+        "index": 0,
+        "mesh_id": null,
+        "label_ko": "없음"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_HEADGEAR_001_WitchHat",
+        "label_ko": "꺾인 마녀 모자"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_HEADGEAR_002_RitualCirclet",
+        "label_ko": "주술 의식 관"
+      },
+      {
+        "index": 3,
+        "mesh_id": "M_NPC_HEADGEAR_003_OpenHelmet",
+        "label_ko": "개방형 투구"
+      }
+    ],
+    "top": [
+      {
+        "index": 0,
+        "mesh_id": "M_NPC_TOP_000_Tunic",
+        "label_ko": "평상복"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_TOP_001_LamellarArmor",
+        "label_ko": "판금 혼합 갑옷"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_TOP_002_ArcherJerkin",
+        "label_ko": "궁수 가죽 상의"
+      },
+      {
+        "index": 3,
+        "mesh_id": "M_NPC_TOP_003_RitualRobe",
+        "label_ko": "주술 예복 상의"
+      },
+      {
+        "index": 4,
+        "mesh_id": "M_NPC_TOP_004_AlchemistCoat",
+        "label_ko": "연금술사 외투"
+      }
+    ],
+    "bottom": [
+      {
+        "index": 0,
+        "mesh_id": "M_NPC_BOTTOM_000_Trousers",
+        "label_ko": "기본 바지"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_BOTTOM_001_TravelPants",
+        "label_ko": "여행 바지"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_BOTTOM_002_ArmoredLegs",
+        "label_ko": "갑옷 하의"
+      },
+      {
+        "index": 3,
+        "mesh_id": "M_NPC_BOTTOM_003_RobeSkirt",
+        "label_ko": "주술 예복 치마"
+      }
+    ],
+    "boots": [
+      {
+        "index": 0,
+        "mesh_id": "M_NPC_BOOTS_000_AnkleBoots",
+        "label_ko": "가죽 단화"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_BOOTS_001_GuardBoots",
+        "label_ko": "경비병 장화"
+      }
+    ],
+    "belt": [
+      {
+        "index": 0,
+        "mesh_id": null,
+        "label_ko": "없음"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_BELT_001_TravelPouch",
+        "label_ko": "여행 주머니 허리띠"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_BELT_002_PotionBelt",
+        "label_ko": "연금술 약병 허리띠"
+      },
+      {
+        "index": 3,
+        "mesh_id": "M_NPC_BELT_003_LegacyTalisman",
+        "label_ko": "전승 청록 부적"
+      }
+    ],
+    "back": [
+      {
+        "index": 0,
+        "mesh_id": null,
+        "label_ko": "없음"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_BACK_001_Quiver",
+        "label_ko": "화살통"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_BACK_002_ShortCape",
+        "label_ko": "짧은 의식 망토"
+      }
+    ],
+    "hand": [
+      {
+        "index": 0,
+        "mesh_id": null,
+        "label_ko": "없음"
+      },
+      {
+        "index": 1,
+        "mesh_id": "M_NPC_HAND_001_HuntingBow",
+        "label_ko": "사냥 활"
+      },
+      {
+        "index": 2,
+        "mesh_id": "M_NPC_HAND_002_RitualStaff",
+        "label_ko": "주술 지팡이"
+      },
+      {
+        "index": 3,
+        "mesh_id": "M_NPC_HAND_003_ShortSword",
+        "label_ko": "짧은 검"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "mesh_id": "M_NPC_BACK_001_Quiver",
+      "category": "npc",
+      "label_ko": "화살통",
+      "file": "NPC/Parts/M_NPC_BACK_001_Quiver.glb",
+      "vertices": 82,
+      "triangles": 136,
+      "bounds_blender_xyz_m": [
+        [
+          0.02265,
+          0.27968
+        ],
+        [
+          0.13242,
+          0.36758
+        ],
+        [
+          0.70451,
+          1.432
+        ]
+      ],
+      "materials": [
+        "leather",
+        "wood_light",
+        "linen"
+      ],
+      "tags": [],
+      "slot": "back",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BACK_002_ShortCape",
+      "category": "npc",
+      "label_ko": "짧은 의식 망토",
+      "file": "NPC/Parts/M_NPC_BACK_002_ShortCape.glb",
+      "vertices": 5,
+      "triangles": 3,
+      "bounds_blender_xyz_m": [
+        [
+          -0.33,
+          0.33
+        ],
+        [
+          0.15,
+          0.36
+        ],
+        [
+          0.27,
+          1.15
+        ]
+      ],
+      "materials": [
+        "witch_cloth"
+      ],
+      "tags": [],
+      "slot": "back",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BELT_001_TravelPouch",
+      "category": "npc",
+      "label_ko": "여행 주머니 허리띠",
+      "file": "NPC/Parts/M_NPC_BELT_001_TravelPouch.glb",
+      "vertices": 80,
+      "triangles": 144,
+      "bounds_blender_xyz_m": [
+        [
+          -0.219,
+          0.275
+        ],
+        [
+          -0.1745,
+          0.151
+        ],
+        [
+          0.538,
+          0.73
+        ]
+      ],
+      "materials": [
+        "leather",
+        "brass",
+        "wood_light"
+      ],
+      "tags": [],
+      "slot": "belt",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BELT_002_PotionBelt",
+      "category": "npc",
+      "label_ko": "연금술 약병 허리띠",
+      "file": "NPC/Parts/M_NPC_BELT_002_PotionBelt.glb",
+      "vertices": 158,
+      "triangles": 276,
+      "bounds_blender_xyz_m": [
+        [
+          -0.219,
+          0.219
+        ],
+        [
+          -0.227,
+          0.151
+        ],
+        [
+          0.592,
+          0.751
+        ]
+      ],
+      "materials": [
+        "leather",
+        "potion_red",
+        "glass_dark",
+        "wood_light",
+        "soul_teal"
+      ],
+      "tags": [],
+      "slot": "belt",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BELT_003_LegacyTalisman",
+      "category": "npc",
+      "label_ko": "전승 청록 부적",
+      "file": "NPC/Parts/M_NPC_BELT_003_LegacyTalisman.glb",
+      "vertices": 28,
+      "triangles": 44,
+      "bounds_blender_xyz_m": [
+        [
+          -0.10723,
+          0.10723
+        ],
+        [
+          -0.22427,
+          -0.17305
+        ],
+        [
+          0.79,
+          1.13333
+        ]
+      ],
+      "materials": [
+        "brass",
+        "soul_teal"
+      ],
+      "tags": [],
+      "slot": "belt",
+      "index": 3,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BODY_000_Male",
+      "category": "npc",
+      "label_ko": "남성 기본형",
+      "file": "NPC/Parts/M_NPC_BODY_000_Male.glb",
+      "vertices": 222,
+      "triangles": 412,
+      "bounds_blender_xyz_m": [
+        [
+          -0.6,
+          0.6
+        ],
+        [
+          -0.255,
+          0.255
+        ],
+        [
+          0.724,
+          1.8
+        ]
+      ],
+      "materials": [
+        "skin"
+      ],
+      "tags": [],
+      "slot": "body",
+      "index": 0,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BODY_001_Female",
+      "category": "npc",
+      "label_ko": "여성 기본형",
+      "file": "NPC/Parts/M_NPC_BODY_001_Female.glb",
+      "vertices": 222,
+      "triangles": 412,
+      "bounds_blender_xyz_m": [
+        [
+          -0.6,
+          0.6
+        ],
+        [
+          -0.255,
+          0.255
+        ],
+        [
+          0.724,
+          1.8
+        ]
+      ],
+      "materials": [
+        "skin"
+      ],
+      "tags": [],
+      "slot": "body",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BOOTS_000_AnkleBoots",
+      "category": "npc",
+      "label_ko": "가죽 단화",
+      "file": "NPC/Parts/M_NPC_BOOTS_000_AnkleBoots.glb",
+      "vertices": 80,
+      "triangles": 144,
+      "bounds_blender_xyz_m": [
+        [
+          -0.207,
+          0.207
+        ],
+        [
+          -0.192,
+          0.088
+        ],
+        [
+          0.0,
+          0.245
+        ]
+      ],
+      "materials": [
+        "leather"
+      ],
+      "tags": [],
+      "slot": "boots",
+      "index": 0,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BOOTS_001_GuardBoots",
+      "category": "npc",
+      "label_ko": "경비병 장화",
+      "file": "NPC/Parts/M_NPC_BOOTS_001_GuardBoots.glb",
+      "vertices": 176,
+      "triangles": 320,
+      "bounds_blender_xyz_m": [
+        [
+          -0.207,
+          0.207
+        ],
+        [
+          -0.192,
+          0.088
+        ],
+        [
+          0.0,
+          0.285
+        ]
+      ],
+      "materials": [
+        "leather",
+        "iron"
+      ],
+      "tags": [],
+      "slot": "boots",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BOTTOM_000_Trousers",
+      "category": "npc",
+      "label_ko": "기본 바지",
+      "file": "NPC/Parts/M_NPC_BOTTOM_000_Trousers.glb",
+      "vertices": 32,
+      "triangles": 52,
+      "bounds_blender_xyz_m": [
+        [
+          -0.205,
+          0.205
+        ],
+        [
+          -0.134,
+          0.134
+        ],
+        [
+          0.18614,
+          0.7
+        ]
+      ],
+      "materials": [
+        "cloth_main"
+      ],
+      "tags": [],
+      "slot": "bottom",
+      "index": 0,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BOTTOM_001_TravelPants",
+      "category": "npc",
+      "label_ko": "여행 바지",
+      "file": "NPC/Parts/M_NPC_BOTTOM_001_TravelPants.glb",
+      "vertices": 80,
+      "triangles": 140,
+      "bounds_blender_xyz_m": [
+        [
+          -0.205,
+          0.205
+        ],
+        [
+          -0.134,
+          0.134
+        ],
+        [
+          0.18614,
+          0.7
+        ]
+      ],
+      "materials": [
+        "leather",
+        "linen"
+      ],
+      "tags": [],
+      "slot": "bottom",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BOTTOM_002_ArmoredLegs",
+      "category": "npc",
+      "label_ko": "갑옷 하의",
+      "file": "NPC/Parts/M_NPC_BOTTOM_002_ArmoredLegs.glb",
+      "vertices": 104,
+      "triangles": 180,
+      "bounds_blender_xyz_m": [
+        [
+          -0.205,
+          0.205
+        ],
+        [
+          -0.134,
+          0.134
+        ],
+        [
+          0.135,
+          0.7
+        ]
+      ],
+      "materials": [
+        "cloth_main",
+        "steel_edge",
+        "iron"
+      ],
+      "tags": [],
+      "slot": "bottom",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_BOTTOM_003_RobeSkirt",
+      "category": "npc",
+      "label_ko": "주술 예복 치마",
+      "file": "NPC/Parts/M_NPC_BOTTOM_003_RobeSkirt.glb",
+      "vertices": 32,
+      "triangles": 48,
+      "bounds_blender_xyz_m": [
+        [
+          -0.3100000023841858,
+          0.3100000023841858
+        ],
+        [
+          -0.23333652317523956,
+          0.2160000056028366
+        ],
+        [
+          0.1875,
+          0.699999988079071
+        ]
+      ],
+      "materials": [
+        "witch_cloth",
+        "cloth_trim",
+        "brass"
+      ],
+      "tags": [],
+      "slot": "bottom",
+      "index": 3,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true,
+      "v2_refinement_ko": "달리기와 점프 웅크림에서 지면을 뚫지 않도록 예복 밑단 간격 보완."
+    },
+    {
+      "mesh_id": "M_NPC_FACE_000_Calm",
+      "category": "npc",
+      "label_ko": "평온",
+      "file": "NPC/Parts/M_NPC_FACE_000_Calm.glb",
+      "vertices": 108,
+      "triangles": 184,
+      "bounds_blender_xyz_m": [
+        [
+          -0.1345,
+          0.1345
+        ],
+        [
+          -0.29,
+          -0.225
+        ],
+        [
+          1.387,
+          1.604
+        ]
+      ],
+      "materials": [
+        "eye",
+        "eye_glint",
+        "hair",
+        "leather",
+        "skin"
+      ],
+      "tags": [],
+      "slot": "face",
+      "index": 0,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_FACE_001_Stern",
+      "category": "npc",
+      "label_ko": "단호",
+      "file": "NPC/Parts/M_NPC_FACE_001_Stern.glb",
+      "vertices": 108,
+      "triangles": 184,
+      "bounds_blender_xyz_m": [
+        [
+          -0.13498,
+          0.13498
+        ],
+        [
+          -0.29,
+          -0.225
+        ],
+        [
+          1.387,
+          1.61138
+        ]
+      ],
+      "materials": [
+        "eye",
+        "eye_glint",
+        "hair",
+        "leather",
+        "skin"
+      ],
+      "tags": [],
+      "slot": "face",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_FACE_002_Kind",
+      "category": "npc",
+      "label_ko": "온화",
+      "file": "NPC/Parts/M_NPC_FACE_002_Kind.glb",
+      "vertices": 108,
+      "triangles": 184,
+      "bounds_blender_xyz_m": [
+        [
+          -0.13499,
+          0.13499
+        ],
+        [
+          -0.29,
+          -0.225
+        ],
+        [
+          1.38706,
+          1.60842
+        ]
+      ],
+      "materials": [
+        "eye",
+        "eye_glint",
+        "hair",
+        "leather",
+        "skin"
+      ],
+      "tags": [],
+      "slot": "face",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAIR_001_ShortCrop",
+      "category": "npc",
+      "label_ko": "짧은 기본 머리",
+      "file": "NPC/Parts/M_NPC_HAIR_001_ShortCrop.glb",
+      "vertices": 85,
+      "triangles": 144,
+      "bounds_blender_xyz_m": [
+        [
+          -0.30346,
+          0.30346
+        ],
+        [
+          -0.28579,
+          0.26137
+        ],
+        [
+          1.42206,
+          1.816
+        ]
+      ],
+      "materials": [
+        "hair"
+      ],
+      "tags": [],
+      "slot": "hair",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAIR_002_ShortSidepart",
+      "category": "npc",
+      "label_ko": "짧은 가르마 머리",
+      "file": "NPC/Parts/M_NPC_HAIR_002_ShortSidepart.glb",
+      "vertices": 85,
+      "triangles": 144,
+      "bounds_blender_xyz_m": [
+        [
+          -0.30346,
+          0.30346
+        ],
+        [
+          -0.28579,
+          0.26137
+        ],
+        [
+          1.42206,
+          1.816
+        ]
+      ],
+      "materials": [
+        "hair"
+      ],
+      "tags": [],
+      "slot": "hair",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAIR_003_LongStraight",
+      "category": "npc",
+      "label_ko": "긴 생머리",
+      "file": "NPC/Parts/M_NPC_HAIR_003_LongStraight.glb",
+      "vertices": 81,
+      "triangles": 136,
+      "bounds_blender_xyz_m": [
+        [
+          -0.34407,
+          0.34407
+        ],
+        [
+          -0.23795,
+          0.35
+        ],
+        [
+          1.04,
+          1.816
+        ]
+      ],
+      "materials": [
+        "hair"
+      ],
+      "tags": [],
+      "slot": "hair",
+      "index": 3,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAIR_004_LongBraided",
+      "category": "npc",
+      "label_ko": "긴 땋은 머리",
+      "file": "NPC/Parts/M_NPC_HAIR_004_LongBraided.glb",
+      "vertices": 273,
+      "triangles": 488,
+      "bounds_blender_xyz_m": [
+        [
+          -0.34298,
+          0.34298
+        ],
+        [
+          -0.23795,
+          0.35
+        ],
+        [
+          1.04,
+          1.816
+        ]
+      ],
+      "materials": [
+        "hair",
+        "brass"
+      ],
+      "tags": [],
+      "slot": "hair",
+      "index": 4,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAND_001_HuntingBow",
+      "category": "npc",
+      "label_ko": "사냥 활",
+      "file": "NPC/Parts/M_NPC_HAND_001_HuntingBow.glb",
+      "vertices": 68,
+      "triangles": 112,
+      "bounds_blender_xyz_m": [
+        [
+          0.50549,
+          0.7178
+        ],
+        [
+          -0.05965,
+          -0.01635
+        ],
+        [
+          0.40968,
+          1.21032
+        ]
+      ],
+      "materials": [
+        "wood_light",
+        "linen",
+        "leather"
+      ],
+      "tags": [],
+      "slot": "hand",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAND_002_RitualStaff",
+      "category": "npc",
+      "label_ko": "주술 지팡이",
+      "file": "NPC/Parts/M_NPC_HAND_002_RitualStaff.glb",
+      "vertices": 46,
+      "triangles": 76,
+      "bounds_blender_xyz_m": [
+        [
+          0.46222,
+          0.61178
+        ],
+        [
+          -0.06454,
+          0.05454
+        ],
+        [
+          0.05,
+          1.86
+        ]
+      ],
+      "materials": [
+        "wood",
+        "soul_teal"
+      ],
+      "tags": [],
+      "slot": "hand",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HAND_003_ShortSword",
+      "category": "npc",
+      "label_ko": "짧은 검",
+      "file": "NPC/Parts/M_NPC_HAND_003_ShortSword.glb",
+      "vertices": 66,
+      "triangles": 116,
+      "bounds_blender_xyz_m": [
+        [
+          0.432,
+          0.642
+        ],
+        [
+          -0.035,
+          0.025
+        ],
+        [
+          0.14,
+          0.9
+        ]
+      ],
+      "materials": [
+        "steel_edge",
+        "brass",
+        "leather"
+      ],
+      "tags": [],
+      "slot": "hand",
+      "index": 3,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HEADGEAR_001_WitchHat",
+      "category": "npc",
+      "label_ko": "꺾인 마녀 모자",
+      "file": "NPC/Parts/M_NPC_HEADGEAR_001_WitchHat.glb",
+      "vertices": 74,
+      "triangles": 132,
+      "bounds_blender_xyz_m": [
+        [
+          -0.43,
+          0.43
+        ],
+        [
+          -0.42,
+          0.44
+        ],
+        [
+          1.8075,
+          2.245
+        ]
+      ],
+      "materials": [
+        "witch_cloth",
+        "leather",
+        "brass"
+      ],
+      "tags": [],
+      "slot": "headgear",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HEADGEAR_002_RitualCirclet",
+      "category": "npc",
+      "label_ko": "주술 의식 관",
+      "file": "NPC/Parts/M_NPC_HEADGEAR_002_RitualCirclet.glb",
+      "vertices": 60,
+      "triangles": 116,
+      "bounds_blender_xyz_m": [
+        [
+          -0.289,
+          0.289
+        ],
+        [
+          -0.29871,
+          0.289
+        ],
+        [
+          1.625,
+          1.735
+        ]
+      ],
+      "materials": [
+        "brass",
+        "soul_teal"
+      ],
+      "tags": [],
+      "slot": "headgear",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_HEADGEAR_003_OpenHelmet",
+      "category": "npc",
+      "label_ko": "개방형 투구",
+      "file": "NPC/Parts/M_NPC_HEADGEAR_003_OpenHelmet.glb",
+      "vertices": 68,
+      "triangles": 124,
+      "bounds_blender_xyz_m": [
+        [
+          -0.3055,
+          0.3055
+        ],
+        [
+          -0.303,
+          0.327
+        ],
+        [
+          1.56,
+          1.855
+        ]
+      ],
+      "materials": [
+        "iron"
+      ],
+      "tags": [],
+      "slot": "headgear",
+      "index": 3,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_TOP_000_Tunic",
+      "category": "npc",
+      "label_ko": "평상복",
+      "file": "NPC/Parts/M_NPC_TOP_000_Tunic.glb",
+      "vertices": 96,
+      "triangles": 152,
+      "bounds_blender_xyz_m": [
+        [
+          -0.55627,
+          0.55627
+        ],
+        [
+          -0.166,
+          0.15
+        ],
+        [
+          0.66,
+          1.21
+        ]
+      ],
+      "materials": [
+        "cloth_main",
+        "brass",
+        "cloth_trim"
+      ],
+      "tags": [],
+      "slot": "top",
+      "index": 0,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_TOP_001_LamellarArmor",
+      "category": "npc",
+      "label_ko": "판금 혼합 갑옷",
+      "file": "NPC/Parts/M_NPC_TOP_001_LamellarArmor.glb",
+      "vertices": 336,
+      "triangles": 592,
+      "bounds_blender_xyz_m": [
+        [
+          -0.56847,
+          0.56847
+        ],
+        [
+          -0.195,
+          0.15
+        ],
+        [
+          0.66,
+          1.245
+        ]
+      ],
+      "materials": [
+        "iron",
+        "linen",
+        "leather",
+        "steel_edge",
+        "cloth_trim"
+      ],
+      "tags": [],
+      "slot": "top",
+      "index": 1,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_TOP_002_ArcherJerkin",
+      "category": "npc",
+      "label_ko": "궁수 가죽 상의",
+      "file": "NPC/Parts/M_NPC_TOP_002_ArcherJerkin.glb",
+      "vertices": 80,
+      "triangles": 128,
+      "bounds_blender_xyz_m": [
+        [
+          -0.55627,
+          0.55627
+        ],
+        [
+          -0.204,
+          0.15
+        ],
+        [
+          0.66,
+          1.21
+        ]
+      ],
+      "materials": [
+        "archer_cloth",
+        "linen",
+        "leather",
+        "cloth_trim"
+      ],
+      "tags": [],
+      "slot": "top",
+      "index": 2,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_TOP_003_RitualRobe",
+      "category": "npc",
+      "label_ko": "주술 예복 상의",
+      "file": "NPC/Parts/M_NPC_TOP_003_RitualRobe.glb",
+      "vertices": 92,
+      "triangles": 148,
+      "bounds_blender_xyz_m": [
+        [
+          -0.55627,
+          0.55627
+        ],
+        [
+          -0.19971,
+          0.15
+        ],
+        [
+          0.66,
+          1.21
+        ]
+      ],
+      "materials": [
+        "witch_cloth",
+        "brass",
+        "soul_teal",
+        "cloth_trim"
+      ],
+      "tags": [],
+      "slot": "top",
+      "index": 3,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    },
+    {
+      "mesh_id": "M_NPC_TOP_004_AlchemistCoat",
+      "category": "npc",
+      "label_ko": "연금술사 외투",
+      "file": "NPC/Parts/M_NPC_TOP_004_AlchemistCoat.glb",
+      "vertices": 128,
+      "triangles": 216,
+      "bounds_blender_xyz_m": [
+        [
+          -0.55627,
+          0.55627
+        ],
+        [
+          -0.194,
+          0.15
+        ],
+        [
+          0.66,
+          1.21
+        ]
+      ],
+      "materials": [
+        "cloth_main",
+        "linen",
+        "leather",
+        "cloth_trim"
+      ],
+      "tags": [],
+      "slot": "top",
+      "index": 4,
+      "rig_id": "RIG_NPC_Common_v2",
+      "skinned": true
+    }
+  ],
+  "common_rig": "RIG_NPC_Common_v2",
+  "animated_example": "NPC/NPC_Example_Animated.glb",
+  "full_skinned_library": "NPC/NPC_Rigged_Library.glb",
+  "library_display_warning_ko": "전체 파트 라이브러리는 모든 대체 파트를 원점에 보관하므로 그대로 표시하면 겹친다. 슬롯별 하나씩 선택한다."
+}

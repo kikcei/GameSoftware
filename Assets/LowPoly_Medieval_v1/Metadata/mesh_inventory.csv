@@ -1,0 +1,62 @@
+﻿mesh_id,category,slot,index,label_ko,vertices,triangles,file
+M_NPC_BODY_000_Male,npc,body,0,남성 기본형,222,412,NPC/Parts/M_NPC_BODY_000_Male.glb
+M_NPC_BODY_001_Female,npc,body,1,여성 기본형,222,412,NPC/Parts/M_NPC_BODY_001_Female.glb
+M_NPC_FACE_000_Calm,npc,face,0,평온,108,184,NPC/Parts/M_NPC_FACE_000_Calm.glb
+M_NPC_FACE_001_Stern,npc,face,1,단호,108,184,NPC/Parts/M_NPC_FACE_001_Stern.glb
+M_NPC_FACE_002_Kind,npc,face,2,온화,108,184,NPC/Parts/M_NPC_FACE_002_Kind.glb
+M_NPC_HAIR_001_ShortCrop,npc,hair,1,짧은 기본 머리,85,144,NPC/Parts/M_NPC_HAIR_001_ShortCrop.glb
+M_NPC_HAIR_002_ShortSidepart,npc,hair,2,짧은 가르마 머리,85,144,NPC/Parts/M_NPC_HAIR_002_ShortSidepart.glb
+M_NPC_HAIR_003_LongStraight,npc,hair,3,긴 생머리,81,136,NPC/Parts/M_NPC_HAIR_003_LongStraight.glb
+M_NPC_HAIR_004_LongBraided,npc,hair,4,긴 땋은 머리,273,488,NPC/Parts/M_NPC_HAIR_004_LongBraided.glb
+M_NPC_HEADGEAR_001_WitchHat,npc,headgear,1,꺾인 마녀 모자,74,132,NPC/Parts/M_NPC_HEADGEAR_001_WitchHat.glb
+M_NPC_HEADGEAR_002_RitualCirclet,npc,headgear,2,주술 의식 관,60,116,NPC/Parts/M_NPC_HEADGEAR_002_RitualCirclet.glb
+M_NPC_HEADGEAR_003_OpenHelmet,npc,headgear,3,개방형 투구,68,124,NPC/Parts/M_NPC_HEADGEAR_003_OpenHelmet.glb
+M_NPC_TOP_000_Tunic,npc,top,0,평상복,96,152,NPC/Parts/M_NPC_TOP_000_Tunic.glb
+M_NPC_TOP_001_LamellarArmor,npc,top,1,판금 혼합 갑옷,336,592,NPC/Parts/M_NPC_TOP_001_LamellarArmor.glb
+M_NPC_TOP_002_ArcherJerkin,npc,top,2,궁수 가죽 상의,80,128,NPC/Parts/M_NPC_TOP_002_ArcherJerkin.glb
+M_NPC_TOP_003_RitualRobe,npc,top,3,주술 예복 상의,92,148,NPC/Parts/M_NPC_TOP_003_RitualRobe.glb
+M_NPC_TOP_004_AlchemistCoat,npc,top,4,연금술사 외투,128,216,NPC/Parts/M_NPC_TOP_004_AlchemistCoat.glb
+M_NPC_BOTTOM_000_Trousers,npc,bottom,0,기본 바지,32,52,NPC/Parts/M_NPC_BOTTOM_000_Trousers.glb
+M_NPC_BOTTOM_001_TravelPants,npc,bottom,1,여행 바지,80,140,NPC/Parts/M_NPC_BOTTOM_001_TravelPants.glb
+M_NPC_BOTTOM_002_ArmoredLegs,npc,bottom,2,갑옷 하의,104,180,NPC/Parts/M_NPC_BOTTOM_002_ArmoredLegs.glb
+M_NPC_BOTTOM_003_RobeSkirt,npc,bottom,3,주술 예복 치마,32,48,NPC/Parts/M_NPC_BOTTOM_003_RobeSkirt.glb
+M_NPC_BOOTS_000_AnkleBoots,npc,boots,0,가죽 단화,80,144,NPC/Parts/M_NPC_BOOTS_000_AnkleBoots.glb
+M_NPC_BOOTS_001_GuardBoots,npc,boots,1,경비병 장화,176,320,NPC/Parts/M_NPC_BOOTS_001_GuardBoots.glb
+M_NPC_BELT_001_TravelPouch,npc,belt,1,여행 주머니 허리띠,80,144,NPC/Parts/M_NPC_BELT_001_TravelPouch.glb
+M_NPC_BELT_002_PotionBelt,npc,belt,2,연금술 약병 허리띠,158,276,NPC/Parts/M_NPC_BELT_002_PotionBelt.glb
+M_NPC_BELT_003_LegacyTalisman,npc,belt,3,전승 청록 부적,28,44,NPC/Parts/M_NPC_BELT_003_LegacyTalisman.glb
+M_NPC_BACK_001_Quiver,npc,back,1,화살통,82,136,NPC/Parts/M_NPC_BACK_001_Quiver.glb
+M_NPC_BACK_002_ShortCape,npc,back,2,짧은 의식 망토,5,3,NPC/Parts/M_NPC_BACK_002_ShortCape.glb
+M_NPC_HAND_001_HuntingBow,npc,hand,1,사냥 활,68,112,NPC/Parts/M_NPC_HAND_001_HuntingBow.glb
+M_NPC_HAND_002_RitualStaff,npc,hand,2,주술 지팡이,46,76,NPC/Parts/M_NPC_HAND_002_RitualStaff.glb
+M_NPC_HAND_003_ShortSword,npc,hand,3,짧은 검,66,116,NPC/Parts/M_NPC_HAND_003_ShortSword.glb
+M_ENV_Cottage_01,environment,,,목골조 민가,476,792,Environment/M_ENV_Cottage_01.glb
+M_ENV_AlchemyShop_01,environment,,,연금술 상점,644,1084,Environment/M_ENV_AlchemyShop_01.glb
+M_ENV_WitchCabin_01,environment,,,숲의 주술사 오두막,548,908,Environment/M_ENV_WitchCabin_01.glb
+M_ENV_Module_TimberWall_1m,environment,,,1m 목골조 벽,48,72,Environment/M_ENV_Module_TimberWall_1m.glb
+M_ENV_Module_StoneWall_1m,environment,,,1m 돌담,288,528,Environment/M_ENV_Module_StoneWall_1m.glb
+M_ENV_Module_GableRoof_1m,environment,,,1m 박공지붕,90,140,Environment/M_ENV_Module_GableRoof_1m.glb
+M_ENV_Module_Door_01,environment,,,독립 목문,106,176,Environment/M_ENV_Module_Door_01.glb
+M_ENV_Module_Window_01,environment,,,독립 십자 창문,56,92,Environment/M_ENV_Module_Window_01.glb
+M_ENV_Tree_Oak_01,environment,,,둥근 참나무,256,464,Environment/M_ENV_Tree_Oak_01.glb
+M_ENV_Tree_Oak_02,environment,,,밝은 참나무,256,464,Environment/M_ENV_Tree_Oak_02.glb
+M_ENV_Tree_Pine_01,environment,,,층진 침엽수,88,140,Environment/M_ENV_Tree_Pine_01.glb
+M_ENV_Tree_Dead_01,environment,,,잿빛 숲 고사목,122,196,Environment/M_ENV_Tree_Dead_01.glb
+M_ENV_Grass_Clump_01,environment,,,풀 무리,84,112,Environment/M_ENV_Grass_Clump_01.glb
+M_ENV_Grass_Clump_02,environment,,,마른 풀 무리,84,112,Environment/M_ENV_Grass_Clump_02.glb
+M_ENV_Plant_Fern_01,environment,,,입체 잎 고사리,742,1232,Environment/M_ENV_Plant_Fern_01.glb
+M_ENV_Shrub_01,environment,,,둥근 관목,126,240,Environment/M_ENV_Shrub_01.glb
+M_ENV_Plant_Wildflowers_01,environment,,,숲 들꽃,350,580,Environment/M_ENV_Plant_Wildflowers_01.glb
+M_ENV_Plant_Mushrooms_01,environment,,,버섯 무리,90,156,Environment/M_ENV_Plant_Mushrooms_01.glb
+M_ENV_Rock_01,environment,,,작은 바위,12,20,Environment/M_ENV_Rock_01.glb
+M_ENV_Rock_02,environment,,,이끼 큰 바위,54,100,Environment/M_ENV_Rock_02.glb
+M_ENV_Rock_03,environment,,,납작한 바위,12,20,Environment/M_ENV_Rock_03.glb
+M_ENV_Crystal_Soul_01,environment,,,영혼석 결정 군집,60,92,Environment/M_ENV_Crystal_Soul_01.glb
+M_ENV_Prop_RitualAltar_01,environment,,,전승 주술 제단,184,336,Environment/M_ENV_Prop_RitualAltar_01.glb
+M_ENV_Prop_Gravestone_01,environment,,,원형 문양 묘비,112,212,Environment/M_ENV_Prop_Gravestone_01.glb
+M_ENV_Prop_Gravestone_02,environment,,,각진 묘비,64,112,Environment/M_ENV_Prop_Gravestone_02.glb
+M_ENV_Prop_Fence_1m,environment,,,1m 목책,96,176,Environment/M_ENV_Prop_Fence_1m.glb
+M_ENV_Prop_Cauldron_01,environment,,,연금술 솥,124,228,Environment/M_ENV_Prop_Cauldron_01.glb
+M_ENV_Prop_Barrel_01,environment,,,나무 통,216,380,Environment/M_ENV_Prop_Barrel_01.glb
+M_ENV_Prop_Crate_01,environment,,,목재 상자,64,104,Environment/M_ENV_Prop_Crate_01.glb
+M_ENV_Prop_Lantern_01,environment,,,철제 등불,135,238,Environment/M_ENV_Prop_Lantern_01.glb

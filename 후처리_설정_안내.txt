@@ -71,6 +71,7 @@ SimpleGame/PostProcessing.h의 Settings:
 - 셰이더 또는 프레임버퍼 생성 실패 시 직접 렌더링으로 돌아가며,
   콘솔과 UI의 POST UNAVAILABLE로 상태를 알린다.
 - 현재 OpenGL 3.3 compatibility 기반과 동일한 요구 조건을 사용한다.
-- 셰이더 소스는 PostProcessing.cpp에 포함되어 별도 파일 복사는 필요 없다.
+- 셰이더 소스는 Shaders/Fullscreen.vs, BloomFilter.fs, Composite.fs로 분리했다.
+  빌드 시 실행 파일 옆 Shaders 폴더로 자동 복사한다.
 - 기본 분위기 수치는 실제 화면을 보고 조정할 초기값이다.
 - 사용자 원칙에 따라 이번 작업에서는 빌드, 실행, 테스트와 화면 검증을 수행하지 않았다.

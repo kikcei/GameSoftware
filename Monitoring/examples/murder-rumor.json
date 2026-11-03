@@ -1,0 +1,10 @@
+{
+  "kind": "event",
+  "data": {
+    "type": "murder_rumor",
+    "message": "동쪽 길에서 살인이 있었다는 소문이 돌고 있다.",
+    "villageId": "village/0",
+    "subjectId": "",
+    "status": "unverified"
+  }
+}

@@ -1,0 +1,256 @@
+{
+  "scope": "Blender evaluated mesh and baked pose data; no game execution",
+  "clips": [
+    {
+      "clip": "Idle",
+      "evaluated_frames": 61,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -2.644956111907959e-07,
+        "PREVIEW_Boar": -2.1606683731079102e-07,
+        "PREVIEW_Bear": -4.403293019095145e-08,
+        "PREVIEW_Deer": -3.910064805268121e-08,
+        "PREVIEW_Goat": -2.6583671797197894e-07,
+        "PREVIEW_ForestGoblin": -1.9610523338542407e-07,
+        "PREVIEW_AshGolem": -3.449166001701087e-07,
+        "PREVIEW_NPC": -1.570486887203515e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {
+        "PREVIEW_Wolf": 0.0,
+        "PREVIEW_Boar": 0.0,
+        "PREVIEW_Bear": 0.0,
+        "PREVIEW_Deer": 0.0,
+        "PREVIEW_Goat": 0.0,
+        "PREVIEW_ForestGoblin": 0.0,
+        "PREVIEW_AshGolem": 0.0,
+        "PREVIEW_NPC": 0.0
+      }
+    },
+    {
+      "clip": "Walk",
+      "evaluated_frames": 33,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -2.086162567138672e-07,
+        "PREVIEW_Boar": -2.5814770765464345e-07,
+        "PREVIEW_Bear": -7.875263463574811e-08,
+        "PREVIEW_Deer": -1.7184018474836193e-07,
+        "PREVIEW_Goat": -3.1453370752387855e-07,
+        "PREVIEW_ForestGoblin": -3.0911888870832627e-07,
+        "PREVIEW_AshGolem": -5.785757934972935e-07,
+        "PREVIEW_NPC": -2.0029969505230838e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {
+        "PREVIEW_Wolf": 0.0,
+        "PREVIEW_Boar": 0.0,
+        "PREVIEW_Bear": 0.0,
+        "PREVIEW_Deer": 0.0,
+        "PREVIEW_Goat": 0.0,
+        "PREVIEW_ForestGoblin": 0.0,
+        "PREVIEW_AshGolem": 0.0,
+        "PREVIEW_NPC": 0.0
+      }
+    },
+    {
+      "clip": "Run",
+      "evaluated_frames": 21,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.073364496231079e-07,
+        "PREVIEW_Boar": -1.862645149230957e-07,
+        "PREVIEW_Bear": -1.1026859425555813e-08,
+        "PREVIEW_Deer": -1.491308267986824e-07,
+        "PREVIEW_Goat": -3.060102358176664e-07,
+        "PREVIEW_ForestGoblin": -2.524987223750941e-07,
+        "PREVIEW_AshGolem": -5.76645163619105e-07,
+        "PREVIEW_NPC": -1.9559132624635822e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {
+        "PREVIEW_Wolf": 0.0,
+        "PREVIEW_Boar": 0.0,
+        "PREVIEW_Bear": 0.0,
+        "PREVIEW_Deer": 0.0,
+        "PREVIEW_Goat": 0.0,
+        "PREVIEW_ForestGoblin": 0.0,
+        "PREVIEW_AshGolem": 0.0,
+        "PREVIEW_NPC": 0.0
+      }
+    },
+    {
+      "clip": "Jump",
+      "evaluated_frames": 43,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -2.477318048477173e-07,
+        "PREVIEW_Boar": -1.4451146057581354e-07,
+        "PREVIEW_Bear": 2.197921133983982e-08,
+        "PREVIEW_Deer": -1.0597706534554163e-07,
+        "PREVIEW_Goat": -2.6875733283304726e-07,
+        "PREVIEW_ForestGoblin": -2.480801981619152e-07,
+        "PREVIEW_AshGolem": -4.833993898500921e-07,
+        "PREVIEW_NPC": -1.9143016061207163e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "Turn_L45",
+      "evaluated_frames": 25,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.0156223829180817e-07,
+        "PREVIEW_Boar": -1.9068643553055153e-07,
+        "PREVIEW_Bear": -9.484123353331597e-08,
+        "PREVIEW_Deer": -1.9927323080537462e-07,
+        "PREVIEW_Goat": -3.056153730085498e-07,
+        "PREVIEW_ForestGoblin": -2.922382691394887e-07,
+        "PREVIEW_AshGolem": -4.613939381670207e-07,
+        "PREVIEW_NPC": -1.6124320723065466e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "Turn_R45",
+      "evaluated_frames": 25,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.0890106472725165e-07,
+        "PREVIEW_Boar": -1.7073750768759055e-07,
+        "PREVIEW_Bear": -9.510200271733993e-08,
+        "PREVIEW_Deer": -1.477003053196313e-07,
+        "PREVIEW_Goat": -3.444615970238374e-07,
+        "PREVIEW_ForestGoblin": -2.922382975611981e-07,
+        "PREVIEW_AshGolem": -5.286689770400699e-07,
+        "PREVIEW_NPC": -2.0465870420594e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "Turn_L90",
+      "evaluated_frames": 37,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.442690399424464e-07,
+        "PREVIEW_Boar": -1.7159618437290192e-07,
+        "PREVIEW_Bear": -1.4471973486251954e-07,
+        "PREVIEW_Deer": -2.9989479344294523e-07,
+        "PREVIEW_Goat": -3.2539085736971174e-07,
+        "PREVIEW_ForestGoblin": -2.64701384367072e-07,
+        "PREVIEW_AshGolem": -5.216890031078947e-07,
+        "PREVIEW_NPC": -1.0825471008502063e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "Turn_R90",
+      "evaluated_frames": 37,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.118161089332716e-07,
+        "PREVIEW_Boar": -2.1645426784289157e-07,
+        "PREVIEW_Bear": -4.845380985329939e-08,
+        "PREVIEW_Deer": -1.986473705528624e-07,
+        "PREVIEW_Goat": -3.4215409527860174e-07,
+        "PREVIEW_ForestGoblin": -2.8761724024661817e-07,
+        "PREVIEW_AshGolem": -5.95935887304222e-07,
+        "PREVIEW_NPC": -2.56354695693517e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "WalkTurn_L",
+      "evaluated_frames": 33,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -2.9602782092297275e-07,
+        "PREVIEW_Boar": -3.6964098626413033e-07,
+        "PREVIEW_Bear": -1.0059240906912237e-07,
+        "PREVIEW_Deer": -2.753080821094045e-07,
+        "PREVIEW_Goat": -4.279016820873949e-07,
+        "PREVIEW_ForestGoblin": -3.165575890307082e-07,
+        "PREVIEW_AshGolem": -6.315637506304483e-07,
+        "PREVIEW_NPC": -2.5424165528420417e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "WalkTurn_R",
+      "evaluated_frames": 33,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.5981943824481277e-07,
+        "PREVIEW_Boar": -3.1880398410066846e-07,
+        "PREVIEW_Bear": -7.938189128253725e-08,
+        "PREVIEW_Deer": -3.376720485448459e-07,
+        "PREVIEW_Goat": -3.6011996940032986e-07,
+        "PREVIEW_ForestGoblin": -3.4194022191513795e-07,
+        "PREVIEW_AshGolem": -5.575512318500842e-07,
+        "PREVIEW_NPC": -2.259004645566165e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "RunTurn_L",
+      "evaluated_frames": 21,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.357726541253214e-07,
+        "PREVIEW_Boar": -1.862645149230957e-07,
+        "PREVIEW_Bear": -4.78020041327909e-08,
+        "PREVIEW_Deer": -2.3826083861422376e-07,
+        "PREVIEW_Goat": -3.3415517464163713e-07,
+        "PREVIEW_ForestGoblin": -2.642964034293982e-07,
+        "PREVIEW_AshGolem": -6.004112833579711e-07,
+        "PREVIEW_NPC": -2.6394272367724625e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "RunTurn_R",
+      "evaluated_frames": 21,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -2.7235407173975545e-07,
+        "PREVIEW_Boar": -1.9695764308380603e-07,
+        "PREVIEW_Bear": 1.53829855520371e-08,
+        "PREVIEW_Deer": -3.279253348864586e-07,
+        "PREVIEW_Goat": -3.3911254604390706e-07,
+        "PREVIEW_ForestGoblin": -3.2659201565365947e-07,
+        "PREVIEW_AshGolem": -6.482691787823569e-07,
+        "PREVIEW_NPC": -3.3466781701463333e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "Start_Run",
+      "evaluated_frames": 27,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -2.9616057872772217e-07,
+        "PREVIEW_Boar": -1.6391277313232422e-07,
+        "PREVIEW_Bear": -6.638467198172293e-08,
+        "PREVIEW_Deer": -1.5693902355451428e-07,
+        "PREVIEW_Goat": -3.2544136274736957e-07,
+        "PREVIEW_ForestGoblin": -3.7784164419463195e-07,
+        "PREVIEW_AshGolem": -5.433026331047586e-07,
+        "PREVIEW_NPC": -2.3595384845975786e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    },
+    {
+      "clip": "Stop_Run",
+      "evaluated_frames": 27,
+      "min_vertex_world_z_m": {
+        "PREVIEW_Wolf": -3.03611159324646e-07,
+        "PREVIEW_Boar": -2.3579598007472669e-07,
+        "PREVIEW_Bear": -6.243586625487296e-08,
+        "PREVIEW_Deer": -2.46107589418898e-07,
+        "PREVIEW_Goat": -3.1080841722541663e-07,
+        "PREVIEW_ForestGoblin": -3.7784164419463195e-07,
+        "PREVIEW_AshGolem": -5.76645163619105e-07,
+        "PREVIEW_NPC": -3.011585079093493e-07
+      },
+      "nonfinite_transforms": [],
+      "loop_pose_matrix_max_error": {}
+    }
+  ]
+}

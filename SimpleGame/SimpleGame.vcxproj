@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -151,19 +151,47 @@
       <AdditionalLibraryDirectories>$(ProjectDir)Dependencies\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <Text Include="..\프로토타입_실행_안내.txt" />
+    <Text Include="..\모델_로더_사용_안내.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Actor.h" />
+    <ClInclude Include="ModelMath.h" />
+    <ClInclude Include="ModelAsset.h" />
+    <ClInclude Include="ModelAppearance.h" />
+    <ClInclude Include="ModelAnimation.h" />
+    <ClInclude Include="ModelRepository.h" />
+    <ClInclude Include="ModelRenderer.h" />
+    <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="RenderDiagnostics.h" />
+    <ClInclude Include="PrimitiveMeshCache.h" />
     <ClInclude Include="Renderer.h" />
+    <ClInclude Include="FontAtlas.h" />
+    <ClInclude Include="ShaderLoader.h" />
     <ClInclude Include="PostProcessing.h" />
+    <ClInclude Include="WorldMonitoring.h" />
     <ClInclude Include="Prototype.h" />
     <ClInclude Include="LegacyState.h" />
+    <ClInclude Include="LevelOneCombat.h" />
+    <ClInclude Include="LevelOneMap.h" />
+    <ClInclude Include="VillageSociety.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Renderer.cpp" />
+    <ClCompile Include="ModelAsset.cpp" />
+    <ClCompile Include="ModelAnimation.cpp" />
+    <ClCompile Include="ModelRepository.cpp" />
+    <ClCompile Include="ModelRenderer.cpp" />
+    <ClCompile Include="FontAtlas.cpp" />
+    <ClCompile Include="ShaderLoader.cpp" />
     <ClCompile Include="PostProcessing.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">
@@ -175,7 +203,15 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\SolidRect.fs" />
+    <None Include="Shaders\Model.vs" />
+    <None Include="Shaders\Model.fs" />
+    <None Include="ModelAssets.json" />
     <None Include="Shaders\SolidRect.vs" />
+    <None Include="Shaders\Primitive.vs" />
+    <None Include="Shaders\Primitive.fs" />
+    <None Include="Shaders\Fullscreen.vs" />
+    <None Include="Shaders\BloomFilter.fs" />
+    <None Include="Shaders\Composite.fs" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CheckPrototypeLibraries" BeforeTargets="PrepareForBuild" Condition="'$(Platform)'=='x64'">
@@ -185,8 +221,14 @@
     <ItemGroup>
       <PrototypeRuntime Include="$(ProjectDir)Dependencies\*.dll" Condition="'$(Platform)'=='Win32'" />
       <PrototypeRuntime Include="$(ProjectDir)Dependencies\x64\*.dll" Condition="'$(Platform)'=='x64'" />
+      <PrototypeShader Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
+      <PrototypeModel Include="$(ProjectDir)..\Assets\**\*.glb;$(ProjectDir)..\Assets\**\*.json" />
     </ItemGroup>
     <Copy SourceFiles="@(PrototypeRuntime)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'@(PrototypeRuntime)'!=''" />
+    <MakeDir Directories="$(TargetDir)Shaders" />
+    <Copy SourceFiles="@(PrototypeShader)" DestinationFolder="$(TargetDir)Shaders" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)ModelAssets.json" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PrototypeModel)" DestinationFiles="@(PrototypeModel->'$(TargetDir)Assets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

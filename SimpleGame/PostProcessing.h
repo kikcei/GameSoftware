@@ -6,7 +6,9 @@
 class PostProcessing
 {
 public:
-    struct Settings {
+
+    struct Settings
+    {
         bool enabled = true, bloom = true, vignette = true, edgeBlur = true;
         float exposure = 1.15f;
         float bloomStrength = .40f;
@@ -14,20 +16,37 @@ public:
         float vignetteStrength = .38f;
         float edgeBlurStrength = .65f;
     } settings;
+
     ~PostProcessing();
     bool Initialize(int width, int height);
     void Resize(int width, int height);
     bool BeginScene();
     void Composite();
-    bool IsReady() const { return ready; }
+
+    unsigned DrawCalls() const
+    {
+        return drawCalls;
+    }
+
+    bool IsReady() const
+    {
+        return ready;
+    }
+
 private:
-    struct Target { GLuint fbo=0, texture=0; };
+
+    struct Target
+    {
+        GLuint fbo = 0, texture = 0, depth = 0;
+    };
+
     Target scene, bloom[2], softened[2];
-    GLuint filterProgram=0, compositeProgram=0, fullscreenVao=0;
-    bool ready=false;
-    int width=1, height=1, halfWidth=1, halfHeight=1;
+    GLuint filterProgram = 0, compositeProgram = 0, fullscreenVao = 0;
+    unsigned drawCalls = 0;
+    bool ready = false;
+    int width = 1, height = 1, halfWidth = 1, halfHeight = 1;
     static void Release(Target& target);
-    static bool Allocate(Target& target, int width, int height);
+    static bool Allocate(Target& target, int width, int height, bool depth = false);
     void ReleaseTargets();
     void Filter(GLuint source, Target& destination, float dx, float dy, bool extract);
 };

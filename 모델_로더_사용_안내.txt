@@ -1,0 +1,181 @@
+Blender 모델 로더 및 스키닝 렌더링 적용 안내
+작성일: 2026-10-20
+
+1. 적용 기준
+
+Assets/LowPoly_Medieval_v2_Rigged/모델_사용_안내.txt,
+같은 폴더의 리깅_애니메이션_인계서.md와 Metadata JSON을 기준으로 연결했다.
+Assets/LowPoly_Medieval_v1/모델링_인계서.md는 이전 정적 모델의 참고 자료다.
+편집 원본 .blend를 실행 중 읽지 않으며 Blender에서 내보낸 GLB를 읽는다.
+원본 모델, 인계서, 미리보기는 수정하지 않았다.
+
+2. 현재 화면 연결
+
+플레이어, 전승 NPC, 일반 주민: 슬롯별로 조립한 공통 골격 NPC.
+나무/집/묘비/제단/수정: ModelAssets.json roles에 지정한 환경 모델.
+일반 적: mob 목록에서 기존 적 ID로 선택, 보스: boss 목록의 잿빛 골렘.
+이 대응은 시제품의 표시 선택이다. 사슴/염소 등 아트 분류로 AI를 확정하지 않는다.
+지면, 그림자, 발사체, 아이템, 게임 표식과 UI는 기존 도형 경로를 사용한다.
+공격/피격/사망 클립은 패키지에 없어 새로 만들어 재생하지 않는다.
+
+모델 경로는 기본으로 켜져 있다. F8로 기존 도형 표시와 전환할 수 있다.
+셰이더/리소스 초기화 또는 개별 파일/조합 로드 실패 시 기존 도형으로 표시한다.
+원인과 파일명은 실행 파일 옆 Logs의 events.log에 남긴다.
+
+3. 파일과 책임
+
+SimpleGame/ModelAsset.h/.cpp
+  cgltf로 GLB를 읽고 소유권이 있는 CPU 메시/노드/재질/골격/클립으로 변환한다.
+  원본 버퍼와 파서 포인터는 반환하지 않는다. 파싱 후 GLB 원본 버퍼는 해제한다.
+SimpleGame/ModelAnimation.h/.cpp, ModelMath.h
+  TRS 계층, 쿼터니언 최단 경로 보간, 크로스페이드, 스키닝 행렬을 계산한다.
+  LINEAR/STEP/CUBICSPLINE 채널을 지원한다.
+SimpleGame/ModelRepository.h/.cpp
+  카탈로그 ID/역할/파트/팔레트를 해석하고 파일별 CPU 데이터를 공유한다.
+SimpleGame/ModelRenderer.h/.cpp
+  GPU 메시 캐시, 포즈 공유, 행렬 텍스처 버퍼와 인스턴싱을 담당한다.
+SimpleGame/Shaders/Model.vs/.fs
+  GPU 스키닝, 2.5D 투영, 재질색/팔레트/발광을 처리한다.
+SimpleGame/ModelAppearance.h
+  저장 가능한 슬롯 인덱스 및 팔레트/카탈로그 버전 자료다.
+Actor::model
+  배치된 객체의 외형 선택과 재생 상태를 가진다. 실제 메시 데이터는 공유한다.
+  기존 SceneGraph가 Actor의 수명, 변환, 가시성과 순서를 계속 관리한다.
+
+4. 조립과 좌표
+
+GLB의 Y 위쪽, +Z 정면, 미터 좌표를 그대로 사용한다.
+Blender에서 이미 변환했으므로 (x,z,-y) 변환을 다시 적용하지 않는다.
+파트의 발 중심 원점과 joint 순서/inverse bind matrix/웨이트를 유지한다.
+동일 원점의 파트에 attachment_points.json 위치를 다시 더하지 않는다.
+
+body, face, top, bottom, boots는 필수다. 이 슬롯의 0도 실제 메시다.
+hair, headgear, belt, back, hand의 0만 없음으로 처리한다.
+각 슬롯에서 하나만 선택하고 assembly_rules.json의 머리/투구/망토 조건을 검사한다.
+31개 대체 파트 전체를 한꺼번에 표시하지 않는다.
+
+기존 NPC 파트는 NPC_Rigged_Library.glb의 선택 메시만 사용한다.
+라이브러리에 없는 새 파트는 개별 GLB를 읽고 뼈 이름과 바인드 전역 행렬을
+검사하여 공통 골격에 연결한다. 파일마다 다른 joint 번호를 그대로 대입하지 않는다.
+몹은 각각의 전용 골격과 클립을 사용한다.
+
+5. 애니메이션
+
+이동 관측에 따라 Idle/Walk/Run을 자동 전환한다.
+정지↔이동, 걷기↔달리기, 방향 보간 시간은 gait_and_blending.json에서 읽는다.
+주민 위치의 0.25초 단위 갱신은 관측 간격으로 속도를 계산하고 0.35초까지
+보행 상태를 유지해 매 프레임 대기/달리기로 번갈아 전환되지 않게 한다.
+현재 게임의 타일/초를 meters_per_tile로 미터/초로 변환하고, 선택 클립의
+recommended_speed_mps로 나누어 재생 배율을 계산한다.
+animation_speed_scale=1.0이 기준이며 .1~32배 범위로 제한한다.
+현재 게임 이동 속도는 모델의 권장 속도보다 빠르므로 Run 선택과 빠른 재생이
+빈번할 수 있다. 발 미끄러짐, 빠른 보행과 실제 화면은 사용자 조정 대상이다.
+물리/마을 간 이동 속도를 모델에 맞추어 변경하지 않았다. 런타임 IK는 없다.
+
+제공된 14개 클립은 이름으로 선택해 재생할 수 있다.
+예: actor.model->autoLocomotion = false;
+    actor.model->animation.Play("Jump", false, .08f);
+수동 모드에서는 자동 클립 선택과 이동 방향 보간을 중단한다.
+1회 클립은 끝 포즈에서 유지한다. 다음 클립 선택은 호출자가 결정한다.
+같은 클립을 Play하면 재시작하지 않는다. 다른 클립으로 전환할 때 startTime을
+지정할 수 있다. Start_Run/Stop_Run의 진입/출구 위상도 Clip에 읽어 둔다.
+Run으로 연결할 때 Start_Run 종료 위상 .3을 Run 길이에 곱해 startTime으로
+전달한다. 자동 이동 경로는 Start_Run/Stop_Run/Turn/Jump를 자동 발동하지 않는다.
+
+keepRootRotation=true: 회전 클립의 root 회전을 사용한다. 같은 Actor 각도를
+중복해서 더하지 않으며 수동 모드에서는 heading을 기준 방향으로 고정한다.
+false: root 회전 채널을 바인드 회전으로 복원하고 외부 방향 제어를 사용할 수 있다.
+keepBakedJumpHeight=true: pelvis에 구워진 도약 높이를 유지한다.
+false: 바인드 대비 pelvis 높이 차를 추출하고 골격 하위에서 제거한다.
+Evaluate가 반환하는 bakedJumpHeight를 후속 충돌/물리 연동에 쓸 수 있다.
+현재 자동 이동에는 점프 입력과 충돌체 높이 연동을 추가하지 않았다.
+
+6. 캐싱과 그리기
+
+GLB 자체를 파일로 보관하며 실행 중 같은 경로는 한 번 파싱한다.
+CPU 정점/인덱스와 클립은 파일별 공유, GPU VBO/IBO/VAO는 메시별 공유한다.
+NPC마다 완성 메시를 생성하거나 매 프레임 메시를 만들지 않는다.
+실행 재시작 후에는 GLB에서 다시 읽는다. 별도의 변환 바이너리 캐시는 만들지 않았다.
+기존 도형의 primitives-v2.mesh 파일 캐시는 유지한다.
+
+같은 메시의 인스턴스를 모아 glDrawElementsInstanced로 제출한다.
+하나의 메시 안의 여러 색 재질은 정점 재질 ID와 팔레트 버퍼로 처리한다.
+포즈는 제공 자료의 30fps와 30단계 블렌드로 양자화해 같은 표본을 공유한다.
+프레임마다 포즈/인스턴스 자료만 갱신한다. 카탈로그 재질 증가 시 팔레트를 갱신한다.
+최초 표시/새 종류 진입에는 GLB 읽기와 GPU 업로드 지연이 생길 수 있다.
+백그라운드 로드, LOD, 거리별 애니메이션 갱신, GPU 타이머는 이번 범위에 없다.
+
+월드는 지면/그림자 → 깊이 검사하는 불투명 모델 → 표식/발사체 순서로 처리한다.
+HDR 장면 버퍼와 기본 프레임버퍼에 깊이 버퍼를 추가했다.
+후처리 전에 모델을 그려 모델 발광에도 기존 Bloom이 적용된다. UI는 후처리 뒤다.
+투명 그림자와 게임 표식은 2D 합성이므로 물체별 깊이 가림을 구현하지 않는다.
+정적 소품의 화면 여유를 400픽셀로 늘렸다. 앞으로 더 큰 건물/높은 모델을
+추가하면 bounds 기반 개별 컬링과 배치/충돌 크기를 함께 확장해야 한다.
+
+7. 새 에셋 추가와 배포
+
+활성 패키지: Assets/LowPoly_Medieval_v2_Rigged.
+1) Blender에서 노멀과 스킨/Armature, 필요한 애니메이션을 포함해 GLB로 내보낸다.
+2) 패키지 하위 상대 경로와 Metadata의 mesh_id/file/rig_id를 등록한다.
+3) NPC는 npc_part_catalog.json 슬롯과 인덱스, 필요한 조합 규칙도 추가한다.
+4) 새 골격/클립은 rigs_and_clips.json에 등록한다.
+5) 화면 자동 대응은 SimpleGame/ModelAssets.json의 roles 배열에 ID를 추가한다.
+6) 빌드 후 재실행한다. 런타임 파일 감시/핫 리로드는 없다.
+
+기존 인덱스와 메시 이름을 유지하고 새 항목은 추가한다.
+Metadata/*.json의 assets/mobs 배열을 검색하므로 분리 카탈로그도 쓸 수 있다.
+같은 ID에 다른 파일이 중복 등록되면 거부한다.
+기존 형식으로 추가하는 경우 C++에 파일명 목록을 추가할 필요가 없다.
+목록에 등록된 것과 실제 월드에 자동 배치되는 것은 별개다.
+
+빌드 후 GLB/JSON은 실행 파일 옆 Assets에 폴더 구조를 유지해 복사한다.
+ModelAssets.json과 Shaders도 복사한다. blend, zip, 미리보기는 배포하지 않는다.
+실행 파일 기준으로 경로를 찾으며 실행 작업 디렉터리에 의존하지 않는다.
+config의 pack, meters_per_tile, animation_speed_scale, roles로 기본값을 조정한다.
+배포 폴더가 우선이다. 원본 Assets만 바꾼 경우 다시 빌드/배포 후 확인한다.
+
+8. 저장 호환
+
+일반 주민의 고유 ID와 생애별 life/N에 catalog_version, 슬롯 인덱스 10개,
+palette_index를 저장한다. 작성 예시 NPC_0001 ID를 실제 주민 ID로 사용하지 않는다.
+일반 주민 350명 및 기존 전승 인물의 외형을 최초 연결 시 고정해 보관한다.
+플레이어의 life/N을 사망 후 전승 NPC가 사용하고 다음 플레이어는 life/N+1을 쓴다.
+시작 프리셋 목록이 늘어도 이미 저장된 인물의 외형을 재추첨하지 않는다.
+
+저장 파일명 Saves/legacy-v1.txt는 유지하고 내부 형식은 LEGACY_V4다.
+V1/V2/V3 읽기를 유지하며 최초 V4 저장 전에 .pre-v4.bak을 보관한다.
+이전 실행 파일은 V4를 읽을 수 없다. 이전 버전 실행 시 원본과 백업을 구분한다.
+기존 진행/전승/전투/사회 정보를 보존하고 외형 항목만 추가했다.
+사용 중인 실제 저장 파일은 이번 작업에서 변경하지 않았다.
+
+9. 로그와 지원 범위
+
+콘솔은 FPS, 실제 glDraw 호출 수, 위치만 요약한다.
+상세 events.log: model_catalog_ready/failed, model_cpu_loaded, model_gpu_cached,
+model_load_failed, npc_assembly_failed, model_render_fallback.
+CSV 스키마 4: model_calls, model_instances(파트 단위), model_triangles,
+model_mesh_uploads, model_pose_evaluations, model_pose_cache_hits, model_upload_bytes.
+world_calls와 draw_calls는 새 glDrawElementsInstanced까지 포함한다.
+upload_bytes는 기존 도형/글꼴과 모델 전송 합계이며 모델 값은 별도 열에도 있다.
+instances/triangles/quads/ellipses 등 기존 열은 종전 2D 의미를 유지한다.
+legacy_estimated_calls는 모델 파트를 각각 단독으로 그린다는 추정을 추가했다.
+스키마 3과 추정 비율을 직접 비교하지 않는다. 실제 FPS 향상 수치는 측정하지 않았다.
+tools/analyze_render_log.py는 기존 스키마 3과 새 모델 열을 함께 해석한다.
+
+지원: self-contained GLB 2.0, 삼각형/노멀, 정적 또는 스키닝(최대 8 영향),
+색 재질/팔레트/정점색/발광, OPAQUE/MASK, TRS 골격 애니메이션.
+현재 패키지는 텍스처가 없는 색 재질이다. 완전한 PBR 조명은 구현하지 않았다.
+외부 .gltf/.bin, 텍스처 재질, ALPHA_BLEND, Draco/Meshopt 압축, morph,
+EXT_mesh_gpu_instancing과 미지원 필수 확장은 명시적으로 거부한다.
+이 경우 해당 프로필을 확장해야 하며 자동으로 올바르게 표시된다고 가정하지 않는다.
+GLB 64MiB, 노드 8192개, 스킨 128개, 스킨당 관절 256개 등 상한을 둔다.
+모델별 경로 이탈, 비정상 수치/인덱스, 손상 파일을 검사하고 실패 원인을 기록한다.
+
+10. 사용자 확인
+
+요청에 따라 빌드, 테스트, 게임 실행, 실제 렌더링/성능 측정을 수행하지 않았다.
+사용자 확인 대상: 모델 등장, NPC 조립/팔레트/변형, 이동/정지와 방향,
+집/나무 깊이 가림, Bloom, F8 비교, 재실행 후 외형과 사망 전승 보존,
+최초 업로드 이후 정지 중 model_mesh_uploads가 0으로 유지되는지,
+파일 누락 시 기존 도형 표시와 로그, 같은 장소에서 draw_calls 및 프레임 간격.
+의존성 버전/라이선스와 원본 URL은 SimpleGame/Dependencies/ModelIO/README.txt 참고.
