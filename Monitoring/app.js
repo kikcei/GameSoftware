@@ -2,13 +2,13 @@
 const $ = id => document.getElementById(id);
 const labels = {
   CALM:"평온", GRIEF:"슬픔", RESOLVE:"결의", GATHERER:"채집가", RESTLESS:"분주함", WANDERER:"방랑자", WATCHFUL:"관찰자",
-  traveling:"이동 중", idle:"대기", dormant:"휴면", unclassified:"미분류", pirate:"해적 마을", benevolent:"선량한 마을", hostile:"적대적", neutral:"중립",
+  unclassified:"미분류", pirate:"해적 마을", benevolent:"선량한 마을", hostile:"적대적", neutral:"중립",
   unknown:"정보 없음", calm:"평온", grieving:"슬픔", resolute:"결의", threatened:"위협받는 중", fearful:"공포", celebrating:"축제",
   unverified:"미확인 소문", confirmed:"확정 사건", dismissed:"기각됨", camp:"캠프", settlement:"정착지", region:"임시 구역", external:"외부 기록",
-  session_started:"관측 시작", life_inherited:"전승 NPC 탄생", mob_defeated:"몹 처치", boss_awakened:"보스 등장", boss_defeated:"보스 처치",
+  session_started:"관측 시작", player_respawned:"플레이어 회복", mob_defeated:"몹 처치", boss_awakened:"보스 등장", boss_defeated:"보스 처치",
   farming_lesson:"파밍 학습 완료", mood_changed:"기분 변경", crystal_gathered:"수정 채집", murder_rumor:"살인 소문", murder:"살인 사건",
   at_home:"집에서 휴식", to_square:"광장으로 이동", socializing:"교류 중", returning_home:"귀가 중", delivering_letter:"편지 배달 중", courier_return:"배달 후 귀환", migrating:"이사 중",
-  resident:"주민", courier:"우편 배달부", successor:"전승 여행자", letter_sent:"편지 발송", letter_delivered:"편지 도착", traveler_news:"여행자 소식 전달", village_news:"마을 소식", village_rumor:"마을 소문", migration_started:"이사 출발", migration_arrived:"이사 완료"
+  resident:"주민", courier:"우편 배달부", letter_sent:"편지 발송", letter_delivered:"편지 도착", traveler_news:"여행자 소식 전달", village_news:"마을 소식", village_rumor:"마을 소문", migration_started:"이사 출발", migration_arrived:"이사 완료"
 };
 const label = value => labels[value] || value || "—";
 const num = value => typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -38,14 +38,13 @@ function npcTable() {
   for(const n of result.rows) {
     const row=node("tr");
     const identity=node("td",n.name||n.id);identity.append(node("small",`${n.id} · ${label(n.role)}`));row.append(identity);
-    const statusCell=node("td");statusCell.append(badge(label(n.state),n.state==="traveling"?"live":""));row.append(statusCell);
+    const statusCell=node("td");statusCell.append(badge(label(n.state),n.state==="to_square"||n.state==="migrating"?"live":""));row.append(statusCell);
     row.append(node("td",`${label(n.mood)} / ${label(n.trait)}`));
     const residence=node("td",villageNames.get(n.villageId)||n.villageId||"마을 밖");
     if(n.destinationVillageId)residence.append(node("small",`목적지: ${villageNames.get(n.destinationVillageId)||n.destinationVillageId}`));row.append(residence);
     const home=node("td",n.homeId||"—");if(n.homeId)home.append(node("small",pos(n.homeX,n.homeY)));row.append(home);
     const position=node("td",pos(n.x,n.y));position.append(node("small",`청크 ${n.chunkX}, ${n.chunkY} · 경로 ${n.waypoint}`));row.append(position);
-    const history=node("td",n.role==="resident"||n.role==="courier"?`소식을 아는 마을 ${num(n.knownVillages)} / 7`:`${Math.floor(num(n.inheritedSeconds)/60)}분 ${Math.floor(num(n.inheritedSeconds)%60)}초`);
-    if(n.role!=="resident"&&n.role!=="courier")history.append(node("small",`이동 ${num(n.distance).toFixed(1)} · 채집 ${num(n.gathered)}`));row.append(history);
+    row.append(node("td",`소식을 아는 마을 ${num(n.knownVillages)} / 7`));
     fragment.append(row);
   }
   if(!result.rows.length){const row=node("tr"),cell=node("td","표시할 NPC가 없습니다.","empty");cell.colSpan=7;row.append(cell);fragment.append(row);}

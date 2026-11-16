@@ -24,7 +24,14 @@ class Prototype
         Grave,
         House,
         Altar,
-        Crystal
+        Crystal,
+        Board,
+        Shop,
+        Lantern,
+        Barrel,
+        Flowers,
+        FenceX,
+        FenceY
     };
 
     struct Tile
@@ -33,13 +40,15 @@ class Prototype
         float tint = 0;
         bool road = false;
         int village = -1;
+        bool bossClearing = false;
+        bool plaza = false, market = false, garden = false, gate = false;
     };
 
     using Key = std::pair<std::int64_t, std::int64_t>;
     using Chunk = std::array<Tile, 256>;
     std::map<Key, Chunk> chunks;
     std::int64_t chunkX = 0, chunkY = 0;
-    double localX = 8, localY = 11;
+    double localX = LevelOneMap::PlazaX, localY = LevelOneMap::PlazaY;
     float zoom = 1, time = 0;
     bool grid = false;
     bool showRange = true;
@@ -49,7 +58,6 @@ class Prototype
     {
         Kind kind;
         bool player;
-        int successor = -1;
         int enemy = -1;
         int resident = -1;
     };
@@ -65,14 +73,20 @@ class Prototype
     Models::Repository* modelAssets = nullptr;
     double modelClock = 0;
     Monitoring::Publisher monitoring;
-    bool showVillageMap = false;
-    bool terrainInvalidated = false;
+    bool showVillageMap = false, showMinimap = true;
     LevelOneMap farmingMap;
-    float sampleTimer = 0, saveTimer = 0, deathHold = 0, rebirthGlow = 0, noticeTimer = 10;
-    bool deathLatch = false, showJournal = false;
-    int selected = -1;
+
+    struct MinimapSpan
+    {
+        int column, row, length;
+        Color tint;
+    };
+
+    std::vector<MinimapSpan> minimapSpans;
+    float saveTimer = 0, noticeTimer = 10;
+    bool showJournal = false;
     int selectedResident = -1;
-    std::string notice = "캠프 밖으로 나가 보세요. 사거리 안의 적을 자동으로 조준하고 공격합니다.";
+    std::string notice = "잿빛 마을에 도착했습니다. 동문이나 남문으로 나가면 사냥터입니다.";
 
     double WorldX() const
     {
@@ -126,7 +140,7 @@ class Prototype
             village.npcCount = village.residents;
             village.incoming = society.Reserved(i);
             village.departing = society.Departing(i);
-            village.houses = VillageSociety::LotsPerVillage;
+            village.houses = VillageSociety::LotCount(i);
             const auto& local = society.boards[i][i];
             village.safety = local.safety;
             village.trade = local.trade;
@@ -137,17 +151,21 @@ class Prototype
             {
                 const double left = static_cast<double>(chunk.first.first) * 16;
                 const double top = static_cast<double>(chunk.first.second) * 16;
-                if (left <= center.x + VillageSociety::HalfSize &&
-                    left + 15 >= center.x - VillageSociety::HalfSize &&
-                    top <= center.y + VillageSociety::HalfSize &&
-                    top + 15 >= center.y - VillageSociety::HalfSize)
+                const bool northDistrict = left <= center.x + VillageSociety::HalfSize &&
+                                           left + 15 >= center.x - VillageSociety::HalfSize &&
+                                           top <= center.y + VillageSociety::HalfSize &&
+                                           top + 15 >= center.y - VillageSociety::HalfSize;
+                const bool starterDistrict = i == 0 && left <= LevelOneMap::VillageEast &&
+                                             left + 15 >= 0 && top <= LevelOneMap::VillageSouth &&
+                                             top + 15 >= 0;
+                if (northDistrict || starterDistrict)
                 {
                     village.loaded = true;
                     break;
                 }
             }
             snapshot.villages.push_back(std::move(village));
-            for (int lot = 0; lot < VillageSociety::LotsPerVillage; ++lot)
+            for (int lot = 0; lot < VillageSociety::LotCount(i); ++lot)
             {
                 const auto position = VillageSociety::House(i, lot);
                 Monitoring::Home home;
@@ -173,7 +191,7 @@ class Prototype
                 }
             }
         }
-        snapshot.npcs.reserve(society.residents.size() + legacy.people.size());
+        snapshot.npcs.reserve(society.residents.size());
         for (const auto& resident : society.residents)
         {
             const auto home = VillageSociety::House(resident.village, resident.lot);
@@ -201,8 +219,7 @@ class Prototype
             if (resident.state == VillageSociety::State::Migrating)
             {
                 snapshot
-                    .homes[resident.destination * VillageSociety::LotsPerVillage +
-                           resident.reservedLot]
+                    .homes[VillageSociety::HomeOffset(resident.destination) + resident.reservedLot]
                     .reservedBy = VillageSociety::ResidentId(resident.id);
             }
             if (resident.state == VillageSociety::State::CourierOut ||
@@ -225,42 +242,9 @@ class Prototype
                 snapshot.letters.push_back(std::move(letter));
             }
         }
-        for (std::size_t i = 0; i < legacy.people.size(); ++i)
-        {
-            const auto& person = legacy.people[i];
-            const auto& p = person.position;
-            Monitoring::Npc npc;
-            npc.id = "successor/" + std::to_string(i);
-            npc.name = "전승 여행자 " + std::to_string(i + 1);
-            npc.role = "successor";
-            npc.chunkX = p.cx;
-            npc.chunkY = p.cy;
-            npc.x = static_cast<double>(p.cx) * 16 + p.x;
-            npc.y = static_cast<double>(p.cy) * 16 + p.y;
-            const int village = static_cast<int>(i % VillageSociety::VillageCount);
-            const auto house = VillageSociety::SuccessorHouse(i);
-            npc.villageId = npc.homeVillageId = VillageSociety::Id(village);
-            npc.locationVillageId = VillageSociety::Id(VillageSociety::At(npc.x, npc.y));
-            npc.homeId = VillageSociety::SuccessorHomeId(i);
-            npc.homeX = house.x;
-            npc.homeY = house.y;
-            ++snapshot.villages[village].npcCount;
-            ++snapshot.villages[village].houses;
-            snapshot.homes.push_back({npc.homeId, npc.homeVillageId, npc.id, "", house.x, house.y});
-            npc.mood = LegacyState::Mood(person.life.mood);
-            npc.trait = LegacyState::Trait(person.life);
-            const bool nearby = std::abs(p.cx - chunkX) <= 3 && std::abs(p.cy - chunkY) <= 3;
-            npc.state =
-                !nearby ? "dormant" : (person.life.trail.size() >= 2 ? "traveling" : "idle");
-            npc.inheritedSeconds = person.life.seconds;
-            npc.distance = person.life.distance;
-            npc.gathered = person.life.gathered;
-            npc.waypoint = person.waypoint;
-            snapshot.npcs.push_back(std::move(npc));
-        }
         for (const auto& enemy : legacy.combat.enemies)
         {
-            if (enemy.health <= 0)
+            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened))
             {
                 continue;
             }
@@ -288,9 +272,9 @@ class Prototype
         return Project(x - static_cast<double>(chunkX) * 16, y - static_cast<double>(chunkY) * 16);
     }
 
-    LifePosition PlayerPosition() const
+    WorldPosition PlayerPosition() const
     {
-        LifePosition p;
+        WorldPosition p;
         p.cx = chunkX;
         p.cy = chunkY;
         p.x = localX;
@@ -305,102 +289,15 @@ class Prototype
         noticeTimer = 7;
     }
 
-    void Sample()
+    void RespawnAtPlaza()
     {
-        legacy.current.trail.push_back(PlayerPosition());
-
-        if (legacy.current.trail.size() > 64)
-        {
-            legacy.current.trail.erase(legacy.current.trail.begin());
-        }
-    }
-
-    void PassOn()
-    {
-        if (!legacy.CanSave())
-        {
-            Notice("전승하기 전에 저장 오류를 해결해 주세요.");
-
-            return;
-        }
-
-        if (legacy.people.size() >= 100000)
-        {
-            Notice("시제품의 기록 한도에 도달했습니다. 기존 전승 기록은 보존됩니다.");
-
-            return;
-        }
-
-        Sample();
-        Successor npc;
-        npc.position = PlayerPosition();
-        npc.life = legacy.current;
-        npc.waypoint = npc.life.trail.size() - 1;
-        legacy.people.push_back(npc);
-        // A newly inherited life also adds a home and, when needed, an access street.
-        // Invalidate retained terrain so an already loaded ward receives the new plot.
-        terrainInvalidated = true;
-        selectedResident = -1;
-        monitoring.Record("life_inherited", "하나의 죽음이 새로운 전승 생명을 만들었습니다.",
-                          VillageId(npc.position.cx, npc.position.cy),
-                          "successor/" + std::to_string(legacy.people.size() - 1));
-        selected = static_cast<int>(legacy.people.size() - 1);
-        showJournal = true;
-        legacy.current = LifeRecord();
-        // A new life begins in the connected safe camp; earned growth is retained.
         chunkX = chunkY = 0;
-        localX = 8;
-        localY = 11;
+        localX = LevelOneMap::PlazaX;
+        localY = LevelOneMap::PlazaY;
         legacy.combat.Respawn();
-
-        sampleTimer = 0;
-        Sample();
-        rebirthGlow = 3;
-        Notice("사망한 자리에 새 생명이 남았습니다. 성장을 이어받아 캠프에서 다시 시작합니다.");
-        Save();
-    }
-
-    void UpdateSuccessors(float dt)
-    {
-        for (auto& npc : legacy.people)
-        {
-            if (std::abs(npc.position.cx - chunkX) > 3 || std::abs(npc.position.cy - chunkY) > 3 ||
-                npc.life.trail.size() < 2)
-            {
-                continue;
-            }
-
-            const auto& target = npc.life.trail[npc.waypoint];
-            double dx = LegacyState::RelativeX(target, npc.position.cx) - npc.position.x;
-            double dy = LegacyState::RelativeY(target, npc.position.cy) - npc.position.y;
-            double distance = std::sqrt(dx * dx + dy * dy);
-            double speed =
-                npc.life.movingSeconds > 0 ? npc.life.distance / npc.life.movingSeconds : .5;
-            speed = (std::max)(.4, (std::min)(7., speed));
-
-            if (distance < .05)
-            {
-                if (npc.waypoint == 0)
-                {
-                    npc.direction = 1;
-                }
-
-                if (npc.waypoint == npc.life.trail.size() - 1)
-                {
-                    npc.direction = -1;
-                }
-
-                npc.waypoint =
-                    static_cast<std::size_t>(static_cast<int>(npc.waypoint) + npc.direction);
-            }
-            else
-            {
-                double step = (std::min)(distance, speed * dt);
-                npc.position.x += dx / distance * step;
-                npc.position.y += dy / distance * step;
-                LegacyState::Normalize(npc.position);
-            }
-        }
+        monitoring.Record("player_respawned", "플레이어가 잿빛 마을 광장에서 회복했습니다.",
+                          VillageSociety::Id(0), "player");
+        Notice("쓰러진 뒤 잿빛 마을 광장에서 회복했습니다. 성장 기록은 유지됩니다.");
     }
 
     static std::uint64_t Mix(std::uint64_t v)
@@ -457,25 +354,71 @@ class Prototype
                     }
 
                     // Level 1 is one finite teaching region within the extending world.
-                    if (key.first >= 0 && key.first < 4 && key.second >= 0 && key.second < 4)
+                    constexpr int levelChunks = LevelOneMap::Size / 16;
+                    static_assert(LevelOneMap::Size % 16 == 0, "Level map must align with chunks");
+                    if (key.first >= 0 && key.first < levelChunks && key.second >= 0 &&
+                        key.second < levelChunks)
                     {
                         auto terrain = farmingMap.At(static_cast<int>(key.first) * 16 + i,
                                                      static_cast<int>(key.second) * 16 + j);
-                        t.kind = terrain == LevelOneMap::Terrain::Tree
-                                     ? Tree
-                                     : (terrain == LevelOneMap::Terrain::Grave ? Grave : Ground);
-                        t.road = terrain == LevelOneMap::Terrain::Path;
+                        switch (terrain)
+                        {
+                        case LevelOneMap::Terrain::Tree:
+                            t.kind = Tree;
+                            break;
+                        case LevelOneMap::Terrain::Grave:
+                            t.kind = Grave;
+                            break;
+                        case LevelOneMap::Terrain::House:
+                            t.kind = House;
+                            break;
+                        case LevelOneMap::Terrain::Board:
+                            t.kind = Board;
+                            break;
+                        case LevelOneMap::Terrain::Shop:
+                            t.kind = Shop;
+                            break;
+                        case LevelOneMap::Terrain::Lantern:
+                            t.kind = Lantern;
+                            break;
+                        case LevelOneMap::Terrain::Barrel:
+                            t.kind = Barrel;
+                            break;
+                        case LevelOneMap::Terrain::Flowers:
+                            t.kind = Flowers;
+                            break;
+                        case LevelOneMap::Terrain::FenceX:
+                            t.kind = FenceX;
+                            break;
+                        case LevelOneMap::Terrain::FenceY:
+                            t.kind = FenceY;
+                            break;
+                        default:
+                            t.kind = Ground;
+                            break;
+                        }
+                        const int mapX = static_cast<int>(key.first) * 16 + i;
+                        const int mapY = static_cast<int>(key.second) * 16 + j;
+                        t.plaza = terrain == LevelOneMap::Terrain::Plaza;
+                        t.market = terrain == LevelOneMap::Terrain::Market;
+                        t.garden = terrain == LevelOneMap::Terrain::Garden || t.kind == Flowers;
+                        t.bossClearing = LevelOneMap::BossArenaAt(mapX, mapY) >= 0;
+                        t.road = terrain == LevelOneMap::Terrain::Path || t.plaza || t.market;
+                        t.gate =
+                            (mapX == LevelOneMap::VillageEast && mapY == LevelOneMap::EastGateY) ||
+                            (mapY == LevelOneMap::VillageSouth && mapX == LevelOneMap::SouthGateX);
                     }
 
                     // A clear apron prevents an outer-world prop from sealing a level exit.
-                    if (key.first >= -1 && key.first <= 4 && key.second >= -1 && key.second <= 4)
+                    if (key.first >= -1 && key.first <= levelChunks && key.second >= -1 &&
+                        key.second <= levelChunks)
                     {
                         int worldTileX = static_cast<int>(key.first) * 16 + i;
                         int worldTileY = static_cast<int>(key.second) * 16 + j;
-                        bool inside = worldTileX >= 0 && worldTileX < 64 && worldTileY >= 0 &&
-                                      worldTileY < 64;
-                        bool apron = worldTileX >= -2 && worldTileX <= 65 && worldTileY >= -2 &&
-                                     worldTileY <= 65;
+                        const bool inside = LevelOneMap::Contains(worldTileX, worldTileY);
+                        const bool apron = worldTileX >= -2 &&
+                                           worldTileX <= LevelOneMap::Size + 1 &&
+                                           worldTileY >= -2 && worldTileY <= LevelOneMap::Size + 1;
 
                         if (!inside && apron)
                         {
@@ -485,7 +428,7 @@ class Prototype
                     }
 
                     const auto wx = key.first * 16 + i, wy = key.second * 16 + j;
-                    const auto villageTile = VillageSociety::Tile(wx, wy, legacy.people.size());
+                    const auto villageTile = VillageSociety::Tile(wx, wy);
                     t.village =
                         VillageSociety::At(static_cast<double>(wx), static_cast<double>(wy));
                     if (villageTile != VillageSociety::Terrain::Natural)
@@ -573,8 +516,30 @@ class Prototype
         }
         Point p = Project(transform.x, transform.y);
         float x = p.x, y = p.y, s = zoom * static_cast<float>(transform.scale);
-        r.Ellipse(x + 4 * s, y + 3 * s, (o.kind == House ? 42 : 19) * s, 8 * s,
-                  Color(.025f, .04f, .05f, .38f));
+        if (o.kind == FenceX || o.kind == FenceY)
+        {
+            const double dx = o.kind == FenceX ? .5 : 0;
+            const double dy = o.kind == FenceY ? .5 : 0;
+            const auto a = Project(transform.x - dx, transform.y - dy);
+            const auto b = Project(transform.x + dx, transform.y + dy);
+            r.Line({a.x, a.y - 17 * s}, {b.x, b.y - 17 * s}, 5 * s, Color(.42f, .31f, .21f));
+            r.Line({a.x, a.y - 29 * s}, {b.x, b.y - 29 * s}, 5 * s, Color(.53f, .40f, .27f));
+            r.Line({x, y}, {x, y - 34 * s}, 7 * s, Color(.32f, .23f, .17f));
+            return;
+        }
+        if (o.kind == Board)
+        {
+            r.Line({x - 12 * s, y}, {x - 12 * s, y - 37 * s}, 5 * s, Color(.35f, .24f, .16f));
+            r.Line({x + 12 * s, y}, {x + 12 * s, y - 37 * s}, 5 * s, Color(.35f, .24f, .16f));
+            r.Rect(x - 16 * s, y - 38 * s, 32 * s, 22 * s, Color(.52f, .37f, .22f));
+            r.Rect(x - 11 * s, y - 34 * s, 22 * s, 13 * s, Color(.89f, .77f, .53f));
+            return;
+        }
+        if (o.kind != Flowers)
+        {
+            const float shadow = o.kind == House || o.kind == Shop ? 42 : 19;
+            r.Ellipse(x + 4 * s, y + 3 * s, shadow * s, 8 * s, Color(.025f, .04f, .05f, .38f));
+        }
 
         if (actor.model &&
             r.ModelSystem().Queue(
@@ -599,15 +564,6 @@ class Prototype
                         target.Rect(x - barWidth / 2, y - 70 * s * size,
                                     barWidth * (std::max)(0.f, (std::min)(1.f, hp)), 3 * s,
                                     Color(.90f, .30f, .35f));
-                    });
-            }
-            if (o.successor >= 0)
-            {
-                r.WorldOverlay(
-                    [this, x, y, s](Renderer& target)
-                    {
-                        Diamond(target, {x, y - 70 * s}, 4 * s, 7 * s,
-                                Color(.65f, .94f, .78f, 1, 2.5f));
                     });
             }
             if (o.resident >= 0 && legacy.society.residents[o.resident].courier)
@@ -658,32 +614,22 @@ class Prototype
                    barWidth * (std::max)(0.f, (std::min)(1.f, hp)), 3 * s,
                    enemy.boss ? Color(.90f, .30f, .21f) : Color(.70f, .40f, .59f));
         }
-        else if (o.player || o.successor >= 0 || o.resident >= 0)
+        else if (o.player || o.resident >= 0)
         {
-            const bool inherited = o.successor >= 0;
             const bool citizen = o.resident >= 0;
-            int mood =
-                citizen ? legacy.society.residents[o.resident].personality
-                        : (inherited ? legacy.people[o.successor].life.mood : legacy.current.mood);
+            int mood = citizen ? legacy.society.residents[o.resident].personality : legacy.mood;
             Color feeling = mood == 1
                                 ? Color(.62f, .51f, .83f)
                                 : (mood == 2 ? Color(.96f, .72f, .35f) : Color(.65f, .94f, .78f));
-
-            if (inherited)
-            {
-                Diamond(r, {x, y - 61 * s}, 4 * s, 7 * s,
-                        Color(feeling.r, feeling.g, feeling.b, 1, 2.5f));
-            }
 
             // Cloaked traveler with a staff and warm lantern.
             r.Line({x - 5 * s, y - 4 * s}, {x - 6 * s, y - 14 * s}, 4 * s, Color(.17f, .19f, .22f));
             r.Line({x + 5 * s, y - 4 * s}, {x + 4 * s, y - 14 * s}, 4 * s, Color(.17f, .19f, .22f));
             r.Triangle({x, y - 44 * s}, {x - 15 * s, y - 9 * s}, {x + 14 * s, y - 9 * s},
                        citizen ? Color(.32f + mood * .08f, .44f, .52f - mood * .08f)
-                               : (inherited ? Color(.24f, .58f, .52f) : Color(.48f, .28f, .35f)));
+                               : Color(.48f, .28f, .35f));
             r.Triangle({x, y - 40 * s}, {x, y - 9 * s}, {x + 14 * s, y - 9 * s},
-                       citizen ? Color(.20f, .27f, .34f)
-                               : (inherited ? Color(.14f, .33f, .35f) : Color(.28f, .17f, .25f)));
+                       citizen ? Color(.20f, .27f, .34f) : Color(.28f, .17f, .25f));
             r.Ellipse(x, y - 40 * s, 9 * s, 10 * s, Color(.18f, .15f, .23f));
             r.Rect(x - 4 * s, y - 42 * s, 8 * s, 7 * s, Color(.76f, .64f, .48f));
             r.Line({x + 19 * s, y}, {x + 19 * s, y - 49 * s}, 3 * s, Color(.59f, .44f, .28f));
@@ -712,7 +658,23 @@ class Prototype
                            Color(.09f, .18f + k * .016f, .19f));
             }
         }
-        else if (o.kind == House)
+        else if (o.kind == Lantern)
+        {
+            r.Line({x, y}, {x, y - 25 * s}, 4 * s, Color(.38f, .29f, .22f));
+            r.Rect(x - 4 * s, y - 28 * s, 8 * s, 8 * s, Color(1.f, .72f, .35f, 1, 3));
+        }
+        else if (o.kind == Barrel)
+        {
+            r.Rect(x - 8 * s, y - 13 * s, 16 * s, 13 * s, Color(.49f, .33f, .20f));
+            r.Ellipse(x, y - 13 * s, 8 * s, 4 * s, Color(.62f, .44f, .27f));
+        }
+        else if (o.kind == Flowers)
+        {
+            r.Ellipse(x, y - 3 * s, 10 * s, 4 * s, Color(.31f, .48f, .25f));
+            r.Ellipse(x - 4 * s, y - 6 * s, 3 * s, 3 * s, Color(.82f, .58f, .38f));
+            r.Ellipse(x + 4 * s, y - 8 * s, 3 * s, 3 * s, Color(.80f, .56f, .75f));
+        }
+        else if (o.kind == House || o.kind == Shop)
         {
             r.Quad({x - 35 * s, y - 15 * s}, {x, y + 3 * s}, {x, y - 42 * s},
                    {x - 35 * s, y - 60 * s}, Color(.44f, .38f, .31f));
@@ -846,6 +808,58 @@ class Prototype
         r.Ellipse(p.x, p.y, 3.5f * s, 3.5f * s, tint);
     }
 
+    Color MinimapTint(int column, int row) const
+    {
+        if (LevelOneMap::BossArenaAt(column, row) >= 0)
+        {
+            return Color(.36f, .32f, .40f);
+        }
+        const auto tile = farmingMap.At(column, row);
+        const bool blocked = LevelOneMap::IsSolid(tile);
+        const bool road = tile == LevelOneMap::Terrain::Path || tile == LevelOneMap::Terrain::Plaza;
+        if (!LevelOneMap::IsVillage(column, row))
+        {
+            return blocked ? Color(.09f, .14f, .13f)
+                           : (road ? Color(.39f, .37f, .27f) : Color(.21f, .30f, .25f));
+        }
+        if (blocked)
+        {
+            return Color(.32f, .24f, .16f);
+        }
+        if (LevelOneMap::IsMarket(column, row))
+        {
+            return Color(.76f, .54f, .36f);
+        }
+        if (LevelOneMap::IsGarden(column, row))
+        {
+            return Color(.42f, .62f, .39f);
+        }
+        return road ? Color(.68f, .63f, .43f) : Color(.47f, .48f, .31f);
+    }
+
+    void BuildMinimap()
+    {
+        minimapSpans.clear();
+        for (int row = 0; row < LevelOneMap::Size; ++row)
+        {
+            for (int column = 0; column < LevelOneMap::Size;)
+            {
+                const Color tint = MinimapTint(column, row);
+                int end = column + 1;
+                for (; end < LevelOneMap::Size; ++end)
+                {
+                    const Color next = MinimapTint(end, row);
+                    if (next.r != tint.r || next.g != tint.g || next.b != tint.b)
+                    {
+                        break;
+                    }
+                }
+                minimapSpans.push_back({column, row, end - column, tint});
+                column = end;
+            }
+        }
+    }
+
     void DrawLevelMap(Renderer& r)
     {
         if (showVillageMap || !LevelOneMap::Contains(WorldX(), WorldY()))
@@ -853,7 +867,7 @@ class Prototype
             DrawVillageGuide(r);
             return;
         }
-        if (width < 850 || showJournal)
+        if (!showMinimap || width < 580 || height < 400 || showJournal)
         {
             return;
         }
@@ -861,34 +875,30 @@ class Prototype
         float x = static_cast<float>(width) - 178;
         float y = 60;
         r.Rect(x - 12, y, 170, 192, Color(.045f, .065f, .08f, .95f));
-        r.Text(x, y + 21, "레벨 1 / 지도", Color(.76f, .79f, .64f));
+        r.Text(x, y + 21, "잿빛 마을과 숲", Color(.76f, .79f, .64f));
 
-        for (int row = 0; row < LevelOneMap::Size; ++row)
+        constexpr float scale = 128.f / LevelOneMap::Size;
+        for (const auto& span : minimapSpans)
         {
-            for (int col = 0; col < LevelOneMap::Size; ++col)
-            {
-                auto tile = farmingMap.At(col, row);
-                bool blocked =
-                    tile == LevelOneMap::Terrain::Tree || tile == LevelOneMap::Terrain::Grave;
-                Color tint = blocked
-                                 ? Color(.09f, .14f, .13f)
-                                 : (tile == LevelOneMap::Terrain::Path ? Color(.37f, .35f, .28f)
-                                                                       : Color(.21f, .30f, .25f));
-                r.Rect(x + col * 2.f, y + 32 + row * 2.f, 2, 2, tint);
-            }
+            r.Rect(x + span.column * scale, y + 32 + span.row * scale, span.length * scale, scale,
+                   span.tint);
         }
 
-        r.Ellipse(x + 16, y + 54, 4, 4, Color(.64f, .90f, .60f));
-        r.Ellipse(x + 104, y + 136, 4, 4,
-                  legacy.combat.bossDefeated ? Color(.58f, .74f, .55f) : Color(.95f, .36f, .28f));
-
-        if (LevelOneMap::Contains(WorldX(), WorldY()))
+        const auto marker = [&](double tileX, double tileY, float radius, Color tint)
         {
-            r.Ellipse(x + static_cast<float>(WorldX()) * 2,
-                      y + 32 + static_cast<float>(WorldY()) * 2, 3, 3, Color(1, .97f, .85f));
+            r.Ellipse(x + static_cast<float>(tileX + .5) * scale,
+                      y + 32 + static_cast<float>(tileY + .5) * scale, radius, radius, tint);
+        };
+        marker(LevelOneMap::VillageEast, LevelOneMap::EastGateY, 4, Color(.98f, .78f, .32f));
+        marker(LevelOneMap::SouthGateX, LevelOneMap::VillageSouth, 4, Color(.98f, .78f, .32f));
+        for (int i = 0; i < LevelOneMap::BossArenaCount; ++i)
+        {
+            const auto arena = LevelOneMap::BossArena(i);
+            marker(arena.x, arena.y, 4, BossArenaColor(i));
         }
+        marker(WorldX(), WorldY(), 3, Color(1, .97f, .85f));
 
-        const auto legend = r.FitText("초록 캠프 / 빨강 보스", 148);
+        const auto legend = r.FitText("노랑 성문 / 원 보스", 148);
         r.Text(x, y + 180, legend.c_str(), Color(.66f, .73f, .64f));
     }
 
@@ -963,10 +973,19 @@ class Prototype
         float panel = (std::min)(366.f, width - 40.f);
         r.Rect(20, 20, panel, 270, Color(.045f, .065f, .08f, .94f));
         r.Rect(20, 20, 3, 270, accent);
-        label(36, 43, "레벨 1 / 잿빛 숲", ink, panel - 28);
+        const bool hunting = LevelOneMap::IsHunting(WorldX(), WorldY());
+        const int village = VillageSociety::At(WorldX(), WorldY());
+        std::string district = hunting ? "사냥터 / 잿빛 숲" : "마을 밖 / 이동로";
+        if (village >= 0)
+        {
+            district = VillageSociety::Name(village);
+            district += LevelOneMap::IsMarket(WorldX(), WorldY())   ? " / 연금술 장터"
+                        : LevelOneMap::IsGarden(WorldX(), WorldY()) ? " / 약초 정원"
+                                                                    : " / 안전";
+        }
+        label(36, 43, district, ink, panel - 28);
         std::ostringstream line;
-        line << "레벨 " << combat.level << " / 무기 +" << combat.weaponRank << " / 생애 "
-             << legacy.people.size() + 1;
+        line << "레벨 " << combat.level << " / 무기 +" << combat.weaponRank;
         label(36, 67, line.str(), accent, panel - 28);
         line.str("");
         line.clear();
@@ -996,12 +1015,28 @@ class Prototype
         label(36, 181, line.str(), muted, panel - 28);
         line.str("");
         line.clear();
-        line << "처치 " << combat.kills << " / " << combat.BossKillsRequired()
-             << (combat.bossAwakened ? " : 파수꾼 등장" : " : 보스 해금");
+        if (combat.bossAwakened)
+        {
+            line << "보스 처치 " << combat.BossesDefeated() << " / " << LevelOneMap::BossArenaCount;
+        }
+        else
+        {
+            line << "보스 해금 " << combat.kills << " / " << combat.BossKillsRequired();
+        }
         label(36, 206, combat.bossDefeated ? "레벨 완료 / 파밍을 이어가세요" : line.str(), accent,
               panel - 28);
-        label(36, 228, combat.FarmingObjective(), ink, panel - 28);
-        label(36, 252, "Q 사거리 / J 기억 / 1~3 감정", muted, panel - 28);
+        const int arenaIndex = LevelOneMap::BossArenaAt(WorldX(), WorldY());
+        std::string objective =
+            hunting ? combat.FarmingObjective() : "R 마을 광장 / 동문·남문 밖은 사냥터";
+        if (arenaIndex >= 0)
+        {
+            objective = LevelOneMap::BossArena(arenaIndex).name;
+            objective += combat.BossArenaDefeated(arenaIndex) ? " / 완료"
+                         : combat.bossAwakened                ? " / 보스 구역"
+                                                              : " / 잠김";
+        }
+        label(36, 228, objective, ink, panel - 28);
+        label(36, 252, "Q 사거리 / J 주민 정보 / 1~3 감정", muted, panel - 28);
         const auto& fx = r.Effects().settings;
         line.str("");
         line.clear();
@@ -1015,11 +1050,7 @@ class Prototype
             float y = width >= 820 ? 20.f : 302.f;
             r.Rect(x, y, w, 204, Color(.045f, .065f, .08f, .96f));
             r.Rect(x, y, 3, 204, accent);
-            label(x + 16, y + 24,
-                  selectedResident >= 0 ? "주민 기록 / J 닫기" : "기억 / [ ] 둘러보기 / J 닫기",
-                  accent, w - 30);
-            int index = selected >= 0 ? selected : static_cast<int>(legacy.people.size()) - 1;
-
+            label(x + 16, y + 24, "주민 정보 / J 닫기", accent, w - 30);
             if (selectedResident >= 0 &&
                 selectedResident < static_cast<int>(legacy.society.residents.size()))
             {
@@ -1043,42 +1074,10 @@ class Prototype
                           ? std::string("목적지: ") + VillageSociety::Name(resident.destination)
                           : "소식과 성향에 따라 이사를 결정합니다.",
                       muted, w - 30);
-                label(x + 16, y + 186, "[ ] 전승 기록 / J 닫기", accent, w - 30);
-            }
-            else if (index >= 0 && index < static_cast<int>(legacy.people.size()))
-            {
-                const auto& life = legacy.people[index].life;
-                line.str("");
-                line.clear();
-                line << "여행자 " << index + 1 << " / " << LegacyState::TraitLabel(life);
-                label(x + 16, y + 49, line.str(), ink, w - 30);
-                label(x + 16, y + 72,
-                      std::string("선택한 감정: ") + LegacyState::MoodLabel(life.mood), muted,
-                      w - 30);
-                line.str("");
-                line.clear();
-                line << "살아온 시간: " << static_cast<int>(life.seconds)
-                     << "초 / 이동: " << static_cast<int>(life.distance);
-                label(x + 16, y + 96, line.str(), ink, w - 30);
-                line.str("");
-                line.clear();
-                line << "수정: " << life.gathered << " / 발자취: " << life.trail.size();
-                label(x + 16, y + 118, line.str(), ink, w - 30);
-                label(x + 16, y + 144, "당신이 남긴 길을 따라 걸어갑니다.", accent, w - 30);
-                float run = life.movingSeconds > 0
-                                ? static_cast<float>(life.runSeconds / life.movingSeconds)
-                                : 0;
-                r.Rect(x + 16, y + 156, w - 32, 5, Color(.16f, .22f, .23f));
-                r.Rect(x + 16, y + 156, (w - 32) * run, 5, accent);
-                label(x + 16, y + 186,
-                      std::string("집: ") +
-                          VillageSociety::Name(index % VillageSociety::VillageCount) +
-                          " 전승 주택 " + std::to_string(index + 1),
-                      muted, w - 30);
             }
             else
             {
-                label(x + 16, y + 55, "아직 전승된 생명이 없습니다.", ink, w - 30);
+                label(x + 16, y + 55, "가까운 주민에게 E 키로 말을 걸어 보세요.", ink, w - 30);
             }
         }
 
@@ -1087,7 +1086,7 @@ class Prototype
         label(36, bottom + 20, "WASD 이동 / Shift 달리기 / 자동 조준·공격·습득 / Q 사거리", ink,
               width - 70.f);
         label(36, bottom + 40,
-              "E 교류·주택·채집 / J 기록 / M 마을 / +/- 확대·축소 / G 격자 / R 캠프 / X 길게 전승 "
+              "E 교류 / J 주민 정보 / N 미니맵 / M 마을 / +/- 확대·축소 / G 격자 / R 광장 "
               "/ Esc 저장·종료",
               muted, width - 70.f);
         line.str("");
@@ -1101,25 +1100,11 @@ class Prototype
                   : accent,
               width - 70.f);
 
-        if (deathHold > 0)
-        {
-            float w = (std::min)(390.f, width - 40.f), x = (width - w) * .5f;
-            r.Rect(x, bottom - 87, w, 55, Color(.10f, .08f, .13f, .96f));
-            label(x + 14, bottom - 64, "전승 중… X 키를 놓으면 취소", ink, w - 28);
-            r.Rect(x + 14, bottom - 50, (w - 28) * (std::min)(1.f, deathHold / 1.5f), 4, accent);
-        }
-        else if (noticeTimer > 0 && height > 400)
+        if (noticeTimer > 0 && height > 400)
         {
             float w = (std::min)(710.f, width - 40.f), x = (width - w) * .5f;
             r.Rect(x, bottom - 44, w, 30, Color(.06f, .09f, .10f, .94f));
             label(x + 12, bottom - 24, notice, ink, w - 24);
-        }
-
-        if (rebirthGlow > 0)
-        {
-            float alpha = rebirthGlow / 3 * .13f;
-            r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height),
-                   Color(.50f, .82f, .72f, alpha));
         }
     }
 
@@ -1145,16 +1130,8 @@ class Prototype
         Actor& actor = Place(name, parent, x, y, ActorLayer::Object);
         if (modelAssets && modelAssets->Ready())
         {
-            const bool character =
-                appearance.player || appearance.successor >= 0 || appearance.resident >= 0;
-            std::string identity = name;
-            if (appearance.player || appearance.successor >= 0)
-            {
-                identity =
-                    "life/" + std::to_string(appearance.player
-                                                 ? legacy.people.size()
-                                                 : static_cast<std::size_t>(appearance.successor));
-            }
+            const bool character = appearance.player || appearance.resident >= 0;
+            const std::string& identity = name;
             if (character)
             {
                 auto found = legacy.appearances.find(identity);
@@ -1168,7 +1145,7 @@ class Prototype
                 {
                     actor.model = std::make_shared<Models::Component>();
                     actor.model->npc = true;
-                    actor.model->movementHoldSeconds = appearance.resident >= 0 ? .35f : .08f;
+                    actor.model->civilianWalk = appearance.resident >= 0;
                     actor.model->meshId = identity;
                     actor.model->appearance = found->second;
                 }
@@ -1183,8 +1160,9 @@ class Prototype
                 std::string role;
                 if (appearance.enemy >= 0)
                 {
-                    role = legacy.combat.enemies[appearance.enemy].boss ? "boss" : "mob";
-                    variant = legacy.combat.enemies[appearance.enemy].id;
+                    const auto& enemy = legacy.combat.enemies[appearance.enemy];
+                    role = enemy.boss ? "boss" : "mob";
+                    variant = enemy.boss ? static_cast<unsigned>(enemy.bossArena) : enemy.id;
                 }
                 else
                 {
@@ -1195,6 +1173,18 @@ class Prototype
                         break;
                     case House:
                         role = "house";
+                        break;
+                    case Shop:
+                        role = "shop";
+                        break;
+                    case Lantern:
+                        role = "lantern";
+                        break;
+                    case Barrel:
+                        role = "barrel";
+                        break;
+                    case Flowers:
+                        role = "flowers";
                         break;
                     case Grave:
                         role = "grave";
@@ -1221,6 +1211,15 @@ class Prototype
         {
             DrawSprite(r, object, appearance);
         };
+    }
+
+    Color BossArenaColor(int index) const
+    {
+        if (legacy.combat.BossArenaDefeated(index))
+        {
+            return Color(.58f, .74f, .55f);
+        }
+        return legacy.combat.bossAwakened ? Color(.95f, .36f, .28f) : Color(.67f, .53f, .78f);
     }
 
     void PlaceRing(const std::string& name, const std::string& parent, double x, double y,
@@ -1330,6 +1329,26 @@ class Prototype
                     {
                         c = Color(.24f + tile.tint * .035f, .29f + tile.tint * .035f, .23f);
                     }
+                    if (tile.plaza)
+                    {
+                        c = Color(.43f + tile.tint * .055f, .41f + tile.tint * .05f, .34f);
+                    }
+                    if (tile.market)
+                    {
+                        c = Color(.48f + tile.tint * .04f, .37f + tile.tint * .03f, .27f);
+                    }
+                    if (tile.garden)
+                    {
+                        c = Color(.23f + tile.tint * .04f, .38f + tile.tint * .04f, .25f);
+                    }
+                    if (tile.bossClearing && !tile.road)
+                    {
+                        c = Color(.28f + tile.tint * .04f, .25f + tile.tint * .04f, .32f);
+                    }
+                    if (tile.gate)
+                    {
+                        c = Color(.62f, .47f, .28f);
+                    }
                     Diamond(r, p, 48 * scale + .35f, 24 * scale + .2f, c);
                     if (grid)
                     {
@@ -1358,32 +1377,20 @@ class Prototype
             if (OnScreen(x, y, 160))
             {
                 PlaceSprite(VillageSociety::ResidentId(resident.id), "residents", x, y,
-                            {Ground, false, -1, -1, static_cast<int>(i)});
+                            {Ground, false, -1, static_cast<int>(i)});
             }
         }
-        for (std::size_t i = 0; i < legacy.people.size(); ++i)
-        {
-            const auto& p = legacy.people[i].position;
-            if (std::abs(p.cx - chunkX) > keep || std::abs(p.cy - chunkY) > keep)
-            {
-                continue;
-            }
-            double x = LegacyState::RelativeX(p, chunkX), y = LegacyState::RelativeY(p, chunkY);
-            std::string name = "successor/" + std::to_string(i);
-            PlaceSprite(name, "characters", x, y, {Ground, false, static_cast<int>(i)});
-        }
-
         for (std::size_t i = 0; i < legacy.combat.enemies.size(); ++i)
         {
             const auto& enemy = legacy.combat.enemies[i];
-            if (enemy.health <= 0)
+            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened))
             {
                 continue;
             }
             double x = enemy.x - static_cast<double>(chunkX) * 16;
             double y = enemy.y - static_cast<double>(chunkY) * 16;
             std::string name = "enemy/" + std::to_string(enemy.id);
-            PlaceSprite(name, "enemies", x, y, {Ground, false, -1, static_cast<int>(i)});
+            PlaceSprite(name, "enemies", x, y, {Ground, false, static_cast<int>(i)});
             if (enemy.telegraph > 0)
             {
                 PlaceRing(name + "/warning", "effects",
@@ -1436,14 +1443,15 @@ class Prototype
 
         double originX = static_cast<double>(chunkX) * 16,
                originY = static_cast<double>(chunkY) * 16;
-        PlaceRing("camp/ring", "effects", 8 - originX, 11 - originY, 5,
-                  Color(.55f, .75f, .50f, .50f), true);
-        PlaceRing("boss/ring", "effects", 52 - originX, 52 - originY, 6.5f,
-                  legacy.combat.bossAwakened ? Color(.75f, .25f, .25f, .65f)
-                                             : Color(.52f, .43f, .62f, .45f),
-                  false);
-        PlaceRing("boss/inner", "boss/ring", 0, 0, 5.7f, Color(.42f, .31f, .50f, .35f), true);
-        if (showRange && LevelOneMap::Contains(WorldX(), WorldY()))
+        for (int i = 0; i < LevelOneMap::BossArenaCount; ++i)
+        {
+            const auto arena = LevelOneMap::BossArena(i);
+            auto tint = BossArenaColor(i);
+            tint.a = .65f;
+            PlaceRing("boss/ring/" + std::to_string(i), "effects", arena.x - originX,
+                      arena.y - originY, LevelOneMap::BossArenaRadius, tint, false);
+        }
+        if (showRange && LevelOneMap::IsHunting(WorldX(), WorldY()))
         {
             PlaceRing("player/range", "player", 0, 0, legacy.combat.AttackRange(),
                       Color(.52f, .79f, .78f, .22f), true);
@@ -1459,11 +1467,14 @@ class Prototype
         {
             DrawFarmingGuide(r);
         };
-        Actor& minimap = Place("minimap", "ui", 0, 0, ActorLayer::Interface);
-        minimap.onDraw = [this](Renderer& r, const Actor&)
+        if (showMinimap || showVillageMap)
         {
-            DrawLevelMap(r);
-        };
+            Actor& minimap = Place("minimap", "ui", 0, 0, ActorLayer::Interface);
+            minimap.onDraw = [this](Renderer& r, const Actor&)
+            {
+                DrawLevelMap(r);
+            };
+        }
 
         Actor& fps = Place("fps", "ui", (std::max)(0, width - 190), 20, ActorLayer::Interface);
         fps.onDraw = [this](Renderer& r, const Actor&)
@@ -1529,30 +1540,14 @@ public:
             {
                 preserve(VillageSociety::ResidentId(resident.id));
             }
-            for (std::size_t i = 0; i <= legacy.people.size(); ++i)
-            {
-                preserve("life/" + std::to_string(i));
-            }
+            preserve("player");
         }
         farmingMap.Generate(legacy.combat.seed);
-        chunkX = legacy.player.cx;
-        chunkY = legacy.player.cy;
-        localX = legacy.player.x;
-        localY = legacy.player.y;
-
-        // A v1 player may overlap a new level obstacle; preserve the life and move to safety.
-        if (!legacy.combat.initialized || Blocked(localX, localY))
-        {
-            chunkX = chunkY = 0;
-            localX = 8;
-            localY = 11;
-            legacy.current.trail.clear();
-        }
-
-        if (legacy.current.trail.empty())
-        {
-            Sample();
-        }
+        BuildMinimap();
+        // Every session starts in the safe plaza, including after loading a hunting save.
+        chunkX = chunkY = 0;
+        localX = LevelOneMap::PlazaX;
+        localY = LevelOneMap::PlazaY;
     }
 
     void Save()
@@ -1567,9 +1562,14 @@ public:
         showVillageMap = !showVillageMap;
     }
 
+    void ToggleMinimap()
+    {
+        showMinimap = !showMinimap;
+    }
+
     void Mood(int value)
     {
-        legacy.current.mood = value;
+        legacy.mood = value;
         monitoring.Record("mood_changed", LegacyState::MoodLabel(value), VillageId(chunkX, chunkY),
                           "player");
         Notice(std::string("캐릭터의 감정: ") + LegacyState::MoodLabel(value));
@@ -1581,63 +1581,8 @@ public:
         showJournal = !showJournal;
     }
 
-    void Browse(int step)
-    {
-        selectedResident = -1;
-        if (legacy.people.empty())
-        {
-            showJournal = true;
-
-            return;
-        }
-
-        int count = static_cast<int>(legacy.people.size());
-
-        if (selected < 0)
-        {
-            selected = count - 1;
-        }
-
-        selected = (selected + step + count) % count;
-        showJournal = true;
-    }
-
     void Interact()
     {
-        double nearest = 2.4;
-        int found = -1;
-
-        for (std::size_t i = 0; i < legacy.people.size(); ++i)
-        {
-            const auto& p = legacy.people[i].position;
-
-            if (std::abs(p.cx - chunkX) > 1 || std::abs(p.cy - chunkY) > 1)
-            {
-                continue;
-            }
-
-            double dx = LegacyState::RelativeX(p, chunkX) - localX,
-                   dy = LegacyState::RelativeY(p, chunkY) - localY;
-            double d = std::sqrt(dx * dx + dy * dy);
-
-            if (d < nearest)
-            {
-                nearest = d;
-                found = static_cast<int>(i);
-            }
-        }
-
-        if (found >= 0)
-        {
-            selectedResident = -1;
-            selected = found;
-            showJournal = true;
-            Notice(std::string("이 생명에 남은 성향: ") +
-                   LegacyState::TraitLabel(legacy.people[found].life) + ".");
-
-            return;
-        }
-
         int citizen = -1;
         double distance = 2.4;
         for (std::size_t i = 0; i < legacy.society.residents.size(); ++i)
@@ -1663,8 +1608,9 @@ public:
         const int village = VillageSociety::At(WorldX(), WorldY());
         if (village >= 0)
         {
-            const auto center = VillageSociety::Center(village);
-            if (std::hypot(WorldX() - center.x, WorldY() - (center.y - 3)) <= 2.4)
+            const auto post = VillageSociety::PostOffice(village);
+            if (std::hypot(WorldX() - post.x, WorldY() - post.y) <= 2.4 ||
+                (village == 0 && std::hypot(WorldX() - 10, WorldY() - 13) <= 2.4))
             {
                 unsigned latest = 0;
                 int origin = village;
@@ -1681,7 +1627,7 @@ public:
                        VillageSociety::Headline(legacy.society.boards[village][origin]));
                 return;
             }
-            for (int lot = 0; lot < VillageSociety::LotsPerVillage; ++lot)
+            for (int lot = 0; lot < VillageSociety::LotCount(village); ++lot)
             {
                 const auto house = VillageSociety::House(village, lot);
                 if (std::hypot(WorldX() - house.x, WorldY() - house.y) <= 2)
@@ -1703,19 +1649,6 @@ public:
                                        : "현재 빈집")));
                     return;
                 }
-            }
-        }
-
-        for (std::size_t i = 0; i < legacy.people.size(); ++i)
-        {
-            const auto house = VillageSociety::SuccessorHouse(i);
-            if (std::hypot(WorldX() - house.x, WorldY() - house.y) <= 2)
-            {
-                selectedResident = -1;
-                selected = static_cast<int>(i);
-                showJournal = true;
-                Notice("전승 여행자 " + std::to_string(i + 1) + "의 집입니다.");
-                return;
             }
         }
 
@@ -1750,7 +1683,6 @@ public:
                 legacy.harvested.emplace(chunkX + cx, chunkY + cy, index);
                 scene.Remove("chunk/" + std::to_string(chunkX + cx) + "/" +
                              std::to_string(chunkY + cy));
-                ++legacy.current.gathered;
                 monitoring.Record("crystal_gathered", "수정을 채집했습니다.",
                                   VillageId(chunkX + cx, chunkY + cy), "player");
                 Notice("수정을 채집했습니다. 죽음 이후에도 이곳에 흔적이 남습니다.");
@@ -1791,21 +1723,18 @@ public:
         localY = 11;
         scene.Remove("terrain");
         chunks.clear();
-        legacy.current.trail.clear();
-        Sample();
         Save();
-        Notice("캠프로 돌아왔습니다. 체력과 적 상태, 성장 기록은 유지됩니다.");
+        Notice("잿빛 마을 광장으로 돌아왔습니다. 체력과 성장 기록은 유지됩니다.");
     }
 
-    void Update(float dt, float horizontal, float vertical, bool fast, bool passing,
-                float societyDelta = -1)
+    void Update(float dt, float horizontal, float vertical, bool fast, float societyDelta = -1)
     {
         const float elapsed = societyDelta >= 0 ? societyDelta : dt;
         modelClock += (std::max)(0.f, elapsed);
         Actor& simulation = scene.Ensure("simulation");
-        simulation.onUpdate = [this, horizontal, vertical, fast, passing](Actor&, float step)
+        simulation.onUpdate = [this, horizontal, vertical, fast](Actor&, float step)
         {
-            UpdateGameplay(step, horizontal, vertical, fast, passing);
+            UpdateGameplay(step, horizontal, vertical, fast);
         };
         Actor& societySimulation = scene.Ensure("society-simulation");
         societySimulation.onUpdate = [this, elapsed](Actor&, float)
@@ -1816,13 +1745,6 @@ public:
             }
         };
         scene.Update(dt);
-        // PassOn can run inside the scene traversal. Apply topology mutations only after it ends.
-        if (terrainInvalidated)
-        {
-            scene.Remove("terrain");
-            chunks.clear();
-            terrainInvalidated = false;
-        }
         if (legacy.CanSave())
         {
             if (dt <= 0)
@@ -1858,34 +1780,15 @@ public:
         }
     }
 
-    void UpdateGameplay(float dt, float horizontal, float vertical, bool fast, bool passing)
+    void UpdateGameplay(float dt, float horizontal, float vertical, bool fast)
     {
         time += dt;
-        rebirthGlow = (std::max)(0.f, rebirthGlow - dt);
         noticeTimer = (std::max)(0.f, noticeTimer - dt);
 
-        if (!passing)
-        {
-            deathHold = 0;
-            deathLatch = false;
-        }
-
-        if (passing && !deathLatch)
-        {
-            deathHold += dt;
-
-            if (deathHold >= 1.5f)
-            {
-                deathLatch = true;
-                deathHold = 0;
-                PassOn();
-            }
-        }
-
-        legacy.current.seconds += dt;
+        const bool wasHunting = LevelOneMap::IsHunting(WorldX(), WorldY());
         float length = std::sqrt(horizontal * horizontal + vertical * vertical);
 
-        if (length > 0 && !passing && !legacy.combat.PlayerDead())
+        if (length > 0 && !legacy.combat.PlayerDead())
         {
             horizontal /= length;
             vertical /= length;
@@ -1894,7 +1797,6 @@ public:
                    dy = (vertical - horizontal) * .70710678;
             double speed = fast ? static_cast<double>(VillageSociety::RunSpeed)
                                 : static_cast<double>(VillageSociety::WalkSpeed);
-            double oldX = localX, oldY = localY;
 
             if (!Blocked(localX + dx * speed * dt, localY))
             {
@@ -1904,20 +1806,6 @@ public:
             if (!Blocked(localX, localY + dy * speed * dt))
             {
                 localY += dy * speed * dt;
-            }
-
-            double moved =
-                std::sqrt((localX - oldX) * (localX - oldX) + (localY - oldY) * (localY - oldY));
-            legacy.current.distance += moved;
-
-            if (moved > .0001)
-            {
-                legacy.current.movingSeconds += dt;
-
-                if (fast)
-                {
-                    legacy.current.runSeconds += dt;
-                }
             }
 
             while (localX < 0)
@@ -1945,16 +1833,14 @@ public:
             }
         }
 
-        sampleTimer += dt;
-        saveTimer += dt;
-
-        if (sampleTimer >= .75f)
+        const bool hunting = LevelOneMap::IsHunting(WorldX(), WorldY());
+        if (hunting != wasHunting)
         {
-            sampleTimer = 0;
-            Sample();
+            Notice(hunting ? "잿빛 숲 사냥터에 들어왔습니다. 가까운 적을 자동으로 공격합니다."
+                           : "사냥터를 벗어났습니다. 적의 추격과 공격이 멈춥니다.");
         }
 
-        UpdateSuccessors(dt);
+        saveTimer += dt;
 
         if (legacy.CanSave())
         {
@@ -1985,17 +1871,19 @@ public:
             }
             if (!previouslyAwakened && legacy.combat.bossAwakened)
             {
-                monitoring.Record("boss_awakened", "파수꾼이 깨어났습니다.", VillageId(3, 3));
+                monitoring.Record("boss_awakened", "사냥터의 보스 구역 3곳이 열렸습니다.",
+                                  VillageId(3, 3));
+                Notice("보스 구역 3곳이 열렸습니다. 미니맵의 붉은 표식을 확인하세요.");
             }
 
             if (legacy.combat.PlayerDead())
             {
-                PassOn();
+                RespawnAtPlaza();
             }
             else if (!wasCleared && legacy.combat.bossDefeated)
             {
-                monitoring.Record("boss_defeated", "파수꾼을 처치했습니다.", VillageId(3, 3));
-                Notice("레벨 1 완료! 파수꾼을 처치했습니다. 보상을 모으세요.");
+                monitoring.Record("boss_defeated", "보스 3종을 모두 처치했습니다.", VillageId(3, 3));
+                Notice("레벨 1 완료! 보스 3종을 모두 처치했습니다. 보상을 모으세요.");
             }
             else if (legacy.combat.level > oldLevel)
             {

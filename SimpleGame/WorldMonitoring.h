@@ -52,8 +52,7 @@ namespace Monitoring
         double homeX = 0, homeY = 0;
         int knownVillages = 0;
         std::int64_t chunkX = 0, chunkY = 0;
-        double x = 0, y = 0, inheritedSeconds = 0, distance = 0;
-        unsigned gathered = 0;
+        double x = 0, y = 0;
         std::size_t waypoint = 0;
     };
 
@@ -183,8 +182,7 @@ namespace Monitoring
                 << ",\"knownVillages\":" << npc.knownVillages;
             out << ",\"chunkX\":" << npc.chunkX << ",\"chunkY\":" << npc.chunkY
                 << ",\"x\":" << npc.x << ",\"y\":" << npc.y
-                << ",\"inheritedSeconds\":" << npc.inheritedSeconds
-                << ",\"distance\":" << npc.distance << ",\"gathered\":" << npc.gathered
+
                 << ",\"waypoint\":" << npc.waypoint << '}';
         }
         out << "],\"villages\":[";

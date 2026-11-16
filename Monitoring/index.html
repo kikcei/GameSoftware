@@ -9,13 +9,13 @@
 </head>
 <body>
   <header>
-    <div><p class="eyebrow">기록되지 않은 세계 / 세계 관측소</p><h1>월드 모니터</h1><p class="muted">전승된 삶, 마을의 분위기, 세계에 남는 사건</p></div>
+    <div><p class="eyebrow">기록되지 않은 세계 / 세계 관측소</p><h1>월드 모니터</h1><p class="muted">마을 주민, 분위기, 세계에 남는 사건</p></div>
     <div class="connection"><span id="connection" class="badge">연결 대기</span><p id="updated" class="muted">JSON 상태 수신 대기 중</p></div>
   </header>
   <main>
     <p id="notice" class="notice" role="status">게임을 실행하면 상태가 약 1초마다 갱신됩니다.</p>
     <section class="metrics" aria-label="전체 상태">
-      <article><span>전체 NPC</span><strong id="npc-count">—</strong><small>마을 주민 + 전승 여행자</small></article>
+      <article><span>전체 NPC</span><strong id="npc-count">—</strong><small>마을 주민과 우편 배달부</small></article>
       <article><span>살아 있는 몹</span><strong id="mob-count">—</strong><small id="boss-state">보스 정보 대기</small></article>
       <article><span>일곱 마을</span><strong id="village-count">—</strong><small id="area-count">초기 주민 50명씩</small></article>
       <article><span>기록된 사건</span><strong id="event-count">—</strong><small id="rumor-count">미확인 소문 대기</small></article>
@@ -40,9 +40,9 @@
       <div class="toolbar">
         <input id="npc-search" type="search" placeholder="이름 · ID · 성격 · 주소 검색" aria-label="NPC 검색">
         <select id="npc-village" aria-label="마을 필터"><option value="">전체 마을 / 구역</option></select>
-        <select id="npc-state" aria-label="NPC 상태 필터"><option value="">모든 상태</option><option value="at_home">집에서 휴식</option><option value="to_square">광장으로 이동</option><option value="socializing">교류 중</option><option value="returning_home">귀가 중</option><option value="delivering_letter">편지 배달 중</option><option value="courier_return">배달 후 귀환</option><option value="migrating">이사 중</option><option value="traveling">전승 여행자 이동</option><option value="idle">전승 여행자 대기</option><option value="dormant">전승 여행자 휴면</option></select>
+        <select id="npc-state" aria-label="NPC 상태 필터"><option value="">모든 상태</option><option value="at_home">집에서 휴식</option><option value="to_square">광장으로 이동</option><option value="socializing">교류 중</option><option value="returning_home">귀가 중</option><option value="delivering_letter">편지 배달 중</option><option value="courier_return">배달 후 귀환</option><option value="migrating">이사 중</option></select>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>NPC</th><th>상태</th><th>기분 / 성격</th><th>소속 · 목적지</th><th>개별 주택</th><th>월드 위치</th><th>소식 · 전승 기록</th></tr></thead><tbody id="npcs"><tr><td colspan="7" class="empty">NPC 정보 수신 대기</td></tr></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>NPC</th><th>상태</th><th>기분 / 성격</th><th>소속 · 목적지</th><th>개별 주택</th><th>월드 위치</th><th>알고 있는 마을</th></tr></thead><tbody id="npcs"><tr><td colspan="7" class="empty">NPC 정보 수신 대기</td></tr></tbody></table></div>
       <div class="pagination"><button id="npc-prev" type="button">이전</button><span id="npc-page">—</span><button id="npc-next" type="button">다음</button></div>
     </section>
     <section class="panel">
@@ -50,7 +50,7 @@
       <div class="toolbar">
         <input id="event-search" type="search" placeholder="살인 · 보스 · 탄생 등 검색" aria-label="사건 검색">
         <select id="event-status" aria-label="사건 확정 상태"><option value="">모든 기록</option><option value="unverified">미확인 소문</option><option value="confirmed">확정 사건</option><option value="dismissed">기각됨</option></select>
-        <select id="event-type" aria-label="사건 종류"><option value="">모든 종류</option><option value="migration_started">이사 출발</option><option value="migration_arrived">이사 완료</option><option value="letter_sent">편지 발송</option><option value="letter_delivered">편지 도착</option><option value="traveler_news">여행자 소식 전달</option><option value="village_news">마을 소식</option><option value="village_rumor">마을 소문</option><option value="murder_rumor">살인 소문</option><option value="murder">살인 사건</option><option value="life_inherited">전승 NPC 탄생</option><option value="mob_defeated">몹 처치</option><option value="boss_awakened">보스 등장</option><option value="boss_defeated">보스 처치</option></select>
+        <select id="event-type" aria-label="사건 종류"><option value="">모든 종류</option><option value="migration_started">이사 출발</option><option value="migration_arrived">이사 완료</option><option value="letter_sent">편지 발송</option><option value="letter_delivered">편지 도착</option><option value="traveler_news">여행자 소식 전달</option><option value="village_news">마을 소식</option><option value="village_rumor">마을 소문</option><option value="murder_rumor">살인 소문</option><option value="murder">살인 사건</option><option value="player_respawned">플레이어 회복</option><option value="mob_defeated">몹 처치</option><option value="boss_awakened">보스 등장</option><option value="boss_defeated">보스 처치</option></select>
       </div>
       <div id="events" class="events"><p class="empty">사건 수신 대기</p></div>
       <div class="pagination"><button id="event-prev" type="button">이전</button><span id="event-page">—</span><button id="event-next" type="button">다음</button></div>

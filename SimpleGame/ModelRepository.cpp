@@ -91,8 +91,10 @@ namespace Models
     {
         struct Definition
         {
-            std::string file, rig;
+            std::wstring path;
+            std::string rig;
             int slot = -1;
+            bool sharedNpcRig = false;
         };
 
         std::wstring pack;
@@ -141,9 +143,8 @@ namespace Models
             }
         }
 
-        std::shared_ptr<Asset> Load(const std::string& file, const std::string& rig)
+        std::shared_ptr<Asset> Load(const std::wstring& path, const std::string& rig)
         {
-            const auto path = Child(pack, file);
             const auto found = assets.find(path);
             if (found != assets.end())
             {
@@ -269,17 +270,20 @@ namespace Models
             {
                 throw std::runtime_error("Missing ModelAssets.json schema 1");
             }
-            const auto folder = config.at("pack").get<std::string>();
-            for (const auto& root : {directory + L"\\Assets", directory + L"\\..\\Assets",
-                                     directory + L"\\..\\..\\Assets"})
+            const auto findPack = [&](const std::string& folder) -> std::wstring
             {
-                const auto candidate = Child(root, folder);
-                if (Exists(candidate))
+                for (const auto& root : {directory + L"\\Assets", directory + L"\\..\\Assets",
+                                         directory + L"\\..\\..\\Assets"})
                 {
-                    impl->pack = candidate;
-                    break;
+                    const auto candidate = Child(root, folder);
+                    if (Exists(candidate))
+                    {
+                        return candidate;
+                    }
                 }
-            }
+                return {};
+            };
+            impl->pack = findPack(config.at("pack").get<std::string>());
             if (impl->pack.empty())
             {
                 throw std::runtime_error("Configured asset package not found");
@@ -337,15 +341,14 @@ namespace Models
                                     continue;
                                 }
                                 Impl::Definition definition;
-                                definition.file = row.at("file").get<std::string>();
+                                definition.path =
+                                    Child(impl->pack, row.at("file").get<std::string>());
                                 definition.rig = row.value("rig_id", "");
                                 definition.slot = Slot(row.value("slot", ""));
-                                Child(impl->pack,
-                                      definition.file); // Validate before any runtime file access.
                                 const auto id = row.at("mesh_id").get<std::string>();
                                 const auto old = impl->definitions.find(id);
                                 if (old != impl->definitions.end() &&
-                                    old->second.file != definition.file)
+                                    old->second.path != definition.path)
                                 {
                                     throw std::runtime_error("Conflicting model catalog ID: " + id);
                                 }
@@ -360,6 +363,42 @@ namespace Models
                     throw;
                 }
                 FindClose(search);
+            }
+            if (config.contains("monster_pack"))
+            {
+                try
+                {
+                    const auto monsterPack = findPack(config.at("monster_pack").get<std::string>());
+                    if (monsterPack.empty())
+                    {
+                        throw std::runtime_error("Configured monster package not found");
+                    }
+                    const auto catalog =
+                        ReadJson(Child(monsterPack, "Metadata/monster_catalog.json"));
+                    std::map<std::string, Impl::Definition> monsters;
+                    for (const auto& row : catalog.at("monsters"))
+                    {
+                        Impl::Definition definition;
+                        const auto id = row.at("mesh_id").get<std::string>();
+                        definition.path = Child(monsterPack, row.at("file").get<std::string>());
+                        definition.rig = row.value("rig_id", "");
+                        const auto pose = row.find("compatible_bind_pose");
+                        definition.sharedNpcRig = row.value("class", "") == "HUM" &&
+                                                  pose != row.end() && pose->is_string() &&
+                                                  *pose == "RIG_NPC_Common_v2";
+                        if (impl->definitions.count(id) ||
+                            !monsters.emplace(id, std::move(definition)).second)
+                        {
+                            throw std::runtime_error("Conflicting monster catalog ID: " + id);
+                        }
+                    }
+                    impl->definitions.insert(monsters.begin(), monsters.end());
+                }
+                catch (const std::exception& error)
+                {
+                    RenderDiagnostics::Get().Event(
+                        std::string("monster_catalog_unavailable reason=") + error.what());
+                }
             }
             impl->rules = ReadJson(Child(impl->pack, "Metadata/assembly_rules.json"));
             impl->rigs = ReadJson(Child(impl->pack, "Metadata/rigs_and_clips.json"));
@@ -452,7 +491,7 @@ namespace Models
             const auto& definition = found->second;
             if (definition.slot >= 0 && !impl->library.empty())
             {
-                auto library = impl->Load(impl->library, definition.rig);
+                auto library = impl->Load(Child(impl->pack, impl->library), definition.rig);
                 const auto mesh = library->meshNames.find(id);
                 if (mesh != library->meshNames.end())
                 {
@@ -461,7 +500,7 @@ namespace Models
                 }
                 else
                 {
-                    auto part = impl->Load(definition.file, definition.rig);
+                    auto part = impl->Load(definition.path, definition.rig);
                     selection.asset = part;
                     selection.animationSource = library;
                     selection.sharedBinding = BindSharedRig(*part, *library);
@@ -473,8 +512,23 @@ namespace Models
             }
             else
             {
-                auto asset = impl->Load(definition.file, definition.rig);
+                auto asset = impl->Load(definition.path, definition.rig);
                 selection.asset = selection.animationSource = asset;
+                if (definition.sharedNpcRig && !impl->library.empty())
+                {
+                    try
+                    {
+                        auto library =
+                            impl->Load(Child(impl->pack, impl->library), "RIG_NPC_Common_v2");
+                        selection.sharedBinding = BindSharedRig(*asset, *library);
+                        selection.animationSource = library;
+                    }
+                    catch (const std::exception& error)
+                    {
+                        RenderDiagnostics::Get().Event("monster_shared_rig_unavailable id=" + id +
+                                                       " reason=" + error.what());
+                    }
+                }
                 for (std::size_t i = 0; i < asset->meshes.size(); ++i)
                 {
                     selection.meshes.push_back(static_cast<int>(i));

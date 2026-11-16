@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LevelOneMap.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,6 +23,10 @@ public:
     static constexpr int VillageCount = 7;
     static constexpr int InitialPopulation = 50;
     static constexpr int LotsPerVillage = 60;
+    static constexpr int BaseResidentCount = VillageCount * InitialPopulation;
+    static constexpr int WardResidentCount = 24;
+    static constexpr int TotalResidentCount = BaseResidentCount + WardResidentCount;
+    static constexpr int MaxLots = LotsPerVillage + LevelOneMap::WardLots;
     static constexpr int HalfSize = 24;
     static constexpr double WalkSpeed = 3.5;
     static constexpr double RunSpeed = 7.0;
@@ -145,31 +151,69 @@ public:
 
     static Position House(int village, int lot)
     {
+        if (village == 0 && lot >= LotsPerVillage)
+        {
+            const int ward = lot - LotsPerVillage;
+            return {static_cast<double>(LevelOneMap::WardHouseX(ward)),
+                    static_cast<double>(LevelOneMap::WardHouseY(ward))};
+        }
         const auto center = Center(village);
         const int row = lot / 10;
         const int offsetY = row < 3 ? -18 + row * 6 : 6 + (row - 3) * 6;
         return {center.x - 18 + (lot % 10) * 4, center.y + offsetY};
     }
 
-    // Death-created NPCs retain their original life/trail. Give every one an
-    // address in a northern residential ward, without consuming migration vacancies.
-    static Position SuccessorHouse(std::size_t index)
+    static int LotCount(int village)
     {
-        const int village = static_cast<int>(index % VillageCount);
-        const auto center = Center(village);
-        const std::size_t local = index / VillageCount;
-        return {center.x - 18 + (local % 10) * 4,
-                static_cast<double>(StreetY - HalfSize - 8) - (local / 10) * 6};
+        return village == 0 ? MaxLots : LotsPerVillage;
     }
 
-    static std::string SuccessorHomeId(std::size_t index)
+    static int HomeOffset(int village)
     {
-        return Id(static_cast<int>(index % VillageCount)) + "/successor-home/" +
-               std::to_string(index);
+        return village * LotsPerVillage + (village > 0 ? LevelOneMap::WardLots : 0);
+    }
+
+    static Position SquareSpot(int village, int lot)
+    {
+        if (village == 0 && lot >= LotsPerVillage)
+        {
+            const int ward = lot - LotsPerVillage;
+            if (ward < LevelOneMap::EastWardLots)
+            {
+                const int row = ward / 7;
+                const double rows[] = {8.0, 9.25, 13.45};
+                return {41.2 + (ward % 7) * 1.25 + (row == 1 ? .3 : 0), rows[row]};
+            }
+            return {19.0 + (ward - LevelOneMap::EastWardLots) * 1.8, 31.5};
+        }
+        if (village == 0 && lot > 0 && lot % 8 == 0)
+        {
+            const int visitor = lot / 8 - 1;
+            if (visitor >= 4)
+            {
+                return {23.5 + (visitor - 4) * 2.4, 12};
+            }
+            return {6.2 + (visitor % 4) * 1.2, 8.7 + (visitor / 4) * 1.25};
+        }
+        const int column = lot % 15;
+        const double x = column < 8 ? -3.0 - column * 1.12 : 3.0 + (column - 8) * 1.12;
+        const double rows[] = {-3.35, -2.15, 2.15, 3.35};
+        const int row = lot / 15;
+        return {Center(village).x + x + (row == 0 || row == 3 ? .56 : 0), StreetY + rows[row]};
+    }
+
+    static Position PostOffice(int village)
+    {
+        return {Center(village).x + 22, StreetY - 3.0};
     }
 
     static int At(double x, double y)
     {
+        if (LevelOneMap::IsVillage(x, y) ||
+            (std::abs(x - LevelOneMap::PlazaX) < 1.5 && y >= -6.5 && y < -.5))
+        {
+            return 0;
+        }
         for (int i = 0; i < VillageCount; ++i)
         {
             const auto center = Center(i);
@@ -217,8 +261,12 @@ public:
         return -1;
     }
 
-    static Terrain Tile(std::int64_t x, std::int64_t y, std::size_t successors = 0)
+    static Terrain Tile(std::int64_t x, std::int64_t y)
     {
+        if (LevelOneMap::IsVillage(static_cast<double>(x), static_cast<double>(y)))
+        {
+            return Terrain::Natural; // The starter district's authored tiles own this area.
+        }
         const int village = At(static_cast<double>(x), static_cast<double>(y));
         if (village >= 0)
         {
@@ -227,7 +275,7 @@ public:
             {
                 return Terrain::House;
             }
-            if (x == static_cast<std::int64_t>(center.x) && y == StreetY - 3)
+            if (x == static_cast<std::int64_t>(PostOffice(village).x) && y == StreetY - 3)
             {
                 return Terrain::PostOffice;
             }
@@ -250,37 +298,6 @@ public:
             (x >= 7 && x <= 9 && y >= StreetY && y <= 11))
         {
             return Terrain::Road;
-        }
-        for (int town = 0; town < VillageCount; ++town)
-        {
-            if (successors <= static_cast<std::size_t>(town))
-            {
-                continue;
-            }
-            const auto center = Center(town);
-            const auto lastLocal = (successors - 1 - town) / VillageCount;
-            const auto lastRow = lastLocal / 10;
-            const auto firstY = static_cast<std::int64_t>(StreetY - HalfSize - 8);
-            if (std::abs(x - center.x) > HalfSize || y >= StreetY - HalfSize ||
-                y < firstY - static_cast<std::int64_t>(lastRow) * 6 - 3)
-            {
-                continue;
-            }
-            const auto col = static_cast<int>(std::round((x - center.x + 18) / 4));
-            if (col >= 0 && col < 10 && std::abs(x - (center.x - 18 + col * 4)) < .01 &&
-                y <= firstY && (firstY - y) % 6 == 0)
-            {
-                const auto local = static_cast<std::size_t>((firstY - y) / 6) * 10 + col;
-                if (local * VillageCount + town < successors)
-                {
-                    return Terrain::House;
-                }
-            }
-            if (std::abs(x - center.x) <= 1 || (y <= firstY + 2 && (firstY + 2 - y) % 6 == 0))
-            {
-                return Terrain::Road;
-            }
-            return Terrain::Ground;
         }
         return Terrain::Natural;
     }
@@ -388,32 +405,47 @@ public:
                 Resident resident;
                 resident.id = static_cast<unsigned>(residents.size());
                 resident.village = village;
-                resident.lot = i;
+                resident.lot = i + i / 5; // Spread the ten vacancies across the neighborhood.
                 resident.personality = static_cast<int>(resident.id % 3);
                 resident.courier = i < 2;
-                const auto house = House(village, i);
+                const auto house = House(village, resident.lot);
                 resident.position = {house.x, house.y + 1.2};
-                resident.wait = i % 12;
+                resident.wait = (resident.id * 37u % 97u) * .25;
                 resident.decision = 20 + i;
                 resident.known[village] = boards[village][village];
+                const auto spot = SquareSpot(village, resident.lot);
+                if (spot.y >= 0)
+                {
+                    resident.position = spot;
+                    resident.state = State::Square;
+                    resident.wait = 18 + i % 12;
+                }
                 residents.push_back(std::move(resident));
             }
         }
+        AppendWardResidents();
         initialized = true;
     }
 
     void Update(float dt)
     {
-        if (!initialized || dt <= 0)
+        if (!initialized || !std::isfinite(dt) || dt <= 0)
         {
             return;
         }
-        accumulator += dt;
-        // Fixed, cheap domain steps for all 350 residents, including unloaded villages.
-        while (accumulator >= .25)
+        // Advance paths at frame cadence. Social decisions stay on their fixed clock.
+        double remaining = dt;
+        while (remaining > 0)
         {
-            accumulator -= .25;
-            Step(.25);
+            const double slice = (std::min)(remaining, .25 - accumulator);
+            AdvanceResidents(slice);
+            remaining -= slice;
+            accumulator += slice;
+            if (accumulator >= .25 - 1e-9)
+            {
+                accumulator = 0;
+                Step(.25);
+            }
         }
     }
 
@@ -426,7 +458,7 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "VILLAGES_V1 " << newsVersion << ' ' << newsCursor << ' ' << accumulator << ' '
+        out << "VILLAGES_V2 " << newsVersion << ' ' << newsCursor << ' ' << accumulator << ' '
             << newsTimer << ' ' << gossipTimer << ' ' << lettersSent << ' ' << lettersDelivered
             << ' ' << conversations << ' ' << migrations << '\n';
         for (const auto& board : boards)
@@ -458,9 +490,10 @@ public:
         if (!(in >> marker >> loaded.newsVersion >> loaded.newsCursor >> loaded.accumulator >>
               loaded.newsTimer >> loaded.gossipTimer >> loaded.lettersSent >>
               loaded.lettersDelivered >> loaded.conversations >> loaded.migrations) ||
-            marker != "VILLAGES_V1" || loaded.newsVersion < VillageCount ||
-            !Timer(loaded.accumulator, .25) || !Timer(loaded.newsTimer, 30) ||
-            !Timer(loaded.gossipTimer, 3) || loaded.lettersDelivered > loaded.lettersSent)
+            (marker != "VILLAGES_V1" && marker != "VILLAGES_V2") ||
+            loaded.newsVersion < VillageCount || !Timer(loaded.accumulator, .25) ||
+            !Timer(loaded.newsTimer, 30) || !Timer(loaded.gossipTimer, 3) ||
+            loaded.lettersDelivered > loaded.lettersSent)
         {
             return false;
         }
@@ -473,24 +506,31 @@ public:
             }
         }
         std::size_t count = 0;
-        if (!(in >> count) || count != VillageCount * InitialPopulation)
+        const bool oldDistrict = marker == "VILLAGES_V1";
+        if (!(in >> count) ||
+            count != static_cast<std::size_t>(oldDistrict ? BaseResidentCount : TotalResidentCount))
         {
             return false;
         }
-        std::array<std::array<bool, LotsPerVillage>, VillageCount> owned = {}, reserved = {};
+        std::array<std::array<bool, MaxLots>, VillageCount> owned = {}, reserved = {};
         loaded.residents.resize(count);
         for (std::size_t i = 0; i < count; ++i)
         {
             auto& resident = loaded.residents[i];
             int state = 0;
             std::size_t routeCount = 0;
+            const bool ward = i >= static_cast<std::size_t>(BaseResidentCount);
             if (!(in >> resident.id >> resident.village >> resident.lot >> resident.personality >>
                   resident.courier >> resident.position.x >> resident.position.y >> state >>
                   resident.wait >> resident.decision >> resident.destination >>
                   resident.reservedLot >> resident.waypoint >> routeCount) ||
                 resident.id != i || resident.village < 0 || resident.village >= VillageCount ||
-                resident.lot < 0 || resident.lot >= LotsPerVillage || resident.personality < 0 ||
-                resident.personality > 2 || state < 0 ||
+                resident.lot < 0 || resident.lot >= LotCount(resident.village) ||
+                (ward ? resident.village != 0 ||
+                            resident.lot != WardLot(static_cast<int>(i) - BaseResidentCount) ||
+                            resident.courier || state == static_cast<int>(State::Migrating)
+                      : resident.lot >= LotsPerVillage) ||
+                resident.personality < 0 || resident.personality > 2 || state < 0 ||
                 state > static_cast<int>(State::Migrating) || !ValidPosition(resident.position) ||
                 !Timer(resident.wait, 300) || !Timer(resident.decision, 300) ||
                 resident.destination < -1 || resident.destination >= VillageCount ||
@@ -541,13 +581,13 @@ public:
         }
         for (int village = 0; village < VillageCount; ++village)
         {
-            if (loaded.Population(village) < 45 || loaded.Population(village) > 55 ||
-                loaded.Population(village) - loaded.Departing(village) < 45 ||
-                loaded.Population(village) + loaded.Reserved(village) > 55)
+            const int population = loaded.MigrationPopulation(village);
+            if (population < 45 || population > 55 || population - loaded.Departing(village) < 45 ||
+                population + loaded.Reserved(village) > 55)
             {
                 return false;
             }
-            for (int lot = 0; lot < LotsPerVillage; ++lot)
+            for (int lot = 0; lot < LotCount(village); ++lot)
             {
                 if (owned[village][lot] && reserved[village][lot])
                 {
@@ -556,6 +596,17 @@ public:
             }
         }
         loaded.initialized = true;
+        for (auto& resident : loaded.residents)
+        {
+            if (resident.state == State::Square)
+            {
+                RejoinSquare(resident);
+            }
+        }
+        if (oldDistrict)
+        {
+            loaded.AppendWardResidents();
+        }
         *this = std::move(loaded);
         return true;
     }
@@ -566,6 +617,44 @@ private:
     double accumulator = 0, newsTimer = 0, gossipTimer = 0;
     std::vector<Event> events;
 
+    static int WardLot(int index)
+    {
+        return LotsPerVillage + index + index / 4;
+    }
+
+    void AppendWardResidents()
+    {
+        residents.reserve(TotalResidentCount);
+        for (int i = 0; i < WardResidentCount; ++i)
+        {
+            Resident resident;
+            resident.id = static_cast<unsigned>(residents.size());
+            resident.lot = WardLot(i);
+            resident.personality = i % 3;
+            const auto house = House(0, resident.lot);
+            resident.position = {house.x, house.y + 1.2};
+            resident.wait = 2 + (i * 7 % 23);
+            resident.known[0] = boards[0][0];
+            if (i % 3 == 0)
+            {
+                resident.position = SquareSpot(0, resident.lot);
+                resident.state = State::Square;
+                resident.wait += 9;
+            }
+            residents.push_back(std::move(resident));
+        }
+    }
+
+    int MigrationPopulation(int village) const
+    {
+        return static_cast<int>(std::count_if(residents.begin(), residents.end(),
+                                              [village](const Resident& resident)
+                                              {
+                                                  return resident.village == village &&
+                                                         resident.lot < LotsPerVillage;
+                                              }));
+    }
+
     static bool Timer(double value, double maximum)
     {
         return std::isfinite(value) && value >= 0 && value <= maximum;
@@ -573,10 +662,14 @@ private:
 
     static bool ValidPosition(Position position)
     {
-        return std::isfinite(position.x) && std::isfinite(position.y) &&
-               position.x >= Center(0).x - HalfSize &&
-               position.x <= Center(VillageCount - 1).x + HalfSize &&
-               position.y >= StreetY - HalfSize && position.y <= StreetY + HalfSize;
+        if (!std::isfinite(position.x) || !std::isfinite(position.y))
+        {
+            return false;
+        }
+        return (At(position.x, position.y) == 0 && position.y > StreetY + HalfSize) ||
+               (position.x >= Center(0).x - HalfSize &&
+                position.x <= Center(VillageCount - 1).x + HalfSize &&
+                position.y >= StreetY - HalfSize && position.y <= StreetY + HalfSize);
     }
 
     static void WriteKnowledge(std::ostream& out, const Knowledge& knowledge)
@@ -623,7 +716,7 @@ private:
         std::array<bool, LotsPerVillage> occupied = {};
         for (const auto& resident : residents)
         {
-            if (resident.village == village)
+            if (resident.village == village && resident.lot < LotsPerVillage)
             {
                 occupied[resident.lot] = true;
             }
@@ -653,9 +746,50 @@ private:
     {
         const auto center = Center(resident.village);
         const auto house = House(resident.village, resident.lot);
+        const double spine = resident.lot >= LotsPerVillage
+                                 ? LevelOneMap::WardSpineX(resident.lot - LotsPerVillage) + .25
+                                 : center.x + (house.y < StreetY ? -.6 : .6);
+        const double lane =
+            resident.position.y >= 0 ? resident.position.y : TravelLane(resident.position.x, spine);
         Route(resident,
-              {center, {center.x, house.y + 2}, {house.x, house.y + 2}, {house.x, house.y + 1.2}},
+              {{resident.position.x, lane},
+               {spine, lane},
+               {spine, house.y + 2},
+               {house.x, house.y + 2},
+               {house.x, house.y + 1.2}},
               State::ToHome);
+    }
+
+    static double TravelLane(double from, double to)
+    {
+        return StreetY + (from < to ? .55 : -.55);
+    }
+
+    static bool RejoinSquare(Resident& resident)
+    {
+        const auto spot = SquareSpot(resident.village, resident.lot);
+        if (std::hypot(resident.position.x - spot.x, resident.position.y - spot.y) <= .01)
+        {
+            return false;
+        }
+        const double lane = TravelLane(resident.position.x, spot.x);
+        if (spot.y >= 0 && resident.position.y < 0)
+        {
+            const double spine = LevelOneMap::PlazaX + .6;
+            Route(resident, {{resident.position.x, lane}, {spine, lane}, {spine, spot.y}, spot},
+                  State::ToSquare);
+        }
+        else
+        {
+            const double row = spot.y >= 0 ? spot.y : lane;
+            Route(resident, {{resident.position.x, row}, {spot.x, row}, spot}, State::ToSquare);
+        }
+        return true;
+    }
+
+    static Position PostStop(int village)
+    {
+        return {PostOffice(village).x, StreetY - 1.65};
     }
 
     static double Score(const News& news, int personality)
@@ -668,8 +802,8 @@ private:
 
     bool DecideMove(Resident& resident)
     {
-        if (resident.courier || resident.decision > 0 ||
-            Population(resident.village) - Departing(resident.village) <= 45)
+        if (resident.courier || resident.lot >= LotsPerVillage || resident.decision > 0 ||
+            MigrationPopulation(resident.village) - Departing(resident.village) <= 45)
         {
             return false;
         }
@@ -681,7 +815,7 @@ private:
         {
             const auto& news = resident.known[village];
             if (village == resident.village || news.version == 0 ||
-                Population(village) + Reserved(village) >= 55)
+                MigrationPopulation(village) + Reserved(village) >= 55)
             {
                 continue;
             }
@@ -706,10 +840,15 @@ private:
         resident.reservedLot = lot;
         const auto center = Center(best);
         const auto house = House(best, lot);
+        const double lane = TravelLane(resident.village, best);
+        const double spine = center.x + (house.y < StreetY ? -.6 : .6);
+        const double departure =
+            resident.position.y >= 0 ? LevelOneMap::PlazaX - .6 : resident.position.x;
         Route(resident,
-              {Center(resident.village),
-               center,
-               {center.x, house.y + 2},
+              {{departure, resident.position.y},
+               {departure, lane},
+               {spine, lane},
+               {spine, house.y + 2},
                {house.x, house.y + 2},
                {house.x, house.y + 1.2}},
               State::Migrating);
@@ -739,7 +878,9 @@ private:
         }
         resident.destination = destination;
         resident.letter = boards[resident.village]; // Sealed copy; no changes while in transit.
-        Route(resident, {Center(resident.village), Center(destination)}, State::CourierOut);
+        const double lane = TravelLane(resident.village, destination);
+        const auto stop = PostStop(destination);
+        Route(resident, {{resident.position.x, lane}, {stop.x, lane}, stop}, State::CourierOut);
         ++lettersSent;
         events.push_back({"letter_sent",
                           std::string(Name(resident.village)) + "에서 " + Name(destination) +
@@ -763,7 +904,10 @@ private:
                               std::string(Name(resident.destination)) +
                                   "에 편지가 도착해 게시판에 소식이 전해졌습니다.",
                               resident.destination, static_cast<int>(resident.id), false});
-            Route(resident, {Center(resident.village)}, State::CourierBack);
+            const double lane = TravelLane(resident.destination, resident.village);
+            const auto spot = SquareSpot(resident.village, resident.lot);
+            Route(resident, {{resident.position.x, lane}, {spot.x, lane}, spot},
+                  State::CourierBack);
         }
         else if (resident.state == State::CourierBack)
         {
@@ -779,6 +923,7 @@ private:
             resident.destination = -1;
             resident.state = State::Square;
             resident.wait = 20;
+            RejoinSquare(resident);
         }
         else if (resident.state == State::Migrating)
         {
@@ -796,6 +941,10 @@ private:
         }
         else
         {
+            if (resident.state == State::ToSquare && RejoinSquare(resident))
+            {
+                return;
+            }
             resident.state = resident.state == State::ToSquare ? State::Square : State::Home;
             resident.wait =
                 resident.state == State::Square ? 10 + resident.id % 8 : 6 + resident.id % 12;
@@ -840,10 +989,18 @@ private:
             {
                 const auto center = Center(resident.village);
                 const auto house = House(resident.village, resident.lot);
-                const Position square{center.x + (static_cast<int>(resident.id % 5) - 2) * .65,
-                                      center.y +
-                                          (static_cast<int>((resident.id / 5) % 3) - 1) * .65};
-                Route(resident, {{house.x, house.y + 2}, {center.x, house.y + 2}, center, square},
+                const auto square = SquareSpot(resident.village, resident.lot);
+                const double spine =
+                    resident.lot >= LotsPerVillage
+                        ? LevelOneMap::WardSpineX(resident.lot - LotsPerVillage) - .25
+                        : center.x + (house.y < StreetY ? .6 : -.6);
+                const double lane = square.y >= 0 ? square.y : TravelLane(spine, square.x);
+                Route(resident,
+                      {{house.x, house.y + 2},
+                       {spine, house.y + 2},
+                       {spine, lane},
+                       {square.x, lane},
+                       square},
                       State::ToSquare);
             }
             else if (resident.state == State::Square)
@@ -865,7 +1022,28 @@ private:
                     GoHome(resident);
                 }
             }
-            double remaining = dt * (resident.courier ? WalkSpeed : 2.0 + (resident.id % 3) * .15);
+        }
+        if (gossipTimer >= 3)
+        {
+            gossipTimer -= 3;
+            ShareNearby();
+        }
+    }
+
+    void AdvanceResidents(double dt)
+    {
+        for (auto& resident : residents)
+        {
+            if (resident.route.empty())
+            {
+                continue;
+            }
+            const bool travelling = resident.state == State::CourierOut ||
+                                    resident.state == State::CourierBack ||
+                                    resident.state == State::Migrating;
+            const double speed =
+                travelling ? (resident.courier ? WalkSpeed : 2.2) : 1.25 + (resident.id % 5) * .08;
+            double remaining = dt * speed;
             while (resident.waypoint < resident.route.size())
             {
                 const auto target = resident.route[resident.waypoint];
@@ -884,15 +1062,10 @@ private:
                     break;
                 }
             }
-            if (!resident.route.empty() && resident.waypoint == resident.route.size())
+            if (resident.waypoint == resident.route.size())
             {
                 Arrive(resident);
             }
-        }
-        if (gossipTimer >= 3)
-        {
-            gossipTimer -= 3;
-            ShareNearby();
         }
     }
 

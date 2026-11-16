@@ -1,0 +1,2089 @@
+{
+  "catalog_version": "1.0.0",
+  "base_pack": "LowPoly_Medieval_v2_Rigged",
+  "index_scope": "Class BOSS and HUM each have their own indices; they are separate from v2 mob indices.",
+  "coordinates": {
+    "blender": "Z up, front -Y",
+    "glb": "Y up, front +Z",
+    "unit": "metre",
+    "origin": "ground centre"
+  },
+  "monsters": [
+    {
+      "mesh_id": "M_BOSS_000_AshTuskBoar",
+      "index": 0,
+      "name_ko": "잿엄니 멧돼지",
+      "class": "BOSS",
+      "theme": "animal",
+      "locomotion_family": "quadruped",
+      "file": "Bosses/M_BOSS_000_AshTuskBoar.glb",
+      "rig_id": "RIG_BOSS_AshTuskBoar",
+      "bone_count": 27,
+      "skin": true,
+      "animation_clips": [],
+      "compatible_bind_pose": null,
+      "bounds_blender_xyz_m": [
+        [
+          -0.852,
+          0.8449
+        ],
+        [
+          -2.47,
+          1.7233
+        ],
+        [
+          0.0,
+          2.75
+        ]
+      ],
+      "triangles": 1824,
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.25999999046325684
+          ]
+        },
+        {
+          "name": "pelvis",
+          "parent": "root",
+          "head_blender_xyz_m": [
+            0.0,
+            0.6600000262260437,
+            1.4800000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.07999999821186066,
+            1.5299999713897705
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            0.07999999821186066,
+            1.5299999713897705
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -0.5899999737739563,
+            1.690000057220459
+          ]
+        },
+        {
+          "name": "chest",
+          "parent": "spine",
+          "head_blender_xyz_m": [
+            0.0,
+            -0.5899999737739563,
+            1.690000057220459
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -1.0,
+            1.7699999809265137
+          ]
+        },
+        {
+          "name": "neck",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            -1.0,
+            1.7699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -1.3200000524520874,
+            1.690000057220459
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "neck",
+          "head_blender_xyz_m": [
+            0.0,
+            -1.3200000524520874,
+            1.690000057220459
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -1.8300000429153442,
+            1.4800000190734863
+          ]
+        },
+        {
+          "name": "jaw",
+          "parent": "head",
+          "head_blender_xyz_m": [
+            0.0,
+            -1.4299999475479126,
+            1.4800000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -1.9600000381469727,
+            1.309999942779541
+          ]
+        },
+        {
+          "name": "ear.L",
+          "parent": "head",
+          "head_blender_xyz_m": [
+            0.3499999940395355,
+            -1.2200000286102295,
+            1.899999976158142
+          ],
+          "tail_blender_xyz_m": [
+            0.550000011920929,
+            -1.1299999952316284,
+            2.2799999713897705
+          ]
+        },
+        {
+          "name": "ear.R",
+          "parent": "head",
+          "head_blender_xyz_m": [
+            -0.3499999940395355,
+            -1.2200000286102295,
+            1.899999976158142
+          ],
+          "tail_blender_xyz_m": [
+            -0.550000011920929,
+            -1.1299999952316284,
+            2.2799999713897705
+          ]
+        },
+        {
+          "name": "upper_F.L",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.49000000953674316,
+            -0.8199999928474426,
+            1.649999976158142
+          ],
+          "tail_blender_xyz_m": [
+            0.49000000953674316,
+            -0.6600000262260437,
+            0.7900000214576721
+          ]
+        },
+        {
+          "name": "lower_F.L",
+          "parent": "upper_F.L",
+          "head_blender_xyz_m": [
+            0.49000000953674316,
+            -0.6600000262260437,
+            0.7900000214576721
+          ],
+          "tail_blender_xyz_m": [
+            0.49000000953674316,
+            -0.7200000286102295,
+            0.3199999928474426
+          ]
+        },
+        {
+          "name": "pastern_F.L",
+          "parent": "lower_F.L",
+          "head_blender_xyz_m": [
+            0.49000000953674316,
+            -0.7200000286102295,
+            0.3199999928474426
+          ],
+          "tail_blender_xyz_m": [
+            0.49000000953674316,
+            -0.8199999928474426,
+            0.18000000715255737
+          ]
+        },
+        {
+          "name": "foot_F.L",
+          "parent": "pastern_F.L",
+          "head_blender_xyz_m": [
+            0.49000000953674316,
+            -0.8199999928474426,
+            0.18000000715255737
+          ],
+          "tail_blender_xyz_m": [
+            0.49000000953674316,
+            -1.059999942779541,
+            0.09000000357627869
+          ]
+        },
+        {
+          "name": "upper_F.R",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.8199999928474426,
+            1.649999976158142
+          ],
+          "tail_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.6600000262260437,
+            0.7900000214576721
+          ]
+        },
+        {
+          "name": "lower_F.R",
+          "parent": "upper_F.R",
+          "head_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.6600000262260437,
+            0.7900000214576721
+          ],
+          "tail_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.7200000286102295,
+            0.3199999928474426
+          ]
+        },
+        {
+          "name": "pastern_F.R",
+          "parent": "lower_F.R",
+          "head_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.7200000286102295,
+            0.3199999928474426
+          ],
+          "tail_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.8199999928474426,
+            0.18000000715255737
+          ]
+        },
+        {
+          "name": "foot_F.R",
+          "parent": "pastern_F.R",
+          "head_blender_xyz_m": [
+            -0.49000000953674316,
+            -0.8199999928474426,
+            0.18000000715255737
+          ],
+          "tail_blender_xyz_m": [
+            -0.49000000953674316,
+            -1.059999942779541,
+            0.09000000357627869
+          ]
+        },
+        {
+          "name": "tail",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            1.1299999952316284,
+            1.559999942779541
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            1.5299999713897705,
+            1.4199999570846558
+          ]
+        },
+        {
+          "name": "tail_tip",
+          "parent": "tail",
+          "head_blender_xyz_m": [
+            0.0,
+            1.5299999713897705,
+            1.4199999570846558
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            1.7100000381469727,
+            1.6299999952316284
+          ]
+        },
+        {
+          "name": "upper_H.L",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.4300000071525574,
+            0.8399999737739563,
+            1.4600000381469727
+          ],
+          "tail_blender_xyz_m": [
+            0.4300000071525574,
+            0.5799999833106995,
+            0.7900000214576721
+          ]
+        },
+        {
+          "name": "lower_H.L",
+          "parent": "upper_H.L",
+          "head_blender_xyz_m": [
+            0.4300000071525574,
+            0.5799999833106995,
+            0.7900000214576721
+          ],
+          "tail_blender_xyz_m": [
+            0.4300000071525574,
+            0.9399999976158142,
+            0.3199999928474426
+          ]
+        },
+        {
+          "name": "pastern_H.L",
+          "parent": "lower_H.L",
+          "head_blender_xyz_m": [
+            0.4300000071525574,
+            0.9399999976158142,
+            0.3199999928474426
+          ],
+          "tail_blender_xyz_m": [
+            0.4300000071525574,
+            0.8399999737739563,
+            0.18000000715255737
+          ]
+        },
+        {
+          "name": "foot_H.L",
+          "parent": "pastern_H.L",
+          "head_blender_xyz_m": [
+            0.4300000071525574,
+            0.8399999737739563,
+            0.18000000715255737
+          ],
+          "tail_blender_xyz_m": [
+            0.4300000071525574,
+            0.6000000238418579,
+            0.09000000357627869
+          ]
+        },
+        {
+          "name": "upper_H.R",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            -0.4300000071525574,
+            0.8399999737739563,
+            1.4600000381469727
+          ],
+          "tail_blender_xyz_m": [
+            -0.4300000071525574,
+            0.5799999833106995,
+            0.7900000214576721
+          ]
+        },
+        {
+          "name": "lower_H.R",
+          "parent": "upper_H.R",
+          "head_blender_xyz_m": [
+            -0.4300000071525574,
+            0.5799999833106995,
+            0.7900000214576721
+          ],
+          "tail_blender_xyz_m": [
+            -0.4300000071525574,
+            0.9399999976158142,
+            0.3199999928474426
+          ]
+        },
+        {
+          "name": "pastern_H.R",
+          "parent": "lower_H.R",
+          "head_blender_xyz_m": [
+            -0.4300000071525574,
+            0.9399999976158142,
+            0.3199999928474426
+          ],
+          "tail_blender_xyz_m": [
+            -0.4300000071525574,
+            0.8399999737739563,
+            0.18000000715255737
+          ]
+        },
+        {
+          "name": "foot_H.R",
+          "parent": "pastern_H.R",
+          "head_blender_xyz_m": [
+            -0.4300000071525574,
+            0.8399999737739563,
+            0.18000000715255737
+          ],
+          "tail_blender_xyz_m": [
+            -0.4300000071525574,
+            0.6000000238418579,
+            0.09000000357627869
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_BOSS_001_RunestoneSentinel",
+      "index": 1,
+      "name_ko": "룬석 파수꾼",
+      "class": "BOSS",
+      "theme": "stone",
+      "locomotion_family": "biped",
+      "file": "Bosses/M_BOSS_001_RunestoneSentinel.glb",
+      "rig_id": "RIG_BOSS_RunestoneSentinel",
+      "bone_count": 20,
+      "skin": true,
+      "animation_clips": [],
+      "compatible_bind_pose": null,
+      "bounds_blender_xyz_m": [
+        [
+          -1.9026,
+          1.9263
+        ],
+        [
+          -0.7913,
+          0.686
+        ],
+        [
+          0.0,
+          3.49
+        ]
+      ],
+      "triangles": 1584,
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.23999999463558197
+          ]
+        },
+        {
+          "name": "pelvis",
+          "parent": "root",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.1799999475479126
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.5499999523162842
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.5499999523162842
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.0799999237060547
+          ]
+        },
+        {
+          "name": "chest",
+          "parent": "spine",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.0799999237060547
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.5399999618530273
+          ]
+        },
+        {
+          "name": "neck",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.5399999618530273
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -0.03999999910593033,
+            2.7899999618530273
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "neck",
+          "head_blender_xyz_m": [
+            0.0,
+            -0.03999999910593033,
+            2.7899999618530273
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -0.05999999865889549,
+            3.359999895095825
+          ]
+        },
+        {
+          "name": "upper_arm.L",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.9100000262260437,
+            0.0,
+            2.2200000286102295
+          ],
+          "tail_blender_xyz_m": [
+            1.2999999523162842,
+            -0.019999999552965164,
+            1.7799999713897705
+          ]
+        },
+        {
+          "name": "forearm.L",
+          "parent": "upper_arm.L",
+          "head_blender_xyz_m": [
+            1.2999999523162842,
+            -0.019999999552965164,
+            1.7799999713897705
+          ],
+          "tail_blender_xyz_m": [
+            1.4500000476837158,
+            -0.11999999731779099,
+            1.1799999475479126
+          ]
+        },
+        {
+          "name": "hand.L",
+          "parent": "forearm.L",
+          "head_blender_xyz_m": [
+            1.4500000476837158,
+            -0.11999999731779099,
+            1.1799999475479126
+          ],
+          "tail_blender_xyz_m": [
+            1.5700000524520874,
+            -0.17000000178813934,
+            0.949999988079071
+          ]
+        },
+        {
+          "name": "upper_arm.R",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            -0.9100000262260437,
+            0.0,
+            2.2200000286102295
+          ],
+          "tail_blender_xyz_m": [
+            -1.2999999523162842,
+            -0.019999999552965164,
+            1.7799999713897705
+          ]
+        },
+        {
+          "name": "forearm.R",
+          "parent": "upper_arm.R",
+          "head_blender_xyz_m": [
+            -1.2999999523162842,
+            -0.019999999552965164,
+            1.7799999713897705
+          ],
+          "tail_blender_xyz_m": [
+            -1.4500000476837158,
+            -0.11999999731779099,
+            1.1799999475479126
+          ]
+        },
+        {
+          "name": "hand.R",
+          "parent": "forearm.R",
+          "head_blender_xyz_m": [
+            -1.4500000476837158,
+            -0.11999999731779099,
+            1.1799999475479126
+          ],
+          "tail_blender_xyz_m": [
+            -1.5700000524520874,
+            -0.17000000178813934,
+            0.949999988079071
+          ]
+        },
+        {
+          "name": "thigh.L",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.5099999904632568,
+            0.0,
+            1.1799999475479126
+          ],
+          "tail_blender_xyz_m": [
+            0.5799999833106995,
+            -0.11999999731779099,
+            0.6299999952316284
+          ]
+        },
+        {
+          "name": "shin.L",
+          "parent": "thigh.L",
+          "head_blender_xyz_m": [
+            0.5799999833106995,
+            -0.11999999731779099,
+            0.6299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.6100000143051147,
+            0.0,
+            0.23000000417232513
+          ]
+        },
+        {
+          "name": "foot.L",
+          "parent": "shin.L",
+          "head_blender_xyz_m": [
+            0.6100000143051147,
+            0.0,
+            0.23000000417232513
+          ],
+          "tail_blender_xyz_m": [
+            0.6100000143051147,
+            -0.3199999928474426,
+            0.10000000149011612
+          ]
+        },
+        {
+          "name": "toe.L",
+          "parent": "foot.L",
+          "head_blender_xyz_m": [
+            0.6100000143051147,
+            -0.3199999928474426,
+            0.10000000149011612
+          ],
+          "tail_blender_xyz_m": [
+            0.6100000143051147,
+            -0.5099999904632568,
+            0.07000000029802322
+          ]
+        },
+        {
+          "name": "thigh.R",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            -0.5099999904632568,
+            0.0,
+            1.1799999475479126
+          ],
+          "tail_blender_xyz_m": [
+            -0.5799999833106995,
+            -0.11999999731779099,
+            0.6299999952316284
+          ]
+        },
+        {
+          "name": "shin.R",
+          "parent": "thigh.R",
+          "head_blender_xyz_m": [
+            -0.5799999833106995,
+            -0.11999999731779099,
+            0.6299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            -0.6100000143051147,
+            0.0,
+            0.23000000417232513
+          ]
+        },
+        {
+          "name": "foot.R",
+          "parent": "shin.R",
+          "head_blender_xyz_m": [
+            -0.6100000143051147,
+            0.0,
+            0.23000000417232513
+          ],
+          "tail_blender_xyz_m": [
+            -0.6100000143051147,
+            -0.3199999928474426,
+            0.10000000149011612
+          ]
+        },
+        {
+          "name": "toe.R",
+          "parent": "foot.R",
+          "head_blender_xyz_m": [
+            -0.6100000143051147,
+            -0.3199999928474426,
+            0.10000000149011612
+          ],
+          "tail_blender_xyz_m": [
+            -0.6100000143051147,
+            -0.5099999904632568,
+            0.07000000029802322
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_BOSS_002_RootboundWarden",
+      "index": 2,
+      "name_ko": "뿌리 수호목",
+      "class": "BOSS",
+      "theme": "tree",
+      "locomotion_family": "biped",
+      "file": "Bosses/M_BOSS_002_RootboundWarden.glb",
+      "rig_id": "RIG_BOSS_RootboundWarden",
+      "bone_count": 22,
+      "skin": true,
+      "animation_clips": [],
+      "compatible_bind_pose": null,
+      "bounds_blender_xyz_m": [
+        [
+          -1.6003,
+          1.5991
+        ],
+        [
+          -0.6365,
+          0.6463
+        ],
+        [
+          0.0,
+          4.569
+        ]
+      ],
+      "triangles": 2430,
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.23999999463558197
+          ]
+        },
+        {
+          "name": "pelvis",
+          "parent": "root",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.3700000047683716
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.8300000429153442
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.8300000429153442
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.2899999618530273
+          ]
+        },
+        {
+          "name": "chest",
+          "parent": "spine",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.2899999618530273
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.7100000381469727
+          ]
+        },
+        {
+          "name": "neck",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            2.7100000381469727
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -0.03999999910593033,
+            3.0299999713897705
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "neck",
+          "head_blender_xyz_m": [
+            0.0,
+            -0.03999999910593033,
+            3.0299999713897705
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            -0.05999999865889549,
+            3.5999999046325684
+          ]
+        },
+        {
+          "name": "crown.L",
+          "parent": "head",
+          "head_blender_xyz_m": [
+            0.2199999988079071,
+            0.0,
+            3.359999895095825
+          ],
+          "tail_blender_xyz_m": [
+            0.6800000071525574,
+            0.10000000149011612,
+            4.150000095367432
+          ]
+        },
+        {
+          "name": "crown.R",
+          "parent": "head",
+          "head_blender_xyz_m": [
+            -0.2199999988079071,
+            0.0,
+            3.359999895095825
+          ],
+          "tail_blender_xyz_m": [
+            -0.6499999761581421,
+            0.12999999523162842,
+            4.019999980926514
+          ]
+        },
+        {
+          "name": "upper_arm.L",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.6700000166893005,
+            0.0,
+            2.430000066757202
+          ],
+          "tail_blender_xyz_m": [
+            1.0299999713897705,
+            -0.019999999552965164,
+            1.9900000095367432
+          ]
+        },
+        {
+          "name": "forearm.L",
+          "parent": "upper_arm.L",
+          "head_blender_xyz_m": [
+            1.0299999713897705,
+            -0.019999999552965164,
+            1.9900000095367432
+          ],
+          "tail_blender_xyz_m": [
+            1.2999999523162842,
+            -0.11999999731779099,
+            1.3899999856948853
+          ]
+        },
+        {
+          "name": "hand.L",
+          "parent": "forearm.L",
+          "head_blender_xyz_m": [
+            1.2999999523162842,
+            -0.11999999731779099,
+            1.3899999856948853
+          ],
+          "tail_blender_xyz_m": [
+            1.4199999570846558,
+            -0.17000000178813934,
+            1.159999966621399
+          ]
+        },
+        {
+          "name": "upper_arm.R",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            -0.6700000166893005,
+            0.0,
+            2.430000066757202
+          ],
+          "tail_blender_xyz_m": [
+            -1.0299999713897705,
+            -0.019999999552965164,
+            1.9900000095367432
+          ]
+        },
+        {
+          "name": "forearm.R",
+          "parent": "upper_arm.R",
+          "head_blender_xyz_m": [
+            -1.0299999713897705,
+            -0.019999999552965164,
+            1.9900000095367432
+          ],
+          "tail_blender_xyz_m": [
+            -1.2999999523162842,
+            -0.11999999731779099,
+            1.3899999856948853
+          ]
+        },
+        {
+          "name": "hand.R",
+          "parent": "forearm.R",
+          "head_blender_xyz_m": [
+            -1.2999999523162842,
+            -0.11999999731779099,
+            1.3899999856948853
+          ],
+          "tail_blender_xyz_m": [
+            -1.4199999570846558,
+            -0.17000000178813934,
+            1.159999966621399
+          ]
+        },
+        {
+          "name": "thigh.L",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.3700000047683716,
+            0.0,
+            1.3700000047683716
+          ],
+          "tail_blender_xyz_m": [
+            0.4399999976158142,
+            -0.11999999731779099,
+            0.6899999976158142
+          ]
+        },
+        {
+          "name": "shin.L",
+          "parent": "thigh.L",
+          "head_blender_xyz_m": [
+            0.4399999976158142,
+            -0.11999999731779099,
+            0.6899999976158142
+          ],
+          "tail_blender_xyz_m": [
+            0.4699999988079071,
+            0.0,
+            0.23000000417232513
+          ]
+        },
+        {
+          "name": "foot.L",
+          "parent": "shin.L",
+          "head_blender_xyz_m": [
+            0.4699999988079071,
+            0.0,
+            0.23000000417232513
+          ],
+          "tail_blender_xyz_m": [
+            0.4699999988079071,
+            -0.3199999928474426,
+            0.10000000149011612
+          ]
+        },
+        {
+          "name": "toe.L",
+          "parent": "foot.L",
+          "head_blender_xyz_m": [
+            0.4699999988079071,
+            -0.3199999928474426,
+            0.10000000149011612
+          ],
+          "tail_blender_xyz_m": [
+            0.4699999988079071,
+            -0.5099999904632568,
+            0.07000000029802322
+          ]
+        },
+        {
+          "name": "thigh.R",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            -0.3700000047683716,
+            0.0,
+            1.3700000047683716
+          ],
+          "tail_blender_xyz_m": [
+            -0.4399999976158142,
+            -0.11999999731779099,
+            0.6899999976158142
+          ]
+        },
+        {
+          "name": "shin.R",
+          "parent": "thigh.R",
+          "head_blender_xyz_m": [
+            -0.4399999976158142,
+            -0.11999999731779099,
+            0.6899999976158142
+          ],
+          "tail_blender_xyz_m": [
+            -0.4699999988079071,
+            0.0,
+            0.23000000417232513
+          ]
+        },
+        {
+          "name": "foot.R",
+          "parent": "shin.R",
+          "head_blender_xyz_m": [
+            -0.4699999988079071,
+            0.0,
+            0.23000000417232513
+          ],
+          "tail_blender_xyz_m": [
+            -0.4699999988079071,
+            -0.3199999928474426,
+            0.10000000149011612
+          ]
+        },
+        {
+          "name": "toe.R",
+          "parent": "foot.R",
+          "head_blender_xyz_m": [
+            -0.4699999988079071,
+            -0.3199999928474426,
+            0.10000000149011612
+          ],
+          "tail_blender_xyz_m": [
+            -0.4699999988079071,
+            -0.5099999904632568,
+            0.07000000029802322
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "index": 0,
+      "name_ko": "길목 약탈자",
+      "class": "HUM",
+      "theme": "bandit",
+      "locomotion_family": "biped",
+      "file": "Humanoids/M_HUM_000_RoadBandit.glb",
+      "rig_id": "RIG_HUM_RoadBandit",
+      "bone_count": 22,
+      "skin": true,
+      "animation_clips": [],
+      "compatible_bind_pose": "RIG_NPC_Common_v2",
+      "bounds_blender_xyz_m": [
+        [
+          -0.6085,
+          0.625
+        ],
+        [
+          -0.2747,
+          0.2999
+        ],
+        [
+          0.0,
+          1.821
+        ]
+      ],
+      "triangles": 1042,
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.15000000596046448
+          ]
+        },
+        {
+          "name": "pelvis",
+          "parent": "root",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.7699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.9800000190734863
+          ]
+        },
+        {
+          "name": "chest",
+          "parent": "spine",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.9800000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.159999966621399
+          ]
+        },
+        {
+          "name": "neck",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.159999966621399
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.2699999809265137
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "neck",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.2699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.7300000190734863
+          ]
+        },
+        {
+          "name": "upper_arm.L",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.2669999897480011,
+            0.0,
+            1.1299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ]
+        },
+        {
+          "name": "forearm.L",
+          "parent": "upper_arm.L",
+          "head_blender_xyz_m": [
+            0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ],
+          "tail_blender_xyz_m": [
+            0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ]
+        },
+        {
+          "name": "hand.L",
+          "parent": "forearm.L",
+          "head_blender_xyz_m": [
+            0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.550000011920929,
+            -0.009999999776482582,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "upper_arm.R",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            -0.2669999897480011,
+            0.0,
+            1.1299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            -0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ]
+        },
+        {
+          "name": "forearm.R",
+          "parent": "upper_arm.R",
+          "head_blender_xyz_m": [
+            -0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ],
+          "tail_blender_xyz_m": [
+            -0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ]
+        },
+        {
+          "name": "hand.R",
+          "parent": "forearm.R",
+          "head_blender_xyz_m": [
+            -0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ],
+          "tail_blender_xyz_m": [
+            -0.550000011920929,
+            -0.009999999776482582,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "cape",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.20000000298023224,
+            1.1200000047683716
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.28999999165534973,
+            0.6299999952316284
+          ]
+        },
+        {
+          "name": "cape_tip",
+          "parent": "cape",
+          "head_blender_xyz_m": [
+            0.0,
+            0.28999999165534973,
+            0.6299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.3400000035762787,
+            0.2800000011920929
+          ]
+        },
+        {
+          "name": "thigh.L",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.10499999672174454,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ]
+        },
+        {
+          "name": "shin.L",
+          "parent": "thigh.L",
+          "head_blender_xyz_m": [
+            0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ]
+        },
+        {
+          "name": "foot.L",
+          "parent": "shin.L",
+          "head_blender_xyz_m": [
+            0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ]
+        },
+        {
+          "name": "toe.L",
+          "parent": "foot.L",
+          "head_blender_xyz_m": [
+            0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            -0.20000000298023224,
+            0.05999999865889549
+          ]
+        },
+        {
+          "name": "thigh.R",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            -0.10499999672174454,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            -0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ]
+        },
+        {
+          "name": "shin.R",
+          "parent": "thigh.R",
+          "head_blender_xyz_m": [
+            -0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ]
+        },
+        {
+          "name": "foot.R",
+          "parent": "shin.R",
+          "head_blender_xyz_m": [
+            -0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ]
+        },
+        {
+          "name": "toe.R",
+          "parent": "foot.R",
+          "head_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.20000000298023224,
+            0.05999999865889549
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "index": 1,
+      "name_ko": "잿빛 가면술사",
+      "class": "HUM",
+      "theme": "ritualist",
+      "locomotion_family": "biped",
+      "file": "Humanoids/M_HUM_001_AshAcolyte.glb",
+      "rig_id": "RIG_HUM_AshAcolyte",
+      "bone_count": 22,
+      "skin": true,
+      "animation_clips": [],
+      "compatible_bind_pose": "RIG_NPC_Common_v2",
+      "bounds_blender_xyz_m": [
+        [
+          -0.6085,
+          0.6638
+        ],
+        [
+          -0.433,
+          0.34
+        ],
+        [
+          0.0,
+          2.06
+        ]
+      ],
+      "triangles": 1219,
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.15000000596046448
+          ]
+        },
+        {
+          "name": "pelvis",
+          "parent": "root",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.7699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.9800000190734863
+          ]
+        },
+        {
+          "name": "chest",
+          "parent": "spine",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.9800000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.159999966621399
+          ]
+        },
+        {
+          "name": "neck",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.159999966621399
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.2699999809265137
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "neck",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.2699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.7300000190734863
+          ]
+        },
+        {
+          "name": "upper_arm.L",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.2669999897480011,
+            0.0,
+            1.1299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ]
+        },
+        {
+          "name": "forearm.L",
+          "parent": "upper_arm.L",
+          "head_blender_xyz_m": [
+            0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ],
+          "tail_blender_xyz_m": [
+            0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ]
+        },
+        {
+          "name": "hand.L",
+          "parent": "forearm.L",
+          "head_blender_xyz_m": [
+            0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.550000011920929,
+            -0.009999999776482582,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "upper_arm.R",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            -0.2669999897480011,
+            0.0,
+            1.1299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            -0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ]
+        },
+        {
+          "name": "forearm.R",
+          "parent": "upper_arm.R",
+          "head_blender_xyz_m": [
+            -0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ],
+          "tail_blender_xyz_m": [
+            -0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ]
+        },
+        {
+          "name": "hand.R",
+          "parent": "forearm.R",
+          "head_blender_xyz_m": [
+            -0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ],
+          "tail_blender_xyz_m": [
+            -0.550000011920929,
+            -0.009999999776482582,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "cape",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.20000000298023224,
+            1.1200000047683716
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.28999999165534973,
+            0.6299999952316284
+          ]
+        },
+        {
+          "name": "cape_tip",
+          "parent": "cape",
+          "head_blender_xyz_m": [
+            0.0,
+            0.28999999165534973,
+            0.6299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.3400000035762787,
+            0.2800000011920929
+          ]
+        },
+        {
+          "name": "thigh.L",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.10499999672174454,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ]
+        },
+        {
+          "name": "shin.L",
+          "parent": "thigh.L",
+          "head_blender_xyz_m": [
+            0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ]
+        },
+        {
+          "name": "foot.L",
+          "parent": "shin.L",
+          "head_blender_xyz_m": [
+            0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ]
+        },
+        {
+          "name": "toe.L",
+          "parent": "foot.L",
+          "head_blender_xyz_m": [
+            0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            -0.20000000298023224,
+            0.05999999865889549
+          ]
+        },
+        {
+          "name": "thigh.R",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            -0.10499999672174454,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            -0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ]
+        },
+        {
+          "name": "shin.R",
+          "parent": "thigh.R",
+          "head_blender_xyz_m": [
+            -0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ]
+        },
+        {
+          "name": "foot.R",
+          "parent": "shin.R",
+          "head_blender_xyz_m": [
+            -0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ]
+        },
+        {
+          "name": "toe.R",
+          "parent": "foot.R",
+          "head_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.20000000298023224,
+            0.05999999865889549
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "index": 2,
+      "name_ko": "빈 갑옷 기사",
+      "class": "HUM",
+      "theme": "armor",
+      "locomotion_family": "biped",
+      "file": "Humanoids/M_HUM_002_HollowKnight.glb",
+      "rig_id": "RIG_HUM_HollowKnight",
+      "bone_count": 22,
+      "skin": true,
+      "animation_clips": [],
+      "compatible_bind_pose": "RIG_NPC_Common_v2",
+      "bounds_blender_xyz_m": [
+        [
+          -0.8,
+          0.641
+        ],
+        [
+          -0.285,
+          0.2539
+        ],
+        [
+          0.0,
+          1.9421
+        ]
+      ],
+      "triangles": 1428,
+      "bones": [
+        {
+          "name": "root",
+          "parent": null,
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.15000000596046448
+          ]
+        },
+        {
+          "name": "pelvis",
+          "parent": "root",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "spine",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.7699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.9800000190734863
+          ]
+        },
+        {
+          "name": "chest",
+          "parent": "spine",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            0.9800000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.159999966621399
+          ]
+        },
+        {
+          "name": "neck",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.159999966621399
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.2699999809265137
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "neck",
+          "head_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.2699999809265137
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.0,
+            1.7300000190734863
+          ]
+        },
+        {
+          "name": "upper_arm.L",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.2669999897480011,
+            0.0,
+            1.1299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ]
+        },
+        {
+          "name": "forearm.L",
+          "parent": "upper_arm.L",
+          "head_blender_xyz_m": [
+            0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ],
+          "tail_blender_xyz_m": [
+            0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ]
+        },
+        {
+          "name": "hand.L",
+          "parent": "forearm.L",
+          "head_blender_xyz_m": [
+            0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ],
+          "tail_blender_xyz_m": [
+            0.550000011920929,
+            -0.009999999776482582,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "upper_arm.R",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            -0.2669999897480011,
+            0.0,
+            1.1299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            -0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ]
+        },
+        {
+          "name": "forearm.R",
+          "parent": "upper_arm.R",
+          "head_blender_xyz_m": [
+            -0.421999990940094,
+            0.0,
+            0.9909999966621399
+          ],
+          "tail_blender_xyz_m": [
+            -0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ]
+        },
+        {
+          "name": "hand.R",
+          "parent": "forearm.R",
+          "head_blender_xyz_m": [
+            -0.503000020980835,
+            0.0,
+            0.8550000190734863
+          ],
+          "tail_blender_xyz_m": [
+            -0.550000011920929,
+            -0.009999999776482582,
+            0.7699999809265137
+          ]
+        },
+        {
+          "name": "cape",
+          "parent": "chest",
+          "head_blender_xyz_m": [
+            0.0,
+            0.20000000298023224,
+            1.1200000047683716
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.28999999165534973,
+            0.6299999952316284
+          ]
+        },
+        {
+          "name": "cape_tip",
+          "parent": "cape",
+          "head_blender_xyz_m": [
+            0.0,
+            0.28999999165534973,
+            0.6299999952316284
+          ],
+          "tail_blender_xyz_m": [
+            0.0,
+            0.3400000035762787,
+            0.2800000011920929
+          ]
+        },
+        {
+          "name": "thigh.L",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            0.10499999672174454,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ]
+        },
+        {
+          "name": "shin.L",
+          "parent": "thigh.L",
+          "head_blender_xyz_m": [
+            0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ]
+        },
+        {
+          "name": "foot.L",
+          "parent": "shin.L",
+          "head_blender_xyz_m": [
+            0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ]
+        },
+        {
+          "name": "toe.L",
+          "parent": "foot.L",
+          "head_blender_xyz_m": [
+            0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ],
+          "tail_blender_xyz_m": [
+            0.12300000339746475,
+            -0.20000000298023224,
+            0.05999999865889549
+          ]
+        },
+        {
+          "name": "thigh.R",
+          "parent": "pelvis",
+          "head_blender_xyz_m": [
+            -0.10499999672174454,
+            0.0,
+            0.6399999856948853
+          ],
+          "tail_blender_xyz_m": [
+            -0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ]
+        },
+        {
+          "name": "shin.R",
+          "parent": "thigh.R",
+          "head_blender_xyz_m": [
+            -0.11999999731779099,
+            -0.02500000037252903,
+            0.36000001430511475
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ]
+        },
+        {
+          "name": "foot.R",
+          "parent": "shin.R",
+          "head_blender_xyz_m": [
+            -0.12300000339746475,
+            0.0,
+            0.14499999582767487
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ]
+        },
+        {
+          "name": "toe.R",
+          "parent": "foot.R",
+          "head_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.15000000596046448,
+            0.07500000298023224
+          ],
+          "tail_blender_xyz_m": [
+            -0.12300000339746475,
+            -0.20000000298023224,
+            0.05999999865889549
+          ]
+        }
+      ]
+    }
+  ]
+}

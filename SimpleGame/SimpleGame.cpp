@@ -247,6 +247,10 @@ namespace
             {
                 world.ToggleVillageMap();
             }
+            if (key == GLFW_KEY_N)
+            {
+                world.ToggleMinimap();
+            }
 
             if (key == GLFW_KEY_R)
             {
@@ -261,16 +265,6 @@ namespace
             if (key == GLFW_KEY_J)
             {
                 world.Journal();
-            }
-
-            if (key == GLFW_KEY_LEFT_BRACKET)
-            {
-                world.Browse(-1);
-            }
-
-            if (key == GLFW_KEY_RIGHT_BRACKET)
-            {
-                world.Browse(1);
             }
 
             if (key >= GLFW_KEY_1 && key <= GLFW_KEY_3)
@@ -391,7 +385,7 @@ namespace
         // Background society keeps advancing; large suspend/debugger gaps are bounded.
         world.Update(dt, (keys[GLFW_KEY_D] ? 1.f : 0.f) - (keys[GLFW_KEY_A] ? 1.f : 0.f),
                      (keys[GLFW_KEY_S] ? 1.f : 0.f) - (keys[GLFW_KEY_W] ? 1.f : 0.f), fast,
-                     keys[GLFW_KEY_X], (std::min)(elapsed, .5f));
+                     (std::min)(elapsed, .5f));
     }
 
     void RunLoop(GLFWwindow* window, const LoopOptions& options)
@@ -553,7 +547,8 @@ int RunApplication(const LoopOptions& options)
         " framebuffer=" + std::to_string(framebufferWidth) + "x" +
         std::to_string(framebufferHeight) + " content_scale=" + std::to_string(scaleX) + "," +
         std::to_string(scaleY));
-    std::cout << "WASD 이동 | 자동 조준·공격·습득 | Q 사거리 | E 교감·채집 | R 캠프 | J 기억 | "
+    std::cout << "WASD 이동 | 자동 조준·공격·습득 | Q 사거리 | E 교감·채집 | R 광장 | N 미니맵 | M "
+                 "마을 | "
                  "F8 모델 전환 | Esc 저장·종료\n";
     RunLoop(window.get(), options);
     return 0;

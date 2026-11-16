@@ -235,17 +235,7 @@ namespace Models
             const double distance = std::hypot(dx, dy);
             if (elapsed > 0 && elapsed < 1 && distance > .00001)
             {
-                // Residents update at 0.25 s intervals. Observe their motion cadence,
-                // rather than treating each simulation step as a one-frame sprint.
-                const double interval =
-                    component.lastMotionTime >= 0
-                        ? (std::max)(elapsed,
-                                     (std::min)(clock - component.lastMotionTime,
-                                                (std::max)(.35,
-                                                           static_cast<double>(
-                                                               component.movementHoldSeconds))))
-                        : elapsed;
-                component.motionSpeed = static_cast<float>(distance / interval);
+                component.motionSpeed = static_cast<float>(distance / elapsed);
                 component.lastMotionTime = clock;
             }
             else if (component.lastMotionTime < 0 || elapsed >= 1)
@@ -270,7 +260,8 @@ namespace Models
                                : fallback;
                 };
                 const bool moving = speed > .03f;
-                const bool running = pace > (speedOf("Walk", .72f) + speedOf("Run", 1.75f)) * .5f;
+                const bool running = !component.civilianWalk &&
+                                     pace > (speedOf("Walk", .72f) + speedOf("Run", 1.75f)) * .5f;
                 const std::string clip = moving ? (running ? "Run" : "Walk") : "Idle";
                 component.animation.Play(
                     clip, true,
@@ -283,6 +274,11 @@ namespace Models
                         ? (std::max)(.1f,
                                      (std::min)(32.f, pace / speedOf(clip, running ? 1.75f : .72f)))
                         : 1.f;
+                if (moving && component.civilianWalk)
+                {
+                    // Road travel is measured in tiles; keep civilian walking cadence readable.
+                    rate = (std::max)(.65f, (std::min)(1.8f, rate * .4f));
+                }
             }
             if (component.autoLocomotion && distance > .00001 && speed > .03f && elapsed < 1)
             {

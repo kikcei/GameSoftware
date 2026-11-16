@@ -8,6 +8,7 @@ namespace Models
     struct Component
     {
         bool npc = false, autoLocomotion = true, resolved = false;
+        bool civilianWalk = false;
         std::string meshId;
         Appearance appearance;
         AnimationPlayer animation;

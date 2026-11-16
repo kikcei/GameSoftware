@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <set>
 #include <string>
 #include <tuple>
@@ -17,28 +18,11 @@
 #include "ModelAppearance.h"
 #include <map>
 
-// Prototype rules: explicit role-play mood, observed movement, and a short trail.
-// These values describe the played character, not the user's real emotions.
-struct LifePosition
+// Chunk-relative position used by world saves.
+struct WorldPosition
 {
     std::int64_t cx = 0, cy = 0;
     double x = 8, y = 11;
-};
-
-struct LifeRecord
-{
-    double seconds = 0, distance = 0, runSeconds = 0, movingSeconds = 0;
-    unsigned gathered = 0;
-    int mood = 0;
-    std::vector<LifePosition> trail;
-};
-
-struct Successor
-{
-    LifePosition position;
-    LifeRecord life;
-    std::size_t waypoint = 0;
-    int direction = -1;
 };
 
 class LegacyState
@@ -48,7 +32,7 @@ class LegacyState
     bool needsBackup = false;
     HANDLE lock = INVALID_HANDLE_VALUE;
 
-    static bool Valid(const LifePosition& p)
+    static bool Valid(const WorldPosition& p)
     {
         const std::int64_t bound = 1000000000000LL;
 
@@ -57,66 +41,44 @@ class LegacyState
                p.y < 16;
     }
 
-    static bool ReadPosition(std::istream& in, LifePosition& p)
+    static bool ReadPosition(std::istream& in, WorldPosition& p)
     {
         return static_cast<bool>(in >> p.cx >> p.cy >> p.x >> p.y) && Valid(p);
     }
 
-    static void WritePosition(std::ostream& out, const LifePosition& p)
+    static void WritePosition(std::ostream& out, const WorldPosition& p)
     {
         out << p.cx << ' ' << p.cy << ' ' << p.x << ' ' << p.y << '\n';
     }
 
-    static bool ReadLife(std::istream& in, LifeRecord& life)
+    // Read retired V1–V4 records only to migrate the rest of an existing save.
+    static bool ReadRetiredLife(std::istream& in, int& mood, std::size_t& count)
     {
-        std::size_t count = 0;
-
-        if (!(in >> life.seconds >> life.distance >> life.runSeconds >> life.movingSeconds >>
-              life.gathered >> life.mood >> count))
+        double seconds, distance, running, moving;
+        unsigned gathered;
+        if (!(in >> seconds >> distance >> running >> moving >> gathered >> mood >> count) ||
+            !std::isfinite(seconds) || !std::isfinite(distance) || !std::isfinite(running) ||
+            !std::isfinite(moving) || seconds < 0 || distance < 0 || running < 0 || moving < 0 ||
+            running > moving + .01 || moving > seconds + .01 || mood < 0 || mood > 2 || count > 65)
         {
             return false;
         }
-
-        if (!std::isfinite(life.seconds) || !std::isfinite(life.distance) ||
-            !std::isfinite(life.runSeconds) || !std::isfinite(life.movingSeconds) ||
-            life.seconds < 0 || life.distance < 0 || life.runSeconds < 0 ||
-            life.movingSeconds < 0 || life.runSeconds > life.movingSeconds + .01 ||
-            life.movingSeconds > life.seconds + .01 || life.mood < 0 || life.mood > 2 || count > 65)
+        for (std::size_t i = 0; i < count; ++i)
         {
-            return false;
-        }
-
-        life.trail.resize(count);
-
-        for (auto& p : life.trail)
-        {
-            if (!ReadPosition(in, p))
+            WorldPosition point;
+            if (!ReadPosition(in, point))
             {
                 return false;
             }
         }
-
         return true;
-    }
-
-    static void WriteLife(std::ostream& out, const LifeRecord& life)
-    {
-        out << life.seconds << ' ' << life.distance << ' ' << life.runSeconds << ' '
-            << life.movingSeconds << ' ' << life.gathered << ' ' << life.mood << ' '
-            << life.trail.size() << '\n';
-
-        for (const auto& p : life.trail)
-        {
-            WritePosition(out, p);
-        }
     }
 
 public:
 
     using Harvest = std::tuple<std::int64_t, std::int64_t, int>;
-    LifePosition player;
-    LifeRecord current;
-    std::vector<Successor> people;
+    WorldPosition player;
+    int mood = 0;
     std::set<Harvest> harvested;
     std::string saveStatus = "저장 준비 전";
     LevelOneCombat combat;
@@ -131,90 +93,9 @@ public:
         }
     }
 
-    static const char* Mood(int mood)
-    {
-        return mood == 1 ? "GRIEF" : (mood == 2 ? "RESOLVE" : "CALM");
-    }
-
     static const char* MoodLabel(int mood)
     {
         return mood == 1 ? "슬픔" : (mood == 2 ? "결의" : "평온");
-    }
-
-    static const char* Trait(const LifeRecord& life)
-    {
-        if (life.gathered >= 3)
-        {
-            return "GATHERER";
-        }
-
-        if (life.runSeconds > life.movingSeconds * .55 && life.movingSeconds > 2)
-        {
-            return "RESTLESS";
-        }
-
-        if (life.distance > 12)
-        {
-            return "WANDERER";
-        }
-
-        return "WATCHFUL";
-    }
-
-    static const char* TraitLabel(const LifeRecord& life)
-    {
-        // Keep machine-readable monitoring identifiers independent of UI language.
-        const std::string trait = Trait(life);
-        if (trait == "GATHERER")
-        {
-            return "채집가";
-        }
-        if (trait == "RESTLESS")
-        {
-            return "분주함";
-        }
-        if (trait == "WANDERER")
-        {
-            return "방랑자";
-        }
-        return "관찰자";
-    }
-
-    static double RelativeX(const LifePosition& p, std::int64_t origin)
-    {
-        return static_cast<double>(p.cx - origin) * 16 + p.x;
-    }
-
-    static double RelativeY(const LifePosition& p, std::int64_t origin)
-    {
-        return static_cast<double>(p.cy - origin) * 16 + p.y;
-    }
-
-    static void Normalize(LifePosition& p)
-    {
-        while (p.x < 0)
-        {
-            p.x += 16;
-            --p.cx;
-        }
-
-        while (p.x >= 16)
-        {
-            p.x -= 16;
-            ++p.cx;
-        }
-
-        while (p.y < 0)
-        {
-            p.y += 16;
-            --p.cy;
-        }
-
-        while (p.y >= 16)
-        {
-            p.y -= 16;
-            ++p.cy;
-        }
     }
 
     bool CanSave() const
@@ -273,9 +154,9 @@ public:
         }
 
         std::ifstream in(path.c_str());
-        LifePosition loadedPlayer;
-        LifeRecord loadedLife;
-        std::vector<Successor> loadedPeople;
+        WorldPosition loadedPlayer;
+        int loadedMood = 0;
+        std::size_t retiredCount = 0;
         std::set<Harvest> loadedHarvest;
         LevelOneCombat loadedCombat;
         VillageSociety loadedSociety;
@@ -285,28 +166,27 @@ public:
         std::size_t count = 0;
         bool ok = static_cast<bool>(in >> magic >> seed) &&
                   (magic == "LEGACY_V1" || magic == "LEGACY_V2" || magic == "LEGACY_V3" ||
-                   magic == "LEGACY_V4") &&
-                  seed == 20260908 && ReadPosition(in, loadedPlayer) && ReadLife(in, loadedLife);
+                   magic == "LEGACY_V4" || magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
+                   magic == "LEGACY_V7") &&
+                  seed == 20260908 && ReadPosition(in, loadedPlayer);
 
-        if (ok)
+        if (ok && (magic == "LEGACY_V5" || magic == "LEGACY_V6" || magic == "LEGACY_V7"))
         {
-            ok = static_cast<bool>(in >> count) && count <= 100000;
+            ok = static_cast<bool>(in >> loadedMood) && loadedMood >= 0 && loadedMood <= 2;
         }
-
-        if (ok)
+        else if (ok)
         {
-            loadedPeople.resize(count);
-
-            for (auto& npc : loadedPeople)
+            std::size_t trailCount = 0;
+            ok = ReadRetiredLife(in, loadedMood, trailCount) &&
+                 static_cast<bool>(in >> retiredCount) && retiredCount <= 100000;
+            for (std::size_t i = 0; ok && i < retiredCount; ++i)
             {
-                if (!ReadPosition(in, npc.position) || !ReadLife(in, npc.life) ||
-                    !(in >> npc.waypoint >> npc.direction) || npc.life.trail.empty() ||
-                    npc.waypoint >= npc.life.trail.size() ||
-                    (npc.direction != -1 && npc.direction != 1))
-                {
-                    ok = false;
-                    break;
-                }
+                WorldPosition position;
+                int oldMood = 0, direction = 0;
+                std::size_t waypoint = 0;
+                ok = ReadPosition(in, position) && ReadRetiredLife(in, oldMood, trailCount) &&
+                     static_cast<bool>(in >> waypoint >> direction) && waypoint < trailCount &&
+                     (direction == -1 || direction == 1);
             }
         }
 
@@ -319,7 +199,7 @@ public:
         {
             for (std::size_t i = 0; i < count; ++i)
             {
-                LifePosition p;
+                WorldPosition p;
                 int tile;
 
                 if (!(in >> p.cx >> p.cy >> tile) || !Valid(p) || tile < 0 || tile >= 256 ||
@@ -336,12 +216,14 @@ public:
             ok = loadedCombat.Read(in);
         }
 
-        if (ok && (magic == "LEGACY_V3" || magic == "LEGACY_V4"))
+        if (ok && (magic == "LEGACY_V3" || magic == "LEGACY_V4" || magic == "LEGACY_V5" ||
+                   magic == "LEGACY_V6" || magic == "LEGACY_V7"))
         {
             ok = loadedSociety.Read(in);
         }
 
-        if (ok && magic == "LEGACY_V4")
+        if (ok && (magic == "LEGACY_V4" || magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
+                   magic == "LEGACY_V7"))
         {
             std::string marker;
             ok = static_cast<bool>(in >> marker >> count) && marker == "APPEARANCES_V1" &&
@@ -388,15 +270,26 @@ public:
         }
 
         player = loadedPlayer;
-        current = loadedLife;
-        people = std::move(loadedPeople);
+        mood = loadedMood;
         harvested = std::move(loadedHarvest);
         combat = std::move(loadedCombat);
         society = std::move(loadedSociety);
         appearances = std::move(loadedAppearances);
-        needsBackup = magic != "LEGACY_V4";
+        if (magic != "LEGACY_V5" && magic != "LEGACY_V6" && magic != "LEGACY_V7")
+        {
+            const auto previous = appearances.find("life/" + std::to_string(retiredCount));
+            if (previous != appearances.end())
+            {
+                appearances.emplace("player", previous->second);
+            }
+            for (auto it = appearances.begin(); it != appearances.end();)
+            {
+                it = it->first.compare(0, 5, "life/") == 0 ? appearances.erase(it) : std::next(it);
+            }
+        }
+        needsBackup = magic != "LEGACY_V7";
         writable = true;
-        saveStatus = "세계와 전승 기록 불러오기 완료";
+        saveStatus = "세계 저장 불러오기 완료";
     }
 
     bool Save()
@@ -408,7 +301,7 @@ public:
 
         if (needsBackup)
         {
-            if (!CopyFileW(path.c_str(), (path + L".pre-v4.bak").c_str(), TRUE) &&
+            if (!CopyFileW(path.c_str(), (path + L".pre-v7.bak").c_str(), TRUE) &&
                 GetLastError() != ERROR_FILE_EXISTS)
             {
                 saveStatus = "저장 실패: 이전 버전을 백업할 수 없음";
@@ -421,18 +314,9 @@ public:
 
         std::wstring temp = path + L".tmp";
         std::ofstream out(temp.c_str(), std::ios::trunc);
-        out << std::setprecision(17) << "LEGACY_V4 20260908\n";
+        out << std::setprecision(17) << "LEGACY_V7 20260908\n";
         WritePosition(out, player);
-        WriteLife(out, current);
-        out << people.size() << '\n';
-
-        for (const auto& npc : people)
-        {
-            WritePosition(out, npc.position);
-            WriteLife(out, npc.life);
-            out << npc.waypoint << ' ' << npc.direction << '\n';
-        }
-
+        out << mood << '\n';
         out << harvested.size() << '\n';
 
         for (const auto& h : harvested)
@@ -467,7 +351,7 @@ public:
             return false;
         }
 
-        saveStatus = "저장 완료 / 전승 기록 보존";
+        saveStatus = "저장 완료";
 
         return true;
     }

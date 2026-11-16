@@ -1,0 +1,39 @@
+﻿잿빛 숲 몬스터 모델 확장팩 v1
+2026-11-10
+
+기존 LowPoly_Medieval_v2_Rigged와 함께 사용하는 추가 모델입니다.
+확장팩의 모델 이름은 적용을 위한 식별자이며, 게임 내 배치나 설정을 확정하지 않습니다.
+
+보스 3종 (Bosses/)
+  0  M_BOSS_000_AshTuskBoar.glb       잿엄니 멧돼지 — 동물 / 4족
+  1  M_BOSS_001_RunestoneSentinel.glb 룬석 파수꾼 — 돌 / 2족
+  2  M_BOSS_002_RootboundWarden.glb   뿌리 수호목 — 나무 / 2족
+
+일반 인간형 3종 (Humanoids/)
+  0  M_HUM_000_RoadBandit.glb         길목 약탈자 — 가죽옷, 붉은 복면, 칼
+  1  M_HUM_001_AshAcolyte.glb         잿빛 가면술사 — 새 가면, 두건, 지팡이
+  2  M_HUM_002_HollowKnight.glb       빈 갑옷 기사 — 투구, 검과 방패
+
+파일 구성과 사용 순서
+  1. 보기: Previews/의 Boss_Lineup.png와 Humanoid_Lineup.png를 엽니다.
+  2. 편집: LowPoly_Monster_Expansion.blend를 엽니다.
+     PREVIEW_BOSSES / PREVIEW_HUMANOIDS는 전시 장면입니다.
+     MONSTER_SOURCE_LIBRARY에는 모델별 Collection과 원본 골격이 있습니다.
+     원본은 각각 같은 원점에 있으므로 편집할 Collection 하나만 표시합니다.
+  3. 적용: Metadata/monster_catalog.json에서 class와 index로 GLB 경로를 찾습니다.
+     BOSS, HUM의 인덱스는 각각 독립적이며 기존 v2 몹 인덱스와 별개입니다.
+     각 GLB에는 모델 하나, 골격 하나, 스킨 웨이트와 재질이 들어 있습니다.
+     검, 방패, 지팡이 등은 현재 모델의 메시 일부이며 해당 손 뼈를 따라갑니다.
+
+조립 및 애니메이션 기준
+  - 단위: 미터. 모델 원점: 지면 중심.
+  - Blender: Z 위쪽, 정면 -Y. GLB: Y 위쪽, 정면 +Z.
+  - 뼈 이름, 바인드 포즈, inverse bind matrix와 스킨 웨이트를 유지합니다.
+  - 인간형은 v2의 RIG_NPC_Common_v2와 동일한 22개 뼈와 바인드 포즈를
+    사용합니다. 기존 NPC 클립은 뼈 이름을 기준으로 연결할 수 있습니다.
+    장비가 있는 상태에서 기존 클립을 연결하면 장비 간섭을 별도로 확인합니다.
+  - 보스는 개별 체형에 맞춘 별도 골격을 사용합니다. 뼈 이름이 같은 경우에도
+    기존 NPC나 일반 몹 클립을 그대로 적용하지 말고 리타기팅 또는 새 작업을 합니다.
+  - 확장팩 GLB에는 신규 애니메이션 클립이 없습니다. 기본 바인드 자세로 표시됩니다.
+
+게임 코드, 충돌, AI, 전투 패턴, 기존 Warden 교체는 이번 작업에 포함하지 않았습니다.
