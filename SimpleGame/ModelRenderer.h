@@ -41,6 +41,7 @@ namespace Models
         ~ModelRenderer();
         bool Initialize();
         bool Ready() const;
+        void Warmup(const std::vector<Appearance>& appearances);
         Repository& Assets();
         void Begin();
         bool Queue(Component& component, Placement placement, double worldX, double worldY,

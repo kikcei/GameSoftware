@@ -113,6 +113,7 @@ public:
         float telegraph = 0;
         double aimX = 0;
         double aimY = 0;
+        float chargeRemaining = 0;
     };
 
     static float BossAttackTime(const Enemy& enemy)
@@ -142,6 +143,9 @@ public:
         float damage = 0;
         bool hostile = false;
         int arena = -1;
+        bool hazard = false;
+        float warning = 0;
+        float radius = .85f;
     };
 
     struct Drop
@@ -150,7 +154,7 @@ public:
         double x = 0;
         double y = 0;
         DropKind kind = DropKind::Soulstone;
-        float value = 0;
+        double value = 0;
         bool attracted = false;
     };
 
@@ -163,6 +167,30 @@ public:
     float health = 100;
     bool bossAwakened = false;
     bool bossDefeated = false;
+    double renown = 0;
+
+    void CopyProgressFrom(const LevelOneCombat& other)
+    {
+        level = other.level;
+        experience = other.experience;
+        weaponRank = other.weaponRank;
+        kills = other.kills;
+        health = other.health;
+        renown = other.renown;
+        m_ExperienceFraction = other.m_ExperienceFraction;
+        m_RewardCycle = other.m_RewardCycle;
+        m_LearnedLessons = other.m_LearnedLessons;
+        bossAwakened = kills >= BossKillsRequired();
+    }
+
+    void RecoverLoot(double x, double y, DropKind kind, double value)
+    {
+        if (value > 0)
+        {
+            AddDrop(x, y, kind, value);
+            m_Dirty = true;
+        }
+    }
 
     bool BossArenaDefeated(int arena) const
     {
@@ -232,6 +260,11 @@ public:
         return health <= 0;
     }
 
+    bool Wilderness() const
+    {
+        return m_Wilderness;
+    }
+
     void Respawn()
     {
         health = MaxHealth();
@@ -239,6 +272,7 @@ public:
         m_FireTimer = 0;
         projectiles.clear();
         m_Dirty = true;
+        ResetEncounters();
     }
 
     bool TakeDirty()
@@ -251,6 +285,7 @@ public:
 
     void Update(float dt, double playerX, double playerY, const LevelOneMap& map)
     {
+        m_Wilderness = map.Wilderness();
         if (!initialized)
         {
             Initialize(map);
@@ -262,10 +297,11 @@ public:
             return;
         }
 
-        if (!LevelOneMap::IsHunting(playerX, playerY))
+        if (!map.CombatArea(playerX, playerY))
         {
             // Returning through a gate breaks pursuit and cancels in-flight attacks.
             projectiles.clear();
+            ResetEncounters();
             if (m_TargetX >= 0)
             {
                 for (auto& enemy : enemies)
@@ -297,7 +333,9 @@ public:
         }
 
         const int playerArena = LevelOneMap::BossArenaAt(playerX, playerY);
+        ResetEncounters(playerArena);
         UpdateEnemies(dt, playerX, playerY, playerArena, map);
+        SeparateEnemies(dt, map);
         FireAtNearestEnemy(playerX, playerY, playerArena, map);
         UpdateProjectiles(dt, playerX, playerY, playerArena, map);
         RemoveDefeatedEnemies();
@@ -307,7 +345,7 @@ public:
             return;
         }
 
-        UpdateDrops(dt, playerX, playerY);
+        UpdateDrops(dt, playerX, playerY, map);
         m_SpawnTimer -= dt;
 
         if (m_SpawnTimer <= 0)
@@ -327,10 +365,11 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "LEVEL_ONE_V3 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
+        out << "LEVEL_ONE_V4 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
             << ' ' << weaponRank << ' ' << kills << ' ' << health << ' ' << bossAwakened << ' '
             << bossDefeated << ' ' << m_Random << ' ' << m_NextId << ' ' << m_SpawnTimer << ' '
-            << m_LearnedLessons << ' ' << m_DefeatedBosses << '\n';
+            << m_LearnedLessons << ' ' << m_DefeatedBosses << ' ' << renown << ' ' << m_Wilderness
+            << ' ' << m_ExperienceFraction << ' ' << m_RewardCycle << '\n';
         out << enemies.size() << '\n';
 
         for (const Enemy& enemy : enemies)
@@ -350,7 +389,7 @@ public:
         }
     }
 
-    bool Read(std::istream& in)
+    bool Read(std::istream& in, bool wilderness = false)
     {
         LevelOneCombat loaded;
         std::string marker;
@@ -359,7 +398,8 @@ public:
               loaded.experience >> loaded.weaponRank >> loaded.kills >> loaded.health >>
               loaded.bossAwakened >> loaded.bossDefeated >> loaded.m_Random >> loaded.m_NextId >>
               loaded.m_SpawnTimer) ||
-            (marker != "LEVEL_ONE_V1" && marker != "LEVEL_ONE_V2" && marker != "LEVEL_ONE_V3") ||
+            (marker != "LEVEL_ONE_V1" && marker != "LEVEL_ONE_V2" && marker != "LEVEL_ONE_V3" &&
+             marker != "LEVEL_ONE_V4") ||
             loaded.level < 1 || loaded.level > 50 || loaded.experience < 0 ||
             loaded.experience >= loaded.ExperienceNeeded() || loaded.weaponRank < 0 ||
             loaded.weaponRank > 20 || loaded.kills < 0 || loaded.kills > 1000000 ||
@@ -372,7 +412,7 @@ public:
             return false;
         }
 
-        const bool hasArenas = marker == "LEVEL_ONE_V3";
+        const bool hasArenas = marker == "LEVEL_ONE_V3" || marker == "LEVEL_ONE_V4";
         if (marker != "LEVEL_ONE_V1")
         {
             if (!(in >> loaded.m_LearnedLessons) ||
@@ -413,7 +453,19 @@ public:
             return false;
         }
 
-        LevelOneMap map(loaded.seed);
+        if (marker == "LEVEL_ONE_V4" &&
+            (!(in >> loaded.renown >> loaded.m_Wilderness >> loaded.m_ExperienceFraction >>
+               loaded.m_RewardCycle) ||
+             !InRange(loaded.renown, 0, 1e100) || !InRange(loaded.m_ExperienceFraction, 0, 1) ||
+             loaded.m_ExperienceFraction >= 1 || loaded.m_RewardCycle >= 12))
+        {
+            return false;
+        }
+        if (marker != "LEVEL_ONE_V4")
+        {
+            loaded.m_RewardCycle = static_cast<unsigned>(loaded.kills % 12);
+        }
+        LevelOneMap map(loaded.seed, wilderness || loaded.m_Wilderness);
         std::size_t count = 0;
 
         if (!(in >> count) || count > 28 + LevelOneMap::BossArenaCount)
@@ -484,7 +536,7 @@ public:
 
             if (!(in >> drop.x >> drop.y >> kind >> drop.value >> drop.attracted) ||
                 !ValidPosition(drop.x, drop.y) || kind < 0 || kind > 2 ||
-                !InRange(drop.value, 0.001, 1000000))
+                !InRange(drop.value, 0, 1e100) || drop.value == 0)
             {
                 return false;
             }
@@ -516,6 +568,7 @@ public:
 
         // Older saves may put enemies or loot where the expanded village or arenas now stand.
         loaded.FitToMap(map);
+        loaded.ResetEncounters();
         loaded.m_Invulnerability = 1.f;
         *this = std::move(loaded);
 
@@ -535,7 +588,7 @@ private:
                 for (int col = 0; col < LevelOneMap::Size; ++col)
                 {
                     const double distance = DistanceSquared(x, y, col, row);
-                    if (distance >= bestDistance || !LevelOneMap::IsHunting(col, row, .24) ||
+                    if (distance >= bestDistance || !map.CombatArea(col, row, .24) ||
                         !map.IsWalkable(col, row, .24) ||
                         (moving && LevelOneMap::BossArenaAt(col, row, .24) >= 0))
                     {
@@ -561,7 +614,7 @@ private:
         };
         for (auto& enemy : enemies)
         {
-            if (!LevelOneMap::IsHunting(enemy.x, enemy.y, .24) ||
+            if (!map.CombatArea(enemy.x, enemy.y, .24) ||
                 !InsideCombatZone(enemy.bossArena, enemy.x, enemy.y) ||
                 !map.IsWalkable(enemy.x, enemy.y, .24))
             {
@@ -582,7 +635,7 @@ private:
         }
         for (auto& drop : drops)
         {
-            if (!LevelOneMap::IsHunting(drop.x, drop.y))
+            if (!map.CombatArea(drop.x, drop.y))
             {
                 nearest(drop.x, drop.y, nullptr);
             }
@@ -613,6 +666,9 @@ private:
     int m_TargetX = -1;
     int m_TargetY = -1;
     bool m_Dirty = false;
+    bool m_Wilderness = false;
+    double m_ExperienceFraction = 0;
+    unsigned m_RewardCycle = 0;
     std::array<int, LevelOneMap::Size * LevelOneMap::Size> m_Distance;
 
     static double DistanceSquared(double x, double y, double otherX, double otherY)
@@ -651,9 +707,31 @@ private:
         return enemy.health > 0 && enemy.bossArena == arena && (!enemy.boss || bossAwakened);
     }
 
+    void ResetEncounters(int keepArena = -1)
+    {
+        for (auto& enemy : enemies)
+        {
+            if (!enemy.boss || enemy.bossArena == keepArena)
+            {
+                continue;
+            }
+            const auto center = LevelOneMap::BossArena(enemy.bossArena);
+            if (enemy.health != enemy.maxHealth || enemy.x != center.x || enemy.y != center.y)
+            {
+                m_Dirty = true;
+            }
+            enemy.health = enemy.maxHealth;
+            enemy.x = enemy.aimX = center.x;
+            enemy.y = enemy.aimY = center.y;
+            enemy.attackCooldown = 2;
+            CancelAttack(enemy);
+        }
+    }
+
     static void CancelAttack(Enemy& enemy)
     {
         enemy.telegraph = 0;
+        enemy.chargeRemaining = 0;
         if (enemy.boss)
         {
             enemy.attackCooldown = (std::min)(enemy.attackCooldown, BossAttackTiming::Cooldown -
@@ -673,7 +751,7 @@ private:
             const double pointX = x + (targetX - x) * fraction;
             const double pointY = y + (targetY - y) * fraction;
 
-            if (!LevelOneMap::IsHunting(pointX, pointY, radius) ||
+            if (!map.CombatArea(pointX, pointY, radius) ||
                 !InsideCombatZone(arena, pointX, pointY) || !map.IsWalkable(pointX, pointY, radius))
             {
                 return false;
@@ -745,7 +823,7 @@ private:
 
     bool CanSpawn(double x, double y, const LevelOneMap& map) const
     {
-        if (!LevelOneMap::IsHunting(x, y, .3) || !map.IsWalkable(x, y, 0.3) ||
+        if (!map.CombatArea(x, y, .3) || !map.IsWalkable(x, y, 0.3) ||
             LevelOneMap::BossArenaAt(x, y, .3) >= 0)
         {
             return false;
@@ -764,13 +842,24 @@ private:
 
     void AddRegular(double x, double y)
     {
+        Enemy enemy;
+        enemy.id = m_NextId;
         if (m_NextId >= MaxNextId)
         {
-            return;
+            enemy.id = 4;
+            while (std::any_of(enemies.begin(), enemies.end(),
+                               [&](const Enemy& other)
+                               {
+                                   return other.id == enemy.id;
+                               }))
+            {
+                ++enemy.id;
+            }
         }
-
-        Enemy enemy;
-        enemy.id = m_NextId++;
+        else
+        {
+            ++m_NextId;
+        }
         enemy.x = enemy.aimX = x;
         enemy.y = enemy.aimY = y;
         enemy.maxHealth = 36.f + static_cast<float>((NextRandom() >> 16) % 3) * 8.f;
@@ -821,7 +910,7 @@ private:
         m_Distance.fill(-1);
 
         if (targetX < 0 || targetY < 0 || targetX >= LevelOneMap::Size ||
-            targetY >= LevelOneMap::Size || !LevelOneMap::IsHunting(targetX, targetY, .24) ||
+            targetY >= LevelOneMap::Size || !map.CombatArea(targetX, targetY, .24) ||
             LevelOneMap::BossArenaAt(targetX, targetY) >= 0 ||
             !map.IsWalkable(targetX, targetY, 0.24))
         {
@@ -853,7 +942,7 @@ private:
 
                 const int index = y * LevelOneMap::Size + x;
 
-                if (m_Distance[index] < 0 && LevelOneMap::IsHunting(x, y, .24) &&
+                if (m_Distance[index] < 0 && map.CombatArea(x, y, .24) &&
                     LevelOneMap::BossArenaAt(x, y) < 0 && map.IsWalkable(x, y, 0.24))
                 {
                     m_Distance[index] = m_Distance[current] + 1;
@@ -918,18 +1007,66 @@ private:
         const double nextX = enemy.x + dx / distance * step;
         const double nextY = enemy.y + dy / distance * step;
 
-        if (LevelOneMap::IsHunting(nextX, enemy.y, .24) &&
+        if (map.CombatArea(nextX, enemy.y, .24) &&
             InsideCombatZone(enemy.bossArena, nextX, enemy.y) &&
             map.IsWalkable(nextX, enemy.y, 0.24))
         {
             enemy.x = nextX;
         }
 
-        if (LevelOneMap::IsHunting(enemy.x, nextY, .24) &&
+        if (map.CombatArea(enemy.x, nextY, .24) &&
             InsideCombatZone(enemy.bossArena, enemy.x, nextY) &&
             map.IsWalkable(enemy.x, nextY, 0.24))
         {
             enemy.y = nextY;
+        }
+    }
+
+    bool EnemyGround(const Enemy& enemy, double x, double y, const LevelOneMap& map) const
+    {
+        return map.CombatArea(x, y, .24) && InsideCombatZone(enemy.bossArena, x, y) &&
+               map.IsWalkable(x, y, .24);
+    }
+
+    void SeparateEnemies(float dt, const LevelOneMap& map)
+    {
+        for (std::size_t i = 0; i < enemies.size(); ++i)
+        {
+            for (std::size_t j = i + 1; j < enemies.size(); ++j)
+            {
+                auto& a = enemies[i];
+                auto& b = enemies[j];
+                if (a.bossArena != b.bossArena || a.health <= 0 || b.health <= 0)
+                {
+                    continue;
+                }
+                double dx = b.x - a.x, dy = b.y - a.y;
+                double distance = std::hypot(dx, dy);
+                if (distance >= .8)
+                {
+                    continue;
+                }
+                if (distance < .0001)
+                {
+                    dx = a.id < b.id ? 1 : -1;
+                    dy = 0;
+                    distance = 1;
+                }
+                const double step = (.8 - std::hypot(b.x - a.x, b.y - a.y)) * .5;
+                const double push = (std::min)(step, 3.0 * dt);
+                dx = dx / distance * push;
+                dy = dy / distance * push;
+                if (EnemyGround(a, a.x - dx, a.y - dy, map))
+                {
+                    a.x -= dx;
+                    a.y -= dy;
+                }
+                if (EnemyGround(b, b.x + dx, b.y + dy, map))
+                {
+                    b.x += dx;
+                    b.y += dy;
+                }
+            }
         }
     }
 
@@ -954,7 +1091,7 @@ private:
 
                 if (enemy.telegraph <= 0)
                 {
-                    FireBossVolley(enemy);
+                    FireBossAttack(enemy, map);
                     enemy.attackCooldown = BossAttackTiming::Cooldown;
                     if (distance < 1.2)
                     {
@@ -967,6 +1104,29 @@ private:
 
             if (enemy.boss && BossAttackTime(enemy) >= 0)
             {
+                if (enemy.chargeRemaining > 0)
+                {
+                    const double dx = enemy.aimX - enemy.x, dy = enemy.aimY - enemy.y;
+                    const double length = std::hypot(dx, dy);
+                    const double step = (std::min)(length, 9.0 * dt);
+                    if (length > .001)
+                    {
+                        const double x = enemy.x + dx / length * step;
+                        const double y = enemy.y + dy / length * step;
+                        if (EnemyGround(enemy, x, y, map))
+                        {
+                            double fraction = 0;
+                            if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, x, y,
+                                                       fraction) < .64)
+                            {
+                                HurtPlayer(24, playerX, playerY);
+                            }
+                            enemy.x = x;
+                            enemy.y = y;
+                        }
+                    }
+                    enemy.chargeRemaining = (std::max)(0.f, enemy.chargeRemaining - dt);
+                }
                 // Let the strike settle before the next step or attack.
                 continue;
             }
@@ -987,7 +1147,8 @@ private:
                 continue;
             }
 
-            if (distance > (enemy.boss ? 4.5 : 0.65))
+            const double approach = enemy.boss ? (enemy.bossArena == 0 ? 5.0 : 4.0) : .65;
+            if (distance > approach)
             {
                 MoveEnemy(enemy, dt, playerX, playerY, map);
             }
@@ -1055,15 +1216,41 @@ private:
         projectiles.push_back(shot);
     }
 
-    void FireBossVolley(const Enemy& boss)
+    void FireBossAttack(Enemy& boss, const LevelOneMap& map)
     {
         const double angle = std::atan2(boss.aimY - boss.y, boss.aimX - boss.x);
-
-        for (int i = -1; i <= 1; ++i)
+        if (boss.bossArena == 0)
         {
-            const double direction = angle + i * 0.22;
-            AddProjectile(boss.x, boss.y, std::cos(direction), std::sin(direction), 5.5, 15.f, 18.f,
-                          true, boss.bossArena);
+            boss.chargeRemaining = .35f;
+        }
+        else if (boss.bossArena == 1)
+        {
+            for (int i = 0; i < 10; ++i)
+            {
+                const double direction = angle + i * 6.283185307 / 10;
+                AddProjectile(boss.x, boss.y, std::cos(direction), std::sin(direction), 4.2, 15, 22,
+                              true, boss.bossArena);
+            }
+        }
+        else
+        {
+            const double dx[] = {0, -1.6, 1.6}, dy[] = {0, 1.2, -1.2};
+            for (int i = 0; i < 3; ++i)
+            {
+                Projectile root;
+                root.x = boss.aimX + dx[i];
+                root.y = boss.aimY + dy[i];
+                if (!EnemyGround(boss, root.x, root.y, map))
+                {
+                    continue;
+                }
+                root.remaining = 2.f;
+                root.warning = .55f;
+                root.damage = 18;
+                root.arena = boss.bossArena;
+                root.hostile = root.hazard = true;
+                projectiles.push_back(root);
+            }
         }
     }
 
@@ -1084,12 +1271,28 @@ private:
     {
         for (Projectile& shot : projectiles)
         {
+            if (shot.hazard)
+            {
+                shot.remaining -= dt;
+                shot.warning -= dt;
+                if (shot.arena != playerArena)
+                {
+                    shot.remaining = 0;
+                }
+                else if (shot.remaining > 0 && shot.warning <= 0 &&
+                         DistanceSquared(playerX, playerY, shot.x, shot.y) <=
+                             shot.radius * shot.radius)
+                {
+                    HurtPlayer(shot.damage, playerX, playerY);
+                }
+                continue;
+            }
             const double speed = std::sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
             const double length = (std::min)(static_cast<double>(shot.remaining), speed * dt);
             const double nextX = shot.x + shot.vx / speed * length;
             const double nextY = shot.y + shot.vy / speed * length;
 
-            if ((shot.hostile && shot.arena != playerArena) ||
+            if (shot.arena != playerArena ||
                 !StraightPath(shot.x, shot.y, nextX, nextY, map, 0.08, shot.arena))
             {
                 shot.remaining = 0;
@@ -1159,7 +1362,7 @@ private:
 
     void HurtPlayer(float damage, double x, double y)
     {
-        if (m_Invulnerability > 0 || !LevelOneMap::IsHunting(x, y) || PlayerDead())
+        if (m_Invulnerability > 0 || PlayerDead())
         {
             return;
         }
@@ -1169,7 +1372,7 @@ private:
         m_Dirty = true;
     }
 
-    void AddDrop(double x, double y, DropKind kind, float value)
+    void AddDrop(double x, double y, DropKind kind, double value)
     {
         if (drops.size() >= 512)
         {
@@ -1190,10 +1393,24 @@ private:
 
             if (nearest)
             {
-                nearest->value = (std::min)(1000000.f, nearest->value + value);
+                nearest->value += value;
+                return;
             }
-
-            return;
+            // With three kinds and 512 piles, two existing piles necessarily share a kind.
+            for (std::size_t i = 1; i < drops.size(); ++i)
+            {
+                const auto same = std::find_if(drops.begin(), drops.begin() + i,
+                                               [&](const Drop& drop)
+                                               {
+                                                   return drop.kind == drops[i].kind;
+                                               });
+                if (same != drops.begin() + i)
+                {
+                    same->value += drops[i].value;
+                    drops.erase(drops.begin() + i);
+                    break;
+                }
+            }
         }
 
         Drop drop;
@@ -1228,15 +1445,16 @@ private:
             else
             {
                 kills = (std::min)(1000000, kills + 1);
+                m_RewardCycle = (m_RewardCycle + 1) % 12;
                 bossAwakened = kills >= BossKillsRequired();
                 AddDrop(enemy.x, enemy.y, DropKind::Soulstone, 18);
 
-                if (kills % 3 == 0)
+                if (m_RewardCycle % 3 == 0)
                 {
                     AddDrop(enemy.x, enemy.y + 0.15, DropKind::Health, 30);
                 }
 
-                if (kills % 4 == 0)
+                if (m_RewardCycle % 4 == 0)
                 {
                     AddDrop(enemy.x + 0.15, enemy.y, DropKind::Weapon, 1);
                 }
@@ -1253,13 +1471,14 @@ private:
                       enemies.end());
     }
 
-    void AddExperience(int amount)
+    void AddExperience(double amount)
     {
-        experience += amount;
-
-        while (level < 50 && experience >= ExperienceNeeded())
+        amount += m_ExperienceFraction;
+        m_ExperienceFraction = 0;
+        while (level < 50 && amount >= ExperienceNeeded() - experience)
         {
-            experience -= ExperienceNeeded();
+            amount -= ExperienceNeeded() - experience;
+            experience = 0;
             ++level;
             Learn(Lesson::LevelUp);
             health = (std::min)(MaxHealth(), health + 28.f);
@@ -1267,13 +1486,19 @@ private:
 
         if (level == 50)
         {
+            renown += amount + experience;
             experience = 0;
+        }
+        else
+        {
+            experience += static_cast<int>(amount);
+            m_ExperienceFraction = amount - std::floor(amount);
         }
 
         m_Dirty = true;
     }
 
-    void UpdateDrops(float dt, double playerX, double playerY)
+    void UpdateDrops(float dt, double playerX, double playerY, const LevelOneMap& map)
     {
         for (Drop& drop : drops)
         {
@@ -1302,7 +1527,7 @@ private:
                 // Ethereal loot passes over obstacles; only actors collide with terrain.
                 const double nextX = drop.x + (playerX - drop.x) / distance * step;
                 const double nextY = drop.y + (playerY - drop.y) / distance * step;
-                if (!LevelOneMap::IsHunting(nextX, nextY))
+                if (!map.CombatArea(nextX, nextY))
                 {
                     drop.attracted = false;
                     continue;
@@ -1320,27 +1545,34 @@ private:
             {
             case DropKind::Soulstone:
                 Learn(Lesson::Soulstone);
-                AddExperience(static_cast<int>(drop.value));
+                AddExperience(drop.value);
                 break;
 
             case DropKind::Health:
+            {
                 Learn(Lesson::Healing);
-                health = (std::min)(MaxHealth(), health + drop.value);
-                break;
+                const double healed =
+                    (std::min)(static_cast<double>(MaxHealth() - health), drop.value);
+                health += static_cast<float>(healed);
+                drop.value -= healed;
+                m_Dirty = true;
+                continue;
+            }
+            break;
 
             case DropKind::Weapon:
             {
-                const int shards = static_cast<int>(drop.value);
-                const int accepted = (std::min)(20 - weaponRank, shards);
+                const int accepted =
+                    static_cast<int>((std::min)(static_cast<double>(20 - weaponRank), drop.value));
                 weaponRank += accepted;
                 if (accepted > 0)
                 {
                     Learn(Lesson::WeaponUpgrade);
                 }
 
-                if (shards > accepted)
+                if (drop.value > accepted)
                 {
-                    AddExperience((shards - accepted) * 12);
+                    AddExperience((drop.value - accepted) * 12);
                 }
 
                 break;

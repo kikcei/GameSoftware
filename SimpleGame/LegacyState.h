@@ -17,6 +17,11 @@
 #include "VillageSociety.h"
 #include "ModelAppearance.h"
 #include <map>
+#include <memory>
+#include <sstream>
+#include "SaveWriter.h"
+#include "HuntingJourney.h"
+#include "RenderDiagnostics.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -31,6 +36,8 @@ class LegacyState
     bool writable = false;
     bool needsBackup = false;
     HANDLE lock = INVALID_HANDLE_VALUE;
+    std::unique_ptr<SaveWriter> writer;
+    std::uint64_t reportedAttempt = 0;
 
     static bool Valid(const WorldPosition& p)
     {
@@ -82,11 +89,13 @@ public:
     std::set<Harvest> harvested;
     std::string saveStatus = "저장 준비 전";
     LevelOneCombat combat;
+    HuntingJourney journey;
     VillageSociety society;
     std::map<std::string, Models::Appearance> appearances;
 
     ~LegacyState()
     {
+        writer.reset();
         if (lock != INVALID_HANDLE_VALUE)
         {
             CloseHandle(lock);
@@ -159,6 +168,7 @@ public:
         std::size_t retiredCount = 0;
         std::set<Harvest> loadedHarvest;
         LevelOneCombat loadedCombat;
+        HuntingJourney loadedJourney;
         VillageSociety loadedSociety;
         std::map<std::string, Models::Appearance> loadedAppearances;
         std::string magic;
@@ -167,10 +177,11 @@ public:
         bool ok = static_cast<bool>(in >> magic >> seed) &&
                   (magic == "LEGACY_V1" || magic == "LEGACY_V2" || magic == "LEGACY_V3" ||
                    magic == "LEGACY_V4" || magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
-                   magic == "LEGACY_V7") &&
+                   (magic == "LEGACY_V7" || magic == "LEGACY_V8")) &&
                   seed == 20260908 && ReadPosition(in, loadedPlayer);
 
-        if (ok && (magic == "LEGACY_V5" || magic == "LEGACY_V6" || magic == "LEGACY_V7"))
+        if (ok && (magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
+                   (magic == "LEGACY_V7" || magic == "LEGACY_V8")))
         {
             ok = static_cast<bool>(in >> loadedMood) && loadedMood >= 0 && loadedMood <= 2;
         }
@@ -216,14 +227,20 @@ public:
             ok = loadedCombat.Read(in);
         }
 
+        if (ok && magic == "LEGACY_V8")
+        {
+            ok = loadedJourney.Read(in) && loadedCombat.Wilderness() == loadedJourney.Away() &&
+                 loadedCombat.seed == loadedJourney.RegionSeed(loadedJourney.ActiveRegion());
+        }
+
         if (ok && (magic == "LEGACY_V3" || magic == "LEGACY_V4" || magic == "LEGACY_V5" ||
-                   magic == "LEGACY_V6" || magic == "LEGACY_V7"))
+                   magic == "LEGACY_V6" || (magic == "LEGACY_V7" || magic == "LEGACY_V8")))
         {
             ok = loadedSociety.Read(in);
         }
 
         if (ok && (magic == "LEGACY_V4" || magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
-                   magic == "LEGACY_V7"))
+                   (magic == "LEGACY_V7" || magic == "LEGACY_V8")))
         {
             std::string marker;
             ok = static_cast<bool>(in >> marker >> count) && marker == "APPEARANCES_V1" &&
@@ -273,9 +290,12 @@ public:
         mood = loadedMood;
         harvested = std::move(loadedHarvest);
         combat = std::move(loadedCombat);
+        journey = std::move(loadedJourney);
+        journey.Initialize(combat.seed);
         society = std::move(loadedSociety);
         appearances = std::move(loadedAppearances);
-        if (magic != "LEGACY_V5" && magic != "LEGACY_V6" && magic != "LEGACY_V7")
+        if (magic != "LEGACY_V5" && magic != "LEGACY_V6" && magic != "LEGACY_V7" &&
+            magic != "LEGACY_V8")
         {
             const auto previous = appearances.find("life/" + std::to_string(retiredCount));
             if (previous != appearances.end())
@@ -287,7 +307,7 @@ public:
                 it = it->first.compare(0, 5, "life/") == 0 ? appearances.erase(it) : std::next(it);
             }
         }
-        needsBackup = magic != "LEGACY_V7";
+        needsBackup = magic != "LEGACY_V8";
         writable = true;
         saveStatus = "세계 저장 불러오기 완료";
     }
@@ -299,22 +319,9 @@ public:
             return false;
         }
 
-        if (needsBackup)
-        {
-            if (!CopyFileW(path.c_str(), (path + L".pre-v7.bak").c_str(), TRUE) &&
-                GetLastError() != ERROR_FILE_EXISTS)
-            {
-                saveStatus = "저장 실패: 이전 버전을 백업할 수 없음";
-
-                return false;
-            }
-
-            needsBackup = false;
-        }
-
-        std::wstring temp = path + L".tmp";
-        std::ofstream out(temp.c_str(), std::ios::trunc);
-        out << std::setprecision(17) << "LEGACY_V7 20260908\n";
+        const auto start = std::chrono::steady_clock::now();
+        std::ostringstream out;
+        out << std::setprecision(17) << "LEGACY_V8 20260908\n";
         WritePosition(out, player);
         out << mood << '\n';
         out << harvested.size() << '\n';
@@ -325,6 +332,7 @@ public:
         }
 
         combat.Write(out);
+        journey.Write(out);
         society.Write(out);
         out << "APPEARANCES_V1 " << appearances.size() << '\n';
         for (const auto& pair : appearances)
@@ -338,21 +346,66 @@ public:
             out << '\n';
         }
         out << "END\n";
-        out.flush();
-        bool ok = static_cast<bool>(out);
-        out.close();
-        ok = ok && !out.fail();
-
-        if (!ok || !MoveFileExW(temp.c_str(), path.c_str(),
-                                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        if (!out)
         {
-            saveStatus = "저장 실패: 진행 상황이 아직 저장되지 않음";
-
+            saveStatus = "저장 실패: 스냅샷 생성 오류";
             return false;
         }
-
-        saveStatus = "저장 완료";
-
+        try
+        {
+            if (!writer)
+            {
+                writer.reset(new SaveWriter(path, needsBackup));
+            }
+            if (!writer->Submit(out.str()))
+            {
+                saveStatus = "저장 실패: 저장 작업이 종료 중임";
+                return false;
+            }
+        }
+        catch (const std::exception& error)
+        {
+            saveStatus = "저장 실패: 작업 시작 오류";
+            RenderDiagnostics::Get().Event(std::string("save_request_failed reason=") +
+                                           error.what());
+            return false;
+        }
+        saveStatus = "저장 대기";
+        RenderDiagnostics::Get().Event("save_snapshot_ms=" +
+                                       std::to_string(std::chrono::duration<double, std::milli>(
+                                                          std::chrono::steady_clock::now() - start)
+                                                          .count()));
         return true;
+    }
+
+    void PollSave()
+    {
+        if (!writer)
+        {
+            return;
+        }
+        const auto status = writer->Poll();
+        saveStatus = status.failed                          ? "저장 실패: 최신 스냅샷으로 재시도 중"
+                     : status.committed == status.requested ? "저장 완료"
+                                                            : "저장 대기";
+        if (status.attempts != reportedAttempt)
+        {
+            reportedAttempt = status.attempts;
+            RenderDiagnostics::Get().Event(
+                "save_write_ms=" + std::to_string(status.writeMilliseconds) +
+                " committed=" + std::to_string(status.committed) + " requested=" +
+                std::to_string(status.requested) + " success=" + std::to_string(!status.failed));
+        }
+    }
+
+    bool FlushSave()
+    {
+        if (!writer)
+        {
+            return true;
+        }
+        const bool success = writer->Finish();
+        PollSave();
+        return success;
     }
 };

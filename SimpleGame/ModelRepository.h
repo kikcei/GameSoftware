@@ -25,6 +25,7 @@ namespace Models
         std::vector<const Selection*> Assemble(const Appearance& appearance);
         Appearance DefaultAppearance(const std::string& persistentNpcId) const;
         std::string Role(const std::string& role, unsigned variant = 0) const;
+        std::vector<std::string> RoleMeshIds() const;
         int MaterialIndex(const std::string& name);
         int MaterialCount() const;
         int PaletteRow(int paletteIndex) const;
