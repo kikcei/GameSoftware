@@ -95,13 +95,14 @@ public:
         FenceY
     };
 
-    explicit LevelOneMap(unsigned seed = 20260914)
+    explicit LevelOneMap(unsigned seed = 20260914, bool wilderness = false)
     {
-        Generate(seed);
+        Generate(seed, wilderness);
     }
 
-    void Generate(unsigned seed)
+    void Generate(unsigned seed, bool wilderness = false)
     {
+        m_Wilderness = wilderness;
         std::uint32_t random = seed;
 
         for (int y = 0; y < Size; ++y)
@@ -146,7 +147,16 @@ public:
         CarveRoad(65, 52, 67, 67);
         CarveRoad(SouthGateX, VillageSouth, SouthGateX, 48);
         CarveRoad(SouthGateX, 48, 52, 52);
-        BuildVillage();
+        if (wilderness)
+        {
+            CarveRoad(0, 40, 79, 40);
+            CarveRoad(40, 0, 40, 79);
+            CarveRoad(40, 40, 52, 52);
+        }
+        else
+        {
+            BuildVillage();
+        }
         RepairConnectivity();
     }
 
@@ -191,6 +201,16 @@ public:
                terrain == Terrain::Shop || terrain == Terrain::Board ||
                terrain == Terrain::FenceX || terrain == Terrain::FenceY ||
                terrain == Terrain::Lantern || terrain == Terrain::Barrel;
+    }
+
+    bool CombatArea(double x, double y, double margin = 0) const
+    {
+        return m_Wilderness ? Contains(x, y) : IsHunting(x, y, margin);
+    }
+
+    bool Wilderness() const
+    {
+        return m_Wilderness;
     }
 
     bool IsWalkable(double x, double y, double radius = 0.24) const
@@ -244,6 +264,7 @@ public:
 
 private:
 
+    bool m_Wilderness = false;
     std::array<Terrain, Size * Size> m_Tiles;
 
     static bool Inside(int x, int y)
@@ -430,7 +451,7 @@ private:
                 const int x = current % Size + stepX[direction];
                 const int y = current / Size + stepY[direction];
 
-                if (!Inside(x, y) || (huntingOnly && !IsHunting(x, y, .24)) || Blocked(x, y) ||
+                if (!Inside(x, y) || (huntingOnly && !CombatArea(x, y, .24)) || Blocked(x, y) ||
                     reached[Index(x, y)])
                 {
                     continue;
@@ -444,10 +465,11 @@ private:
 
     void RepairConnectivity()
     {
-        std::array<bool, Size * Size> reached;
-        FloodFill(reached, PlazaX, PlazaY, false);
-        std::array<bool, Size * Size> connectedHunt;
         const auto clearing = BossArena(SentinelArena);
+        std::array<bool, Size * Size> reached;
+        FloodFill(reached, m_Wilderness ? clearing.x : PlazaX, m_Wilderness ? clearing.y : PlazaY,
+                  false);
+        std::array<bool, Size * Size> connectedHunt;
         FloodFill(connectedHunt, clearing.x, clearing.y, true);
 
         for (int y = 0; y < Size; ++y)
@@ -456,7 +478,7 @@ private:
             {
                 const int tile = Index(x, y);
                 if (Blocked(x, y) ||
-                    (reached[tile] && (!IsHunting(x, y, .24) || connectedHunt[tile])))
+                    (reached[tile] && (!CombatArea(x, y, .24) || connectedHunt[tile])))
                 {
                     continue;
                 }
