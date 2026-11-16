@@ -101,6 +101,10 @@ namespace
         if (renderer)
         {
             world.Save();
+            if (!world.FlushSave())
+            {
+                std::cerr << "[Save] Final snapshot write failed. Check save status and free disk space.\n";
+            }
         }
 
         delete renderer;
@@ -527,6 +531,7 @@ int RunApplication(const LoopOptions& options)
     }
     world.Resize(framebufferWidth, framebufferHeight);
     world.OpenSave(&renderer->ModelSystem().Assets());
+    renderer->ModelSystem().Warmup(world.ModelAppearances());
     focused = glfwGetWindowAttrib(window.get(), GLFW_FOCUSED) == GLFW_TRUE;
     iconified = glfwGetWindowAttrib(window.get(), GLFW_ICONIFIED) == GLFW_TRUE;
     glfwSetFramebufferSizeCallback(window.get(), FramebufferCallback);

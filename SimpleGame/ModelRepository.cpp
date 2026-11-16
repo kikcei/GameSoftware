@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <chrono>
 
 namespace Models
 {
@@ -155,6 +156,7 @@ namespace Models
                 return found->second;
             }
             std::shared_ptr<Asset> asset;
+            const auto started = std::chrono::steady_clock::now();
             try
             {
                 asset = LoadGlb(path);
@@ -180,12 +182,15 @@ namespace Models
                 vertices += mesh.vertices.size();
                 indices += mesh.indices.size();
             }
-            RenderDiagnostics::Get().Event("model_cpu_loaded path=" + Utf8(path) +
-                                           " meshes=" + std::to_string(asset->meshes.size()) +
-                                           " vertices=" + std::to_string(vertices) +
-                                           " indices=" + std::to_string(indices) +
-                                           " skins=" + std::to_string(asset->skins.size()) +
-                                           " clips=" + std::to_string(asset->clips.size()));
+            RenderDiagnostics::Get().Event(
+                "model_cpu_loaded path=" + Utf8(path) +
+                " meshes=" + std::to_string(asset->meshes.size()) +
+                " vertices=" + std::to_string(vertices) + " indices=" + std::to_string(indices) +
+                " skins=" + std::to_string(asset->skins.size()) +
+                " clips=" + std::to_string(asset->clips.size()) + " load_ms=" +
+                std::to_string(std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - started)
+                                   .count()));
             assets.emplace(path, asset);
             return asset;
         }
@@ -615,6 +620,16 @@ namespace Models
         return found == impl->roles.end() || found->second.empty()
                    ? ""
                    : found->second[variant % found->second.size()];
+    }
+
+    std::vector<std::string> Repository::RoleMeshIds() const
+    {
+        std::set<std::string> unique;
+        for (const auto& role : impl->roles)
+        {
+            unique.insert(role.second.begin(), role.second.end());
+        }
+        return {unique.begin(), unique.end()};
     }
 
     int Repository::MaterialIndex(const std::string& name)

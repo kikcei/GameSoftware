@@ -163,6 +163,8 @@
     <ClInclude Include="ModelAppearance.h" />
     <ClInclude Include="ModelAnimation.h" />
     <ClInclude Include="BossAttackTiming.h" />
+    <ClInclude Include="SaveWriter.h" />
+    <ClInclude Include="HuntingJourney.h" />
     <ClInclude Include="ModelRepository.h" />
     <ClInclude Include="ModelRenderer.h" />
     <ClInclude Include="SceneGraph.h" />

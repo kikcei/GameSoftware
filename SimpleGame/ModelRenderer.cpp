@@ -345,6 +345,49 @@ namespace Models
         return impl->ready;
     }
 
+    void ModelRenderer::Warmup(const std::vector<Appearance>& appearances)
+    {
+        if (!impl->ready)
+        {
+            return;
+        }
+        const auto started = std::chrono::steady_clock::now();
+        const auto prepare = [this](const Selection& selection)
+        {
+            for (const int mesh : selection.meshes)
+            {
+                impl->MeshBuffer(selection, mesh);
+            }
+        };
+        try
+        {
+            for (const auto& id : impl->assets.RoleMeshIds())
+            {
+                if (const auto* selection = impl->assets.Resolve(id))
+                {
+                    prepare(*selection);
+                }
+            }
+            for (const auto& appearance : appearances)
+            {
+                for (const auto* selection : impl->assets.Assemble(appearance))
+                {
+                    prepare(*selection);
+                }
+            }
+            RenderDiagnostics::Get().Event(
+                "model_warmup_ms=" +
+                std::to_string(std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - started)
+                                   .count()) +
+                " cached_meshes=" + std::to_string(impl->gpuMeshes.size()));
+        }
+        catch (const std::exception& error)
+        {
+            impl->Warn(std::string("Model warmup: ") + error.what());
+        }
+    }
+
     Repository& ModelRenderer::Assets()
     {
         return impl->assets;
