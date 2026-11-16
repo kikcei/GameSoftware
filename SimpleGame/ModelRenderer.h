@@ -9,7 +9,10 @@ namespace Models
     {
         bool npc = false, autoLocomotion = true, resolved = false;
         bool civilianWalk = false;
+        bool manualHeading = false;
         std::string meshId;
+        std::string actionClip;
+        double actionTime = 0;
         Appearance appearance;
         AnimationPlayer animation;
         std::vector<Selection> selections;

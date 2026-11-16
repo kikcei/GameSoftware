@@ -158,6 +158,15 @@ namespace Models
             try
             {
                 asset = LoadGlb(path);
+                try
+                {
+                    AddBossAnimations(*asset, rig);
+                }
+                catch (const std::exception& error)
+                {
+                    RenderDiagnostics::Get().Event("boss_animation_unavailable rig=" + rig +
+                                                   " reason=" + error.what());
+                }
                 ApplyClips(*asset, rig);
             }
             catch (...)

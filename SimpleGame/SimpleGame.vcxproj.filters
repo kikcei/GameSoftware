@@ -36,6 +36,7 @@
     <ClInclude Include="ModelAsset.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelAppearance.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelAnimation.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="BossAttackTiming.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelRepository.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelRenderer.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SceneGraph.h"><Filter>헤더 파일</Filter></ClInclude>
@@ -82,6 +83,7 @@
     </ClCompile>
     <ClCompile Include="ModelAsset.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="ModelAnimation.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="BossAnimations.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="ModelRepository.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="ModelRenderer.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="FontAtlas.cpp">

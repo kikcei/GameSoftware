@@ -1207,6 +1207,21 @@ class Prototype
                 }
             }
         }
+        if (actor.model && appearance.enemy >= 0)
+        {
+            const auto& enemy = legacy.combat.enemies[appearance.enemy];
+            const float attackTime = LevelOneCombat::BossAttackTime(enemy);
+            const bool attacking = attackTime >= 0 && legacy.combat.bossAwakened &&
+                                   LevelOneMap::BossArenaAt(WorldX(), WorldY()) == enemy.bossArena;
+            actor.model->actionClip = attacking ? "Attack" : "";
+            actor.model->actionTime = attacking ? attackTime : 0;
+            actor.model->manualHeading = attacking;
+            if (attacking)
+            {
+                actor.model->targetHeading = static_cast<float>(
+                    std::atan2(enemy.aimX - enemy.x, enemy.aimY - enemy.y));
+            }
+        }
         actor.onDraw = [this, appearance](Renderer& r, const Actor& object)
         {
             DrawSprite(r, object, appearance);

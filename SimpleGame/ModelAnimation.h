@@ -20,6 +20,7 @@ namespace Models
         void Play(const std::string& clip, bool loop, float fadeSeconds = .18f,
                   double startTime = 0);
         void Advance(double seconds, float playbackSpeed = 1);
+        void Seek(double seconds);
         AnimationSample Sample() const;
 
         const std::string& CurrentClip() const
@@ -42,6 +43,8 @@ namespace Models
     };
 
     Pose Evaluate(const Asset& asset, const AnimationSample& sample);
+    // Supply missing clips for the three expansion bosses using their own bind skeletons.
+    void AddBossAnimations(Asset& asset, const std::string& rig);
     // A part can reference the shared NPC rig only when names and bind globals agree.
     std::vector<int> BindSharedRig(const Asset& part, const Asset& animationSource);
     std::vector<Matrix> Palette(const Asset& part, const Pose& sourcePose,

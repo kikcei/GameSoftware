@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LevelOneMap.h"
+#include "BossAttackTiming.h"
 
 #include <algorithm>
 #include <array>
@@ -113,6 +114,22 @@ public:
         double aimX = 0;
         double aimY = 0;
     };
+
+    static float BossAttackTime(const Enemy& enemy)
+    {
+        if (!enemy.boss)
+        {
+            return -1;
+        }
+        if (enemy.telegraph > 0)
+        {
+            return (std::max)(0.f, BossAttackTiming::Windup - enemy.telegraph);
+        }
+        const float recovery = BossAttackTiming::Cooldown - enemy.attackCooldown;
+        return recovery >= 0 && recovery < BossAttackTiming::Recovery
+                   ? BossAttackTiming::Windup + recovery
+                   : -1.f;
+    }
 
     struct Projectile
     {
@@ -253,7 +270,7 @@ public:
             {
                 for (auto& enemy : enemies)
                 {
-                    enemy.telegraph = 0;
+                    CancelAttack(enemy);
                 }
                 for (auto& drop : drops)
                 {
@@ -561,7 +578,7 @@ private:
             }
             enemy.aimX = enemy.x;
             enemy.aimY = enemy.y;
-            enemy.telegraph = 0;
+            CancelAttack(enemy);
         }
         for (auto& drop : drops)
         {
@@ -632,6 +649,16 @@ private:
     bool CanEngage(const Enemy& enemy, int arena) const
     {
         return enemy.health > 0 && enemy.bossArena == arena && (!enemy.boss || bossAwakened);
+    }
+
+    static void CancelAttack(Enemy& enemy)
+    {
+        enemy.telegraph = 0;
+        if (enemy.boss)
+        {
+            enemy.attackCooldown = (std::min)(enemy.attackCooldown, BossAttackTiming::Cooldown -
+                                                                        BossAttackTiming::Recovery);
+        }
     }
 
     bool StraightPath(double x, double y, double targetX, double targetY, const LevelOneMap& map,
@@ -913,7 +940,7 @@ private:
         {
             if (!CanEngage(enemy, playerArena))
             {
-                enemy.telegraph = 0;
+                CancelAttack(enemy);
                 continue;
             }
 
@@ -928,9 +955,19 @@ private:
                 if (enemy.telegraph <= 0)
                 {
                     FireBossVolley(enemy);
-                    enemy.attackCooldown = 2.7f;
+                    enemy.attackCooldown = BossAttackTiming::Cooldown;
+                    if (distance < 1.2)
+                    {
+                        HurtPlayer(15.f, playerX, playerY);
+                    }
                 }
 
+                continue;
+            }
+
+            if (enemy.boss && BossAttackTime(enemy) >= 0)
+            {
+                // Let the strike settle before the next step or attack.
                 continue;
             }
 
@@ -944,7 +981,7 @@ private:
             {
                 enemy.aimX = playerX;
                 enemy.aimY = playerY;
-                enemy.telegraph = 0.9f;
+                enemy.telegraph = BossAttackTiming::Windup;
                 m_Dirty = true;
 
                 continue;
@@ -955,14 +992,10 @@ private:
                 MoveEnemy(enemy, dt, playerX, playerY, map);
             }
 
-            if (distance < (enemy.boss ? 1.2 : 0.75) && (enemy.boss || enemy.attackCooldown <= 0))
+            if (!enemy.boss && distance < .75 && enemy.attackCooldown <= 0)
             {
-                HurtPlayer(enemy.boss ? 15.f : 9.f, playerX, playerY);
-
-                if (!enemy.boss)
-                {
-                    enemy.attackCooldown = 0.9f;
-                }
+                HurtPlayer(9.f, playerX, playerY);
+                enemy.attackCooldown = .9f;
             }
         }
     }

@@ -38,6 +38,14 @@ namespace Models
         }
     }
 
+    void AnimationPlayer::Seek(double seconds)
+    {
+        if (std::isfinite(seconds) && seconds >= 0)
+        {
+            current.time = seconds;
+        }
+    }
+
     AnimationSample AnimationPlayer::Sample() const
     {
         auto result = current;

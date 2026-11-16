@@ -188,7 +188,8 @@ namespace Models
                 wrap(sample.previousClip, sample.previousTime, sample.previousLoop);
             const auto frame = [](double time)
             {
-                return static_cast<long long>(std::floor((std::min)(time, 100000000.0) * 30.0));
+                return static_cast<long long>(
+                    std::floor((std::min)(time, 100000000.0) * 30.0 + .0001));
             };
             const int blend =
                 static_cast<int>((std::max)(0.f, (std::min)(1.f, sample.blend)) * 30.f);
@@ -248,7 +249,15 @@ namespace Models
                                     : 0;
             const auto& source = *component.selections.front().animationSource;
             float rate = component.playbackRate;
-            if (component.autoLocomotion && !source.clips.empty())
+            const bool action =
+                !component.actionClip.empty() && source.clipNames.count(component.actionClip) != 0;
+            if (action)
+            {
+                component.animation.Play(component.actionClip, false,
+                                         component.observedTime < 0 || elapsed >= 1 ? 0.f : .1f,
+                                         component.actionTime);
+            }
+            else if (component.autoLocomotion && !source.clips.empty())
             {
                 const float pace = speed * assets.MetersPerTile() * assets.AnimationSpeedScale();
                 const auto speedOf = [&](const std::string& name, float fallback)
@@ -280,11 +289,13 @@ namespace Models
                     rate = (std::max)(.65f, (std::min)(1.8f, rate * .4f));
                 }
             }
-            if (component.autoLocomotion && distance > .00001 && speed > .03f && elapsed < 1)
+            if (component.autoLocomotion && !component.manualHeading && distance > .00001 &&
+                speed > .03f && elapsed < 1)
             {
                 component.targetHeading = static_cast<float>(std::atan2(dx, dy));
             }
-            if (component.autoLocomotion && speed > .03f && elapsed < 1)
+            if (component.autoLocomotion && (component.manualHeading || speed > .03f) &&
+                elapsed < 1)
             {
                 const float delta =
                     std::remainder(component.targetHeading - component.heading, 6.283185307f);
@@ -293,6 +304,10 @@ namespace Models
                                                                              "direction_turn")));
             }
             component.animation.Advance(elapsed, rate);
+            if (action)
+            {
+                component.animation.Seek(component.actionTime);
+            }
             component.lastX = x;
             component.lastY = y;
             component.observedTime = clock;

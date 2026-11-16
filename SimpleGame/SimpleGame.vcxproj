@@ -162,6 +162,7 @@
     <ClInclude Include="ModelAsset.h" />
     <ClInclude Include="ModelAppearance.h" />
     <ClInclude Include="ModelAnimation.h" />
+    <ClInclude Include="BossAttackTiming.h" />
     <ClInclude Include="ModelRepository.h" />
     <ClInclude Include="ModelRenderer.h" />
     <ClInclude Include="SceneGraph.h" />
@@ -184,6 +185,7 @@
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="ModelAsset.cpp" />
     <ClCompile Include="ModelAnimation.cpp" />
+    <ClCompile Include="BossAnimations.cpp" />
     <ClCompile Include="ModelRepository.cpp" />
     <ClCompile Include="ModelRenderer.cpp" />
     <ClCompile Include="FontAtlas.cpp" />
