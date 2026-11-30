@@ -2,6 +2,8 @@
 
 #include "LevelOneMap.h"
 #include "BossAttackTiming.h"
+#include "RpgProgress.h"
+#include "PlayerSkills.h"
 
 #include <algorithm>
 #include <array>
@@ -97,7 +99,9 @@ public:
     {
         Soulstone,
         Health,
-        Weapon
+        Weapon,
+        Herb,
+        Essence
     };
 
     struct Enemy
@@ -146,6 +150,8 @@ public:
         bool hazard = false;
         float warning = 0;
         float radius = .85f;
+        FocusKind focus = FocusKind::Simple;
+        bool skill = false;
     };
 
     struct Drop
@@ -179,6 +185,7 @@ public:
         renown = other.renown;
         m_ExperienceFraction = other.m_ExperienceFraction;
         m_RewardCycle = other.m_RewardCycle;
+        m_Build = other.m_Build;
         m_LearnedLessons = other.m_LearnedLessons;
         bossAwakened = kills >= BossKillsRequired();
     }
@@ -227,12 +234,18 @@ public:
 
     float Damage() const
     {
-        return 18.f + 3.5f * (level - 1) + 5.f * weaponRank;
+        const float scale = m_Build.focus == FocusKind::Ash      ? 1.35f
+                            : m_Build.focus == FocusKind::Spirit ? .9f
+                                                                 : 1.f;
+        return (18.f + 3.5f * (level - 1) + 5.f * weaponRank + 2.f * m_Build.power) * scale;
     }
 
     float FireCooldown() const
     {
-        return (std::max)(0.18f, 0.70f / (1.f + 0.12f * (level - 1)));
+        const float scale = m_Build.focus == FocusKind::Ash      ? 1.25f
+                            : m_Build.focus == FocusKind::Spirit ? .8f
+                                                                 : 1.f;
+        return (std::max)(0.18f, 0.70f / (1.f + 0.12f * (level - 1))) * scale;
     }
 
     float AttackRange() const
@@ -242,7 +255,123 @@ public:
 
     float MagnetRadius() const
     {
-        return (std::min)(6.f, 2.2f + 0.25f * (level - 1));
+        return (std::min)(10.f,
+                          (std::min)(6.f, 2.2f + 0.25f * (level - 1)) + .08f * m_Build.spirit);
+    }
+
+    void ConfigureBuild(const RpgBuild& build)
+    {
+        m_Build = build;
+    }
+
+    void ConfigureSkills(const PlayerSkills& skills)
+    {
+        m_SkillReduction = skills.WardReduction();
+    }
+
+    PlayerSkills::Status CastSkill(PlayerSkills& skills, PlayerSkills::Id id, double x, double y,
+                                   const LevelOneMap& map)
+    {
+        using Status = PlayerSkills::Status;
+        if (PlayerDead())
+        {
+            return Status::Dead;
+        }
+        if (!initialized || !std::isfinite(x) || !std::isfinite(y) || !map.CombatArea(x, y))
+        {
+            return Status::SafeArea;
+        }
+        const auto status = skills.Check(id);
+        if (status != Status::Ready)
+        {
+            return status;
+        }
+        const int arena = LevelOneMap::BossArenaAt(x, y);
+        const Enemy* target =
+            id == PlayerSkills::Id::Bolt ? NearestTarget(x, y, arena, map) : nullptr;
+        if (id == PlayerSkills::Id::Bolt && !target)
+        {
+            return Status::NoTarget;
+        }
+        if (id == PlayerSkills::Id::Reclaim)
+        {
+            bool found = false;
+            for (const auto& enemy : enemies)
+            {
+                if (ReclaimTarget(enemy, x, y, arena, map))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                return Status::NoTarget;
+            }
+        }
+        // No resource is spent until all location, target and readiness checks pass.
+        if (!skills.CommitCast(id))
+        {
+            return skills.Check(id);
+        }
+        const int rank = skills.Rank(id);
+        if (id == PlayerSkills::Id::Bolt)
+        {
+            const double angle = std::atan2(target->y - y, target->x - x);
+            for (int i = -1; i <= 1; ++i)
+            {
+                const double direction = angle + i * .12;
+                AddProjectile(x, y, std::cos(direction), std::sin(direction), 16, AttackRange(),
+                              Damage() * PlayerSkills::BoltPercent(rank) * .01f, false, arena,
+                              true);
+            }
+            Learn(Lesson::AutoAim);
+        }
+        else if (id == PlayerSkills::Id::Reclaim)
+        {
+            double dealt = 0;
+            const float damage = Damage() * PlayerSkills::ReclaimPercent(rank) * .01f;
+            for (auto& enemy : enemies)
+            {
+                if (ReclaimTarget(enemy, x, y, arena, map))
+                {
+                    dealt += ApplyEnemyDamage(enemy, damage);
+                }
+            }
+            Heal(dealt * PlayerSkills::AbsorbPercent(rank) * .01);
+            RemoveDefeatedEnemies();
+            m_Dirty = true;
+        }
+        ConfigureSkills(skills);
+        return Status::Ready;
+    }
+
+    double Heal(double amount)
+    {
+        const double restored =
+            (std::max)(0.0, (std::min)(amount, static_cast<double>(MaxHealth() - health)));
+        health += static_cast<float>(restored);
+        m_Dirty = m_Dirty || restored > 0;
+        return restored;
+    }
+
+    bool UseTonic(RpgProgress& rpg)
+    {
+        if (PlayerDead() || health >= MaxHealth() || !rpg.UseTonic())
+        {
+            return false;
+        }
+        Heal(40 + 3 * m_Build.spirit);
+        Learn(Lesson::Healing);
+        return true;
+    }
+
+    void GrantExperience(double amount)
+    {
+        if (std::isfinite(amount) && amount > 0)
+        {
+            AddExperience(amount);
+        }
     }
 
     int ExperienceNeeded() const
@@ -283,8 +412,24 @@ public:
         return result;
     }
 
-    void Update(float dt, double playerX, double playerY, const LevelOneMap& map)
+    unsigned TakeRegularDefeats()
     {
+        const unsigned result = m_RecentDefeats;
+        m_RecentDefeats = 0;
+        return result;
+    }
+
+    void Update(float dt, double playerX, double playerY, const LevelOneMap& map,
+                RpgProgress* rpg = nullptr, const PlayerSkills* skills = nullptr)
+    {
+        if (rpg)
+        {
+            ConfigureBuild(rpg->Build());
+        }
+        if (skills)
+        {
+            ConfigureSkills(*skills);
+        }
         m_Wilderness = map.Wilderness();
         if (!initialized)
         {
@@ -345,7 +490,7 @@ public:
             return;
         }
 
-        UpdateDrops(dt, playerX, playerY, map);
+        UpdateDrops(dt, playerX, playerY, map, rpg);
         m_SpawnTimer -= dt;
 
         if (m_SpawnTimer <= 0)
@@ -365,7 +510,7 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "LEVEL_ONE_V4 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
+        out << "LEVEL_ONE_V5 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
             << ' ' << weaponRank << ' ' << kills << ' ' << health << ' ' << bossAwakened << ' '
             << bossDefeated << ' ' << m_Random << ' ' << m_NextId << ' ' << m_SpawnTimer << ' '
             << m_LearnedLessons << ' ' << m_DefeatedBosses << ' ' << renown << ' ' << m_Wilderness
@@ -399,7 +544,7 @@ public:
               loaded.bossAwakened >> loaded.bossDefeated >> loaded.m_Random >> loaded.m_NextId >>
               loaded.m_SpawnTimer) ||
             (marker != "LEVEL_ONE_V1" && marker != "LEVEL_ONE_V2" && marker != "LEVEL_ONE_V3" &&
-             marker != "LEVEL_ONE_V4") ||
+             marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5") ||
             loaded.level < 1 || loaded.level > 50 || loaded.experience < 0 ||
             loaded.experience >= loaded.ExperienceNeeded() || loaded.weaponRank < 0 ||
             loaded.weaponRank > 20 || loaded.kills < 0 || loaded.kills > 1000000 ||
@@ -412,7 +557,8 @@ public:
             return false;
         }
 
-        const bool hasArenas = marker == "LEVEL_ONE_V3" || marker == "LEVEL_ONE_V4";
+        const bool hasArenas =
+            marker == "LEVEL_ONE_V3" || marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5";
         if (marker != "LEVEL_ONE_V1")
         {
             if (!(in >> loaded.m_LearnedLessons) ||
@@ -453,7 +599,7 @@ public:
             return false;
         }
 
-        if (marker == "LEVEL_ONE_V4" &&
+        if ((marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5") &&
             (!(in >> loaded.renown >> loaded.m_Wilderness >> loaded.m_ExperienceFraction >>
                loaded.m_RewardCycle) ||
              !InRange(loaded.renown, 0, 1e100) || !InRange(loaded.m_ExperienceFraction, 0, 1) ||
@@ -461,7 +607,7 @@ public:
         {
             return false;
         }
-        if (marker != "LEVEL_ONE_V4")
+        if (marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5")
         {
             loaded.m_RewardCycle = static_cast<unsigned>(loaded.kills % 12);
         }
@@ -535,8 +681,9 @@ public:
             int kind = 0;
 
             if (!(in >> drop.x >> drop.y >> kind >> drop.value >> drop.attracted) ||
-                !ValidPosition(drop.x, drop.y) || kind < 0 || kind > 2 ||
-                !InRange(drop.value, 0, 1e100) || drop.value == 0)
+                !ValidPosition(drop.x, drop.y) || kind < 0 ||
+                kind > (marker == "LEVEL_ONE_V5" ? 4 : 2) || !InRange(drop.value, 0, 1e100) ||
+                drop.value == 0 || (kind >= 3 && std::floor(drop.value) != drop.value))
             {
                 return false;
             }
@@ -669,6 +816,9 @@ private:
     bool m_Wilderness = false;
     double m_ExperienceFraction = 0;
     unsigned m_RewardCycle = 0;
+    RpgBuild m_Build;
+    float m_SkillReduction = 0;
+    unsigned m_RecentDefeats = 0;
     std::array<int, LevelOneMap::Size * LevelOneMap::Size> m_Distance;
 
     static double DistanceSquared(double x, double y, double otherX, double otherY)
@@ -1161,13 +1311,9 @@ private:
         }
     }
 
-    void FireAtNearestEnemy(double playerX, double playerY, int playerArena, const LevelOneMap& map)
+    const Enemy* NearestTarget(double playerX, double playerY, int playerArena,
+                               const LevelOneMap& map) const
     {
-        if (m_FireTimer > 0 || PlayerDead())
-        {
-            return;
-        }
-
         const Enemy* target = nullptr;
         double closest = AttackRange() * AttackRange();
 
@@ -1187,13 +1333,32 @@ private:
                 closest = distance;
             }
         }
+        return target;
+    }
+
+    bool ReclaimTarget(const Enemy& enemy, double x, double y, int arena,
+                       const LevelOneMap& map) const
+    {
+        return CanEngage(enemy, arena) &&
+               DistanceSquared(enemy.x, enemy.y, x, y) <=
+                   PlayerSkills::ReclaimRadius() * PlayerSkills::ReclaimRadius() &&
+               StraightPath(x, y, enemy.x, enemy.y, map, .08, arena);
+    }
+
+    void FireAtNearestEnemy(double playerX, double playerY, int playerArena, const LevelOneMap& map)
+    {
+        if (m_FireTimer > 0 || PlayerDead())
+        {
+            return;
+        }
+        const Enemy* target = NearestTarget(playerX, playerY, playerArena, map);
 
         if (!target)
         {
             return;
         }
 
-        const double distance = std::sqrt(closest);
+        const double distance = std::hypot(target->x - playerX, target->y - playerY);
         const double dx = distance > 0.001 ? (target->x - playerX) / distance : 1;
         const double dy = distance > 0.001 ? (target->y - playerY) / distance : 0;
         AddProjectile(playerX, playerY, dx, dy, 16, AttackRange(), Damage(), false, playerArena);
@@ -1202,7 +1367,7 @@ private:
     }
 
     void AddProjectile(double x, double y, double dx, double dy, double speed, float range,
-                       float damage, bool hostile, int arena)
+                       float damage, bool hostile, int arena, bool skill = false)
     {
         Projectile shot;
         shot.x = x;
@@ -1213,6 +1378,8 @@ private:
         shot.damage = damage;
         shot.hostile = hostile;
         shot.arena = arena;
+        shot.focus = m_Build.focus;
+        shot.skill = skill;
         projectiles.push_back(shot);
     }
 
@@ -1339,7 +1506,7 @@ private:
 
                 if (hit)
                 {
-                    hit->health -= shot.damage;
+                    ApplyEnemyDamage(*hit, shot.damage);
                     shot.remaining = 0;
                     m_Dirty = true;
 
@@ -1360,6 +1527,18 @@ private:
                           projectiles.end());
     }
 
+    static float ApplyEnemyDamage(Enemy& enemy, float damage)
+    {
+        const float before = enemy.health;
+        enemy.health = (std::max)(0.f, before - damage);
+        // Avoid positive float residue below the minimum HP accepted by the save reader.
+        if (enemy.health < .001f)
+        {
+            enemy.health = 0;
+        }
+        return before - enemy.health;
+    }
+
     void HurtPlayer(float damage, double x, double y)
     {
         if (m_Invulnerability > 0 || PlayerDead())
@@ -1367,7 +1546,8 @@ private:
             return;
         }
 
-        health = (std::max)(0.f, health - damage);
+        const float mitigation = (std::min)(.3f, .01f * m_Build.vitality);
+        health = (std::max)(0.f, health - damage * (1 - mitigation) * (1 - m_SkillReduction));
         m_Invulnerability = 0.7f;
         m_Dirty = true;
     }
@@ -1396,7 +1576,7 @@ private:
                 nearest->value += value;
                 return;
             }
-            // With three kinds and 512 piles, two existing piles necessarily share a kind.
+            // With five kinds and 512 piles, two existing piles necessarily share a kind.
             for (std::size_t i = 1; i < drops.size(); ++i)
             {
                 const auto same = std::find_if(drops.begin(), drops.begin() + i,
@@ -1441,13 +1621,20 @@ private:
                 AddDrop(enemy.x, enemy.y, DropKind::Soulstone, 150);
                 AddDrop(enemy.x + 0.25, enemy.y, DropKind::Weapon, 3);
                 AddDrop(enemy.x, enemy.y + 0.25, DropKind::Health, 100);
+                AddDrop(enemy.x - .25, enemy.y, DropKind::Essence, 3);
             }
             else
             {
                 kills = (std::min)(1000000, kills + 1);
+                ++m_RecentDefeats;
                 m_RewardCycle = (m_RewardCycle + 1) % 12;
                 bossAwakened = kills >= BossKillsRequired();
                 AddDrop(enemy.x, enemy.y, DropKind::Soulstone, 18);
+                AddDrop(enemy.x - .15, enemy.y, DropKind::Herb, 1);
+                if (m_RewardCycle % 2 == 0)
+                {
+                    AddDrop(enemy.x, enemy.y - .15, DropKind::Essence, 1);
+                }
 
                 if (m_RewardCycle % 3 == 0)
                 {
@@ -1498,7 +1685,8 @@ private:
         m_Dirty = true;
     }
 
-    void UpdateDrops(float dt, double playerX, double playerY, const LevelOneMap& map)
+    void UpdateDrops(float dt, double playerX, double playerY, const LevelOneMap& map,
+                     RpgProgress* rpg)
     {
         for (Drop& drop : drops)
         {
@@ -1546,7 +1734,22 @@ private:
             case DropKind::Soulstone:
                 Learn(Lesson::Soulstone);
                 AddExperience(drop.value);
+                if (m_Build.focus == FocusKind::Spirit)
+                {
+                    Heal(drop.value * .1);
+                }
                 break;
+
+            case DropKind::Herb:
+            case DropKind::Essence:
+                if (rpg)
+                {
+                    const unsigned material = drop.kind == DropKind::Herb ? 0 : 1;
+                    const double accepted = rpg->StoreMaterial(material, drop.value);
+                    drop.value -= accepted;
+                    m_Dirty = m_Dirty || accepted > 0;
+                }
+                continue;
 
             case DropKind::Health:
             {

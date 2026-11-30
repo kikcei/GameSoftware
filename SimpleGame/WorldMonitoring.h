@@ -51,6 +51,9 @@ namespace Monitoring
         std::string name, role, homeId, homeVillageId, destinationVillageId, locationVillageId;
         double homeX = 0, homeY = 0;
         int knownVillages = 0;
+        int playerRelation = 0;
+        std::string playerStanding;
+        bool talkingToPlayer = false;
         std::int64_t chunkX = 0, chunkY = 0;
         double x = 0, y = 0;
         std::size_t waypoint = 0;
@@ -104,6 +107,14 @@ namespace Monitoring
         std::array<unsigned, 7> reportVersions = {};
     };
 
+    struct Quest
+    {
+        std::string id, title, status, reward, destination;
+        bool tracked = false;
+        unsigned choice = 0;
+        std::vector<unsigned> counts, targets;
+    };
+
     struct Snapshot
     {
         std::uint64_t sequence = 0, timestamp = 0;
@@ -112,6 +123,9 @@ namespace Monitoring
         int playerLevel = 1, kills = 0;
         unsigned farmingLessons = 0;
         bool bossAwakened = false, bossDefeated = false;
+        float playerMana = 100, wardRemaining = 0;
+        std::array<int, 3> skillRanks{{0, 0, 0}};
+        std::array<float, 3> skillCooldowns{{0, 0, 0}};
         std::size_t chunks = 0;
         std::vector<Npc> npcs;
         std::vector<Village> villages;
@@ -120,6 +134,7 @@ namespace Monitoring
         std::vector<Home> homes;
         std::vector<News> news;
         std::vector<Letter> letters;
+        std::vector<Quest> quests;
         unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
     };
 
@@ -147,7 +162,52 @@ namespace Monitoring
             << "},\"combat\":{\"farmingLessons\":" << state.farmingLessons
             << ",\"kills\":" << state.kills
             << ",\"bossAwakened\":" << (state.bossAwakened ? "true" : "false")
-            << ",\"bossDefeated\":" << (state.bossDefeated ? "true" : "false") << "},\"npcs\":[";
+            << ",\"bossDefeated\":" << (state.bossDefeated ? "true" : "false")
+            << "},\"skills\":{\"mana\":" << state.playerMana
+            << ",\"wardRemaining\":" << state.wardRemaining << ",\"ranks\":[" << state.skillRanks[0]
+            << ',' << state.skillRanks[1] << ',' << state.skillRanks[2] << "],\"cooldowns\":["
+            << state.skillCooldowns[0] << ',' << state.skillCooldowns[1] << ','
+            << state.skillCooldowns[2] << "]},\"quests\":[";
+        bool firstQuest = true;
+        for (const auto& quest : state.quests)
+        {
+            if (!firstQuest)
+            {
+                out << ',';
+            }
+            firstQuest = false;
+            out << "{\"id\":";
+            String(out, quest.id);
+            out << ",\"title\":";
+            String(out, quest.title);
+            out << ",\"status\":";
+            String(out, quest.status);
+            out << ",\"reward\":";
+            String(out, quest.reward);
+            out << ",\"destination\":";
+            String(out, quest.destination);
+            out << ",\"tracked\":" << (quest.tracked ? "true" : "false")
+                << ",\"choice\":" << quest.choice << ",\"counts\":[";
+            for (std::size_t i = 0; i < quest.counts.size(); ++i)
+            {
+                if (i)
+                {
+                    out << ',';
+                }
+                out << quest.counts[i];
+            }
+            out << "],\"targets\":[";
+            for (std::size_t i = 0; i < quest.targets.size(); ++i)
+            {
+                if (i)
+                {
+                    out << ',';
+                }
+                out << quest.targets[i];
+            }
+            out << "]}";
+        }
+        out << "],\"npcs\":[";
         bool first = true;
         for (const auto& npc : state.npcs)
         {
@@ -180,6 +240,9 @@ namespace Monitoring
             String(out, npc.locationVillageId);
             out << ",\"homeX\":" << npc.homeX << ",\"homeY\":" << npc.homeY
                 << ",\"knownVillages\":" << npc.knownVillages;
+            out << ",\"playerRelation\":" << npc.playerRelation << ",\"playerStanding\":";
+            String(out, npc.playerStanding);
+            out << ",\"talkingToPlayer\":" << (npc.talkingToPlayer ? "true" : "false");
             out << ",\"chunkX\":" << npc.chunkX << ",\"chunkY\":" << npc.chunkY
                 << ",\"x\":" << npc.x << ",\"y\":" << npc.y
 

@@ -103,7 +103,8 @@ namespace
             world.Save();
             if (!world.FlushSave())
             {
-                std::cerr << "[Save] Final snapshot write failed. Check save status and free disk space.\n";
+                std::cerr << "[Save] Final snapshot write failed. Check save status and free disk "
+                             "space.\n";
             }
         }
 
@@ -230,16 +231,55 @@ namespace
     {
         if (!keys[key])
         {
+            keys[key] = true;
             if (key == GLFW_KEY_ESCAPE)
             {
-                glfwSetWindowShouldClose(window, GLFW_TRUE);
+                if (!world.CloseRpg())
+                {
+                    glfwSetWindowShouldClose(window, GLFW_TRUE);
+                }
 
+                return;
+            }
+
+            if (key == GLFW_KEY_I || key == GLFW_KEY_L || key == GLFW_KEY_C || key == GLFW_KEY_B ||
+                key == GLFW_KEY_K)
+            {
+                world.ToggleRpg(key == GLFW_KEY_I   ? RpgMenu::Page::Inventory
+                                : key == GLFW_KEY_L ? RpgMenu::Page::Journal
+                                : key == GLFW_KEY_C ? RpgMenu::Page::Crafting
+                                : key == GLFW_KEY_B ? RpgMenu::Page::Shop
+                                                    : RpgMenu::Page::Skills);
+                return;
+            }
+
+            if (world.RpgOpen())
+            {
+                if (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN)
+                {
+                    world.NavigateRpg(key == GLFW_KEY_UP ? -1 : 1);
+                }
+                else if (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)
+                {
+                    world.AdjustTradeQuantity(key == GLFW_KEY_LEFT ? -1 : 1);
+                }
+                else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+                {
+                    world.ActivateRpg();
+                }
                 return;
             }
 
             if (key == GLFW_KEY_G)
             {
                 world.ToggleGrid();
+            }
+
+            if (key == GLFW_KEY_Z || key == GLFW_KEY_X || key == GLFW_KEY_V)
+            {
+                world.UseSkill(key == GLFW_KEY_Z   ? PlayerSkills::Id::Bolt
+                               : key == GLFW_KEY_X ? PlayerSkills::Id::Ward
+                                                   : PlayerSkills::Id::Reclaim);
             }
 
             if (key == GLFW_KEY_Q)
@@ -384,8 +424,9 @@ namespace
         const auto now = Clock::now();
         const float elapsed = std::chrono::duration<float>(now - lastTick).count();
         lastTick = now;
-        const float dt = active ? (std::min)(elapsed, .05f) : 0.f;
-        const bool fast = active && (keys[GLFW_KEY_LEFT_SHIFT] || keys[GLFW_KEY_RIGHT_SHIFT]);
+        const bool playing = active && !world.RpgOpen();
+        const float dt = playing ? (std::min)(elapsed, .05f) : 0.f;
+        const bool fast = playing && (keys[GLFW_KEY_LEFT_SHIFT] || keys[GLFW_KEY_RIGHT_SHIFT]);
         // Background society keeps advancing; large suspend/debugger gaps are bounded.
         world.Update(dt, (keys[GLFW_KEY_D] ? 1.f : 0.f) - (keys[GLFW_KEY_A] ? 1.f : 0.f),
                      (keys[GLFW_KEY_S] ? 1.f : 0.f) - (keys[GLFW_KEY_W] ? 1.f : 0.f), fast,

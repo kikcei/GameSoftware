@@ -22,6 +22,7 @@
 #include "SaveWriter.h"
 #include "HuntingJourney.h"
 #include "RenderDiagnostics.h"
+#include "NpcRelationships.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -32,12 +33,25 @@ struct WorldPosition
 
 class LegacyState
 {
+    static constexpr int CurrentVersion = 13;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
     HANDLE lock = INVALID_HANDLE_VALUE;
     std::unique_ptr<SaveWriter> writer;
     std::uint64_t reportedAttempt = 0;
+
+    static int Version(const std::string& marker)
+    {
+        for (int version = 1; version <= CurrentVersion; ++version)
+        {
+            if (marker == "LEGACY_V" + std::to_string(version))
+            {
+                return version;
+            }
+        }
+        return 0;
+    }
 
     static bool Valid(const WorldPosition& p)
     {
@@ -90,6 +104,9 @@ public:
     std::string saveStatus = "저장 준비 전";
     LevelOneCombat combat;
     HuntingJourney journey;
+    RpgProgress rpg;
+    PlayerSkills skills;
+    NpcRelationships relationships;
     VillageSociety society;
     std::map<std::string, Models::Appearance> appearances;
 
@@ -169,19 +186,19 @@ public:
         std::set<Harvest> loadedHarvest;
         LevelOneCombat loadedCombat;
         HuntingJourney loadedJourney;
+        RpgProgress loadedRpg;
+        PlayerSkills loadedSkills;
+        NpcRelationships loadedRelationships;
         VillageSociety loadedSociety;
         std::map<std::string, Models::Appearance> loadedAppearances;
         std::string magic;
         unsigned seed = 0;
         std::size_t count = 0;
-        bool ok = static_cast<bool>(in >> magic >> seed) &&
-                  (magic == "LEGACY_V1" || magic == "LEGACY_V2" || magic == "LEGACY_V3" ||
-                   magic == "LEGACY_V4" || magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
-                   (magic == "LEGACY_V7" || magic == "LEGACY_V8")) &&
-                  seed == 20260908 && ReadPosition(in, loadedPlayer);
+        bool ok = static_cast<bool>(in >> magic >> seed);
+        const int version = Version(magic);
+        ok = ok && version != 0 && seed == 20260908 && ReadPosition(in, loadedPlayer);
 
-        if (ok && (magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
-                   (magic == "LEGACY_V7" || magic == "LEGACY_V8")))
+        if (ok && version >= 5)
         {
             ok = static_cast<bool>(in >> loadedMood) && loadedMood >= 0 && loadedMood <= 2;
         }
@@ -222,25 +239,38 @@ public:
             }
         }
 
-        if (ok && magic != "LEGACY_V1")
+        if (ok && version >= 2)
         {
             ok = loadedCombat.Read(in);
         }
 
-        if (ok && magic == "LEGACY_V8")
+        if (ok && version >= 8)
         {
             ok = loadedJourney.Read(in) && loadedCombat.Wilderness() == loadedJourney.Away() &&
                  loadedCombat.seed == loadedJourney.RegionSeed(loadedJourney.ActiveRegion());
         }
 
-        if (ok && (magic == "LEGACY_V3" || magic == "LEGACY_V4" || magic == "LEGACY_V5" ||
-                   magic == "LEGACY_V6" || (magic == "LEGACY_V7" || magic == "LEGACY_V8")))
+        if (ok && version >= 9)
+        {
+            ok = loadedRpg.Read(in, loadedCombat.level);
+        }
+
+        if (ok && version >= 12)
+        {
+            ok = loadedSkills.Read(in, loadedCombat.level);
+        }
+
+        if (ok && version >= 3)
         {
             ok = loadedSociety.Read(in);
         }
 
-        if (ok && (magic == "LEGACY_V4" || magic == "LEGACY_V5" || magic == "LEGACY_V6" ||
-                   (magic == "LEGACY_V7" || magic == "LEGACY_V8")))
+        if (ok && version >= 11)
+        {
+            ok = loadedRelationships.Read(in, loadedSociety, loadedRpg);
+        }
+
+        if (ok && version >= 4)
         {
             std::string marker;
             ok = static_cast<bool>(in >> marker >> count) && marker == "APPEARANCES_V1" &&
@@ -291,11 +321,15 @@ public:
         harvested = std::move(loadedHarvest);
         combat = std::move(loadedCombat);
         journey = std::move(loadedJourney);
+        rpg = std::move(loadedRpg);
+        skills = std::move(loadedSkills);
+        relationships = std::move(loadedRelationships);
+        combat.ConfigureBuild(rpg.Build());
+        combat.ConfigureSkills(skills);
         journey.Initialize(combat.seed);
         society = std::move(loadedSociety);
         appearances = std::move(loadedAppearances);
-        if (magic != "LEGACY_V5" && magic != "LEGACY_V6" && magic != "LEGACY_V7" &&
-            magic != "LEGACY_V8")
+        if (version < 5)
         {
             const auto previous = appearances.find("life/" + std::to_string(retiredCount));
             if (previous != appearances.end())
@@ -307,7 +341,7 @@ public:
                 it = it->first.compare(0, 5, "life/") == 0 ? appearances.erase(it) : std::next(it);
             }
         }
-        needsBackup = magic != "LEGACY_V8";
+        needsBackup = version != CurrentVersion;
         writable = true;
         saveStatus = "세계 저장 불러오기 완료";
     }
@@ -321,7 +355,7 @@ public:
 
         const auto start = std::chrono::steady_clock::now();
         std::ostringstream out;
-        out << std::setprecision(17) << "LEGACY_V8 20260908\n";
+        out << std::setprecision(17) << "LEGACY_V" << CurrentVersion << " 20260908\n";
         WritePosition(out, player);
         out << mood << '\n';
         out << harvested.size() << '\n';
@@ -333,7 +367,10 @@ public:
 
         combat.Write(out);
         journey.Write(out);
+        rpg.Write(out);
+        skills.Write(out);
         society.Write(out);
+        relationships.Write(out);
         out << "APPEARANCES_V1 " << appearances.size() << '\n';
         for (const auto& pair : appearances)
         {

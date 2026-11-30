@@ -185,7 +185,7 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "HUNTING_JOURNEY_V1 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first
+        out << "HUNTING_JOURNEY_V2 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first
             << ' ' << m_Active.second << ' ' << m_Completed << ' ' << m_Counted;
         for (const double value : m_Pending)
         {
@@ -200,16 +200,19 @@ public:
         std::string marker;
         if (!(in >> marker >> loaded.m_Initialized >> loaded.m_WorldSeed >> loaded.m_Active.first >>
               loaded.m_Active.second >> loaded.m_Completed >> loaded.m_Counted) ||
-            marker != "HUNTING_JOURNEY_V1" || !loaded.m_Initialized ||
-            loaded.m_Active.first < -200000000000LL || loaded.m_Active.first > 200000000000LL ||
-            loaded.m_Active.second < -200000000000LL || loaded.m_Active.second > 200000000000LL ||
+            (marker != "HUNTING_JOURNEY_V1" && marker != "HUNTING_JOURNEY_V2") ||
+            !loaded.m_Initialized || loaded.m_Active.first < -200000000000LL ||
+            loaded.m_Active.first > 200000000000LL || loaded.m_Active.second < -200000000000LL ||
+            loaded.m_Active.second > 200000000000LL ||
             (!loaded.Away() && loaded.m_Active != Key{0, 0}))
         {
             return false;
         }
-        for (double& value : loaded.m_Pending)
+        for (std::size_t i = 0; i < (marker == "HUNTING_JOURNEY_V1" ? 3u : 5u); ++i)
         {
-            if (!(in >> value) || !std::isfinite(value) || value < 0 || value > 1e100)
+            double& value = loaded.m_Pending[i];
+            if (!(in >> value) || !std::isfinite(value) || value < 0 || value > 1e100 ||
+                (i >= 3 && std::floor(value) != value))
             {
                 return false;
             }
@@ -254,7 +257,7 @@ private:
     unsigned m_WorldSeed = 0;
     Key m_Active{0, 0};
     std::uint64_t m_Completed = 0, m_Stamp = 0;
-    std::array<double, 3> m_Pending{{0, 0, 0}};
+    std::array<double, 5> m_Pending{{0, 0, 0, 0, 0}};
     std::string m_Intro;
     std::map<Key, CachedMap> m_Maps;
 };

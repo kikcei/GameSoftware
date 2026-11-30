@@ -6,7 +6,8 @@ const labels = {
   unknown:"정보 없음", calm:"평온", grieving:"슬픔", resolute:"결의", threatened:"위협받는 중", fearful:"공포", celebrating:"축제",
   unverified:"미확인 소문", confirmed:"확정 사건", dismissed:"기각됨", camp:"캠프", settlement:"정착지", region:"임시 구역", external:"외부 기록",
   session_started:"관측 시작", player_respawned:"플레이어 회복", mob_defeated:"몹 처치", boss_awakened:"보스 등장", boss_defeated:"보스 처치",
-  farming_lesson:"파밍 학습 완료", mood_changed:"기분 변경", crystal_gathered:"수정 채집", murder_rumor:"살인 소문", murder:"살인 사건",
+  farming_lesson:"파밍 학습 완료", mood_changed:"기분 변경", crystal_gathered:"수정 채집", herb_gathered:"약초 채집",
+  rpg_action:"성장·제작·의뢰", quest_completed:"의뢰 결과", quest_accepted:"의뢰 수락", quest_updated:"의뢰 진행", quest_ready:"의뢰 목표 달성", shop_trade:"상점 거래", npc_dialogue:"주민 대화", npc_relationship:"주민 관계 변화", skill_cast:"스킬 사용", skill_learned:"스킬 습득·강화", murder_rumor:"살인 소문", murder:"살인 사건",
   at_home:"집에서 휴식", to_square:"광장으로 이동", socializing:"교류 중", returning_home:"귀가 중", delivering_letter:"편지 배달 중", courier_return:"배달 후 귀환", migrating:"이사 중",
   resident:"주민", courier:"우편 배달부", letter_sent:"편지 발송", letter_delivered:"편지 도착", traveler_news:"여행자 소식 전달", village_news:"마을 소식", village_rumor:"마을 소문", migration_started:"이사 출발", migration_arrived:"이사 완료"
 };
@@ -38,13 +39,14 @@ function npcTable() {
   for(const n of result.rows) {
     const row=node("tr");
     const identity=node("td",n.name||n.id);identity.append(node("small",`${n.id} · ${label(n.role)}`));row.append(identity);
-    const statusCell=node("td");statusCell.append(badge(label(n.state),n.state==="to_square"||n.state==="migrating"?"live":""));row.append(statusCell);
+    const statusCell=node("td");statusCell.append(badge(n.talkingToPlayer?"플레이어와 대화":label(n.state),n.talkingToPlayer||n.state==="to_square"||n.state==="migrating"?"live":""));row.append(statusCell);
     row.append(node("td",`${label(n.mood)} / ${label(n.trait)}`));
     const residence=node("td",villageNames.get(n.villageId)||n.villageId||"마을 밖");
     if(n.destinationVillageId)residence.append(node("small",`목적지: ${villageNames.get(n.destinationVillageId)||n.destinationVillageId}`));row.append(residence);
     const home=node("td",n.homeId||"—");if(n.homeId)home.append(node("small",pos(n.homeX,n.homeY)));row.append(home);
     const position=node("td",pos(n.x,n.y));position.append(node("small",`청크 ${n.chunkX}, ${n.chunkY} · 경로 ${n.waypoint}`));row.append(position);
-    row.append(node("td",`소식을 아는 마을 ${num(n.knownVillages)} / 7`));
+    const knowledge=node("td",`소식을 아는 마을 ${num(n.knownVillages)} / 7`);
+    if(typeof n.playerRelation==="number")knowledge.append(node("small",`플레이어 관계 ${num(n.playerRelation)} · ${n.playerStanding||"보통"}`));row.append(knowledge);
     fragment.append(row);
   }
   if(!result.rows.length){const row=node("tr"),cell=node("td","표시할 NPC가 없습니다.","empty");cell.colSpan=7;row.append(cell);fragment.append(row);}
@@ -176,7 +178,7 @@ function render(data) {
   $("village-count").textContent=num(data.counts.villages).toLocaleString();$("area-count").textContent=`전체 관측 구역 ${data.villages.length.toLocaleString()}개`;
   $("event-count").textContent=data.events.length.toLocaleString();$("rumor-count").textContent=`미확인 소문 ${data.events.filter(e=>e.status==="unverified").length}건`;
   $("boss-state").textContent=data.combat.bossDefeated?"보스 처치 완료":data.combat.bossAwakened?"보스 등장":"보스 미등장";
-  $("player-position").textContent=`플레이어 ${pos(data.player.x,data.player.y)}`;$("session").textContent=`세션 ${data.sessionId} · #${data.sequence}`;
+  $("player-position").textContent=`플레이어 ${pos(data.player.x,data.player.y)}${data.skills?` · 마력 ${Math.floor(num(data.skills.mana))}/100`:""}`;$("session").textContent=`세션 ${data.sessionId} · #${data.sequence}`;
   villages();npcTable();eventList();communication();drawMap();
 }
 async function poll() {

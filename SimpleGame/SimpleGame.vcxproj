@@ -165,6 +165,14 @@
     <ClInclude Include="BossAttackTiming.h" />
     <ClInclude Include="SaveWriter.h" />
     <ClInclude Include="HuntingJourney.h" />
+    <ClInclude Include="RpgProgress.h" />
+    <ClInclude Include="RpgMenu.h" />
+    <ClInclude Include="VillageTrade.h" />
+    <ClInclude Include="NpcRelationships.h" />
+    <ClInclude Include="NpcDialogue.h" />
+    <ClInclude Include="PlayerSkills.h" />
+    <ClInclude Include="QuestCatalog.h" />
+    <ClInclude Include="QuestJournal.h" />
     <ClInclude Include="ModelRepository.h" />
     <ClInclude Include="ModelRenderer.h" />
     <ClInclude Include="SceneGraph.h" />

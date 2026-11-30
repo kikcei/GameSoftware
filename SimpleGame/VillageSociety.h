@@ -95,6 +95,40 @@ public:
     std::array<Knowledge, VillageCount> boards;
     unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
 
+    const Resident* FindResident(unsigned id) const
+    {
+        if (id < residents.size() && residents[id].id == id)
+        {
+            return &residents[id];
+        }
+        const auto found = std::find_if(residents.begin(), residents.end(),
+                                        [id](const Resident& resident)
+                                        {
+                                            return resident.id == id;
+                                        });
+        return found == residents.end() ? nullptr : &*found;
+    }
+
+    bool HoldDialogue(unsigned id)
+    {
+        if (!FindResident(id))
+        {
+            return false;
+        }
+        dialogueResident = static_cast<int>(id);
+        return true;
+    }
+
+    void ReleaseDialogue()
+    {
+        dialogueResident = -1;
+    }
+
+    bool InPlayerDialogue(unsigned id) const
+    {
+        return dialogueResident >= 0 && id == static_cast<unsigned>(dialogueResident);
+    }
+
     static Position Center(int village)
     {
         return {8.0 + village * CenterSpacing, static_cast<double>(StreetY)};
@@ -120,6 +154,10 @@ public:
 
     static std::string ResidentName(const Resident& resident)
     {
+        if (resident.id == 2)
+        {
+            return "약제사 에린";
+        }
         return "주민 " + std::to_string(resident.id + 1);
     }
 
@@ -380,6 +418,16 @@ public:
 
     static std::string Headline(const News& news)
     {
+        if (news.topic == 3)
+        {
+            return std::string("여행자가 영혼핵으로 주민의 치료를 도왔다는 소식") +
+                   (news.rumor ? " (미확인 소문)" : " (확인된 소식)");
+        }
+        if (news.topic == 4)
+        {
+            return std::string("여행자가 의뢰의 영혼핵으로 자신의 힘을 택했다는 소식") +
+                   (news.rumor ? " (미확인 소문)" : " (확인된 소식)");
+        }
         const char* topic = news.topic == 0
                                 ? "길의 안전 소식"
                                 : (news.topic == 1 ? "시장과 일자리 소식" : "주술 연구 소식");
@@ -427,6 +475,27 @@ public:
         initialized = true;
     }
 
+    void PlayerQuestOutcome(bool helped)
+    {
+        Initialize();
+        auto& news = boards[0][0];
+        news.version = ++newsVersion;
+        news.topic = helped ? 3 : 4;
+        news.rumor = false;
+        news.safety = (std::max)(0, (std::min)(100, news.safety + (helped ? 5 : -2)));
+        news.arcane = (std::min)(100, news.arcane + (helped ? 2 : 4));
+        for (auto& resident : residents)
+        {
+            if (resident.id == 2)
+            {
+                resident.known[0] = news;
+                break;
+            }
+        }
+        events.push_back(
+            {"village_news", std::string(Name(0)) + ": " + Headline(news), 0, -1, false});
+    }
+
     void Update(float dt)
     {
         if (!initialized || !std::isfinite(dt) || dt <= 0)
@@ -458,7 +527,7 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "VILLAGES_V2 " << newsVersion << ' ' << newsCursor << ' ' << accumulator << ' '
+        out << "VILLAGES_V3 " << newsVersion << ' ' << newsCursor << ' ' << accumulator << ' '
             << newsTimer << ' ' << gossipTimer << ' ' << lettersSent << ' ' << lettersDelivered
             << ' ' << conversations << ' ' << migrations << '\n';
         for (const auto& board : boards)
@@ -490,7 +559,7 @@ public:
         if (!(in >> marker >> loaded.newsVersion >> loaded.newsCursor >> loaded.accumulator >>
               loaded.newsTimer >> loaded.gossipTimer >> loaded.lettersSent >>
               loaded.lettersDelivered >> loaded.conversations >> loaded.migrations) ||
-            (marker != "VILLAGES_V1" && marker != "VILLAGES_V2") ||
+            (marker != "VILLAGES_V1" && marker != "VILLAGES_V2" && marker != "VILLAGES_V3") ||
             loaded.newsVersion < VillageCount || !Timer(loaded.accumulator, .25) ||
             !Timer(loaded.newsTimer, 30) || !Timer(loaded.gossipTimer, 3) ||
             loaded.lettersDelivered > loaded.lettersSent)
@@ -616,6 +685,7 @@ private:
     unsigned newsVersion = 0, newsCursor = 0;
     double accumulator = 0, newsTimer = 0, gossipTimer = 0;
     std::vector<Event> events;
+    int dialogueResident = -1; // Transient: loading never leaves a resident held by a closed menu.
 
     static int WardLot(int index)
     {
@@ -689,7 +759,7 @@ private:
                   news.rumor) ||
                 news.version > version || news.safety < 0 || news.safety > 100 || news.trade < 0 ||
                 news.trade > 100 || news.arcane < 0 || news.arcane > 100 || news.topic < 0 ||
-                news.topic > 2)
+                news.topic > 4)
             {
                 return false;
             }
@@ -983,6 +1053,10 @@ private:
         }
         for (auto& resident : residents)
         {
+            if (InPlayerDialogue(resident.id))
+            {
+                continue;
+            }
             resident.decision = (std::max)(0.0, resident.decision - dt);
             resident.wait = (std::max)(0.0, resident.wait - dt);
             if (resident.state == State::Home && resident.wait <= 0)
@@ -1034,7 +1108,7 @@ private:
     {
         for (auto& resident : residents)
         {
-            if (resident.route.empty())
+            if (InPlayerDialogue(resident.id) || resident.route.empty())
             {
                 continue;
             }
