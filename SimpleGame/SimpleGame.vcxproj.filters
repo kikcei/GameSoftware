@@ -32,6 +32,7 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Actor.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="BoundedCache.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelMath.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelAsset.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelAppearance.h"><Filter>헤더 파일</Filter></ClInclude>

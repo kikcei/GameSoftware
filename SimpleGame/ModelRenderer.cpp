@@ -2,6 +2,7 @@
 #include "ModelRenderer.h"
 #include "ShaderLoader.h"
 #include "RenderDiagnostics.h"
+#include "BoundedCache.h"
 #include <cstddef>
 #include <map>
 #include <set>
@@ -50,7 +51,8 @@ namespace Models
         std::size_t colorRevision = 0, instanceCapacity = 0;
         std::map<MeshKey, std::unique_ptr<GpuMesh>> gpuMeshes;
         std::map<MeshKey, std::vector<Instance>> batches;
-        std::map<PoseKey, Pose> sourcePoses;
+        BoundedCache<PoseKey, Pose> sourcePoses{256, 8 * 1024 * 1024};
+        BoundedCache<PoseKey, std::vector<Matrix>> palettes{512, 8 * 1024 * 1024};
         std::map<PoseKey, int> poseOffsets;
         std::vector<Matrix> matrices;
         std::vector<Instance> upload;
@@ -204,26 +206,38 @@ namespace Models
                 ++stats.poseCacheHits;
                 return found->second;
             }
-            auto sourceKey = key;
-            std::get<0>(sourceKey) = std::get<1>(sourceKey);
-            auto source = sourcePoses.find(sourceKey);
-            if (source == sourcePoses.end())
+            const auto* palette = palettes.Find(key);
+            if (palette)
             {
-                sample.time = frame(sample.time) / 30.0;
-                sample.previousTime = frame(sample.previousTime) / 30.0;
-                sample.blend = blend / 30.f;
-                source =
-                    sourcePoses.emplace(sourceKey, Evaluate(*selection.animationSource, sample))
-                        .first;
-                ++stats.poseEvaluations;
+                ++stats.persistentPoseHits;
+                ++stats.poseCacheHits;
             }
-            auto palette = Palette(*selection.asset, source->second, selection.sharedBinding);
-            if ((matrices.size() + palette.size()) * 4 > static_cast<std::size_t>(maximumTexels))
+            else
+            {
+                auto sourceKey = key;
+                std::get<0>(sourceKey) = std::get<1>(sourceKey);
+                const auto* source = sourcePoses.Find(sourceKey);
+                if (!source)
+                {
+                    sample.time = frame(sample.time) / 30.0;
+                    sample.previousTime = frame(sample.previousTime) / 30.0;
+                    sample.blend = blend / 30.f;
+                    auto pose = Evaluate(*selection.animationSource, sample);
+                    const auto bytes = pose.globals.capacity() * sizeof(Matrix);
+                    source = &sourcePoses.Store(sourceKey, std::move(pose), bytes);
+                    ++stats.poseEvaluations;
+                }
+                auto calculated = Palette(*selection.asset, *source, selection.sharedBinding);
+                const auto bytes = calculated.capacity() * sizeof(Matrix);
+                palette = &palettes.Store(key, std::move(calculated), bytes);
+                ++stats.paletteBuilds;
+            }
+            if ((matrices.size() + palette->size()) * 4 > static_cast<std::size_t>(maximumTexels))
             {
                 throw std::runtime_error("Per-frame joint texture buffer capacity exceeded");
             }
             const int offset = static_cast<int>(matrices.size());
-            matrices.insert(matrices.end(), palette.begin(), palette.end());
+            matrices.insert(matrices.end(), palette->begin(), palette->end());
             poseOffsets.emplace(key, offset);
             return offset;
         }
@@ -334,6 +348,10 @@ namespace Models
         impl->viewport = glGetUniformLocation(impl->program, "viewport");
         impl->linear = glGetUniformLocation(impl->program, "linearScene");
         impl->meterScale = glGetUniformLocation(impl->program, "metersPerTile");
+        glUseProgram(impl->program);
+        glUniform1i(glGetUniformLocation(impl->program, "jointMatrices"), 0);
+        glUniform1i(glGetUniformLocation(impl->program, "materialPalettes"), 1);
+        glUseProgram(0);
         glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &impl->maximumTexels);
         glGenBuffers(1, &impl->instances);
         glGenBuffers(1, &impl->poseBuffer);
@@ -400,7 +418,9 @@ namespace Models
 
     RenderStats ModelRenderer::Stats() const
     {
-        return impl->stats;
+        auto result = impl->stats;
+        result.poseCacheBytes = impl->sourcePoses.Bytes() + impl->palettes.Bytes();
+        return result;
     }
 
     void ModelRenderer::Begin()
@@ -410,7 +430,6 @@ namespace Models
         {
             batch.second.clear();
         }
-        impl->sourcePoses.clear();
         impl->poseOffsets.clear();
         impl->matrices.clear();
         impl->upload.clear();
@@ -549,8 +568,6 @@ namespace Models
         glUniform2f(impl->viewport, static_cast<float>(width), static_cast<float>(height));
         glUniform1i(impl->linear, hdr ? 1 : 0);
         glUniform1f(impl->meterScale, impl->assets.MetersPerTile());
-        glUniform1i(glGetUniformLocation(impl->program, "jointMatrices"), 0);
-        glUniform1i(glGetUniformLocation(impl->program, "materialPalettes"), 1);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_BUFFER, impl->colorTexture);
         std::size_t first = 0;

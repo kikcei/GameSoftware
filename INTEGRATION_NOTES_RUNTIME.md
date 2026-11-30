@@ -195,3 +195,46 @@ dev의 기존 RPG 변경을 보존하면서 상점의 판매→동전→구매 �
 정적 검토: 여섯 에린 상태 변환, 기존 보상 비중복, 준비/보고/다음 시작, 지갑 한도와 XP/동전 단일 스냅샷,
 목표별 이벤트/스킬·처치 델타·지역/사망 유지, 선택·추적·메뉴/미니맵 연결 및 프로젝트 등록/서식/diff.
 빌드·테스트·게임 실행과 실제 동선/밸런스/화면/FPS 검증은 사용자 담당이다. 수치·명칭은 시제품이다.
+
+## 2026-12-01 Visual Studio 연쇄 컴파일 오류 수정
+
+- 사용자가 생성한 SimpleGame/Debug/SimpleGame.log에서 첫 오류는 RpgMenu.h(228)의 C2513이었다.
+  같은 로그의 오류 90개는 모두 RpgMenu.h에 보고되었으며 이 수치는 재빌드 후 오류 수가 아니다.
+- SimpleGame.cpp가 Windows.h를 먼저 포함하고 Windows SDK minwindef.h가 near를 빈 매크로로 정의한다.
+  대화 옵션의 const bool near 선언에서 변수명이 사라져 뒤의 조건식·초기화 목록까지 연쇄 구문 오류가 발생했다.
+- 지역 변수와 모든 참조를 speakerInRange로 변경했다. Windows 매크로나 시스템 헤더는 변경하지 않았다.
+  프로젝트 소유 코드에서 동일한 매크로 이름의 식별자가 남지 않았는지 정적으로 확인했다.
+- clang-format --dry-run --Werror와 git diff --check를 통과했다.
+  빌드·테스트·게임 실행은 수행하지 않았다. 사용자가 재빌드 후 남는 오류와 NPC 대화 동작을 확인한다.
+
+## 2026-12-01 60 FPS 목표 성능 개선
+
+- 사용자의 최신 Debug/Logs/render-2026-12-1-0-6-17-16336 로그를 읽었다.
+  focused=1/resumed=0/elapsed_ms>=3000인 926행의 cpu_draw_ms 평균16.76/p95 22.38,
+  world_ms 평균8.85, prepare_ms 2.60, ui_ms 3.21이었다. save_snapshot_ms는 약270.55ms다.
+  이 수치는 수정 전 기존 로그이며 신규 실행이나 수정 후 결과가 아니다.
+- BoundedCache.h가 항목 수/추정 payload 바이트로 제한한 LRU를 공용 제공한다.
+  ModelRenderer.PoseOffset은 원본 포즈와 팔레트를 프레임 간 재사용하고,
+  GPU 오프셋은 매 프레임 초기화한다. 기존30Hz 샘플·전환/루프/루트/점프 키를 유지한다.
+  캐시 적중/팔레트 생성/바이트를 CSV에 추가하여 재사용 효과와 비용을 구분한다.
+- FontAtlas.Layout/Fit은 문자열 변환·글자별 폭/배치·말줄임을 캐싱한다.
+  Renderer.Text는 위치/색 변환만 적용한다. 씬은 고유 order가 있는 비교를 유지해
+  stable_sort를 sort로 바꾸고 프레임별 정렬 임시 할당을 줄인다.
+- LegacyState.SaveSnapshot은 게임 상태를 값으로 캡처하고 SaveWriter에 순수 직렬화 작업을 넘긴다.
+  작업은 live state를 읽지 않는다. HuntingJourney.SnapshotForSave는 저장 필드만 복사한다.
+  저장 포맷/정밀도/백업/최신 대기 요청 교체/재시도/종료 시 최종 시도는 유지한다.
+  직렬화와 이전 캡처 해제는 writer mutex 밖에서 수행한다.
+  save_capture_ms와 serialize_ms/save_write_ms로 복사·문자열 생성·파일 쓰기를 구분한다.
+- PostProcessing/ModelRenderer의 glGetUniformLocation과 고정 sampler 설정을 초기화로 옮긴다.
+  후처리 필터 프로그램/threshold는 한 Composite에 한 번 설정하며 화면 효과를 유지한다.
+- 기본 VSync=0/60 FPS 소프트웨어 제한. FrameDeadlineWaiter가 고해상도 타이머와 입력 대기로
+  남은 마감 시간만 기다린다. 일반 타이머/GLFW 대기 fallback을 제공하고 실제 선택을 기록한다.
+  명시적 --vsync=1은 주사율 동기화로 기존처럼 별도 소프트웨어 제한을 사용하지 않는다.
+- CSV 스키마6, 콘솔 요약 유지, 프로젝트/필터 등록과 두 실행 안내를 갱신했다.
+  성능_개선_60FPS_리포트.txt에 기존 측정/원인/수정/사용자 확인 방법과 남은 후보를 기록한다.
+
+정적 검토 항목: 캐시 키/유효기간/메모리 제한, 저장 스트림 토큰·블록/스냅샷 소유권·스레드 경계,
+요청 교체/실패 재시도/종료, 타이머 해제·입력·포커스/최소화, CSV 열/프로젝트/서식/diff.
+저장 출력 구문의 토큰250개가 기존과 일치하고 CSV 헤더/출력49열 및 프로젝트/필터 등록을 확인했다.
+clang-format --dry-run --Werror와 실제 dev의 git diff --check를 통과했다.
+빌드·테스트·게임 실행과 변경 후 FPS 측정은 수행하지 않는다. 실제60 FPS 유지 여부는 사용자 확인이다.

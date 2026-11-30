@@ -88,6 +88,28 @@ bool PostProcessing::Initialize(int w, int h)
 {
     filterProgram = ShaderLoader::LoadProgram(L"Fullscreen.vs", L"BloomFilter.fs");
     compositeProgram = ShaderLoader::LoadProgram(L"Fullscreen.vs", L"Composite.fs");
+    if (filterProgram)
+    {
+        directionUniform = glGetUniformLocation(filterProgram, "direction");
+        extractUniform = glGetUniformLocation(filterProgram, "extractBright");
+        thresholdUniform = glGetUniformLocation(filterProgram, "threshold");
+        glUseProgram(filterProgram);
+        glUniform1i(glGetUniformLocation(filterProgram, "sourceImage"), 0);
+    }
+    if (compositeProgram)
+    {
+        exposureUniform = glGetUniformLocation(compositeProgram, "exposure");
+        bloomUniform = glGetUniformLocation(compositeProgram, "bloomStrength");
+        vignetteUniform = glGetUniformLocation(compositeProgram, "vignetteStrength");
+        edgeBlurUniform = glGetUniformLocation(compositeProgram, "edgeBlurStrength");
+        glUseProgram(compositeProgram);
+        const char* samplers[] = {"sceneImage", "bloomImage", "softImage"};
+        for (int i = 0; i < 3; ++i)
+        {
+            glUniform1i(glGetUniformLocation(compositeProgram, samplers[i]), i);
+        }
+    }
+    glUseProgram(0);
     glGenVertexArrays(1, &fullscreenVao);
     Resize(w, h);
 
@@ -169,13 +191,10 @@ void PostProcessing::Filter(GLuint source, Target& destination, float dx, float 
 {
     glBindFramebuffer(GL_FRAMEBUFFER, destination.fbo);
     glViewport(0, 0, halfWidth, halfHeight);
-    glUseProgram(filterProgram);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, source);
-    glUniform1i(glGetUniformLocation(filterProgram, "sourceImage"), 0);
-    glUniform2f(glGetUniformLocation(filterProgram, "direction"), dx, dy);
-    glUniform1i(glGetUniformLocation(filterProgram, "extractBright"), extract ? 1 : 0);
-    glUniform1f(glGetUniformLocation(filterProgram, "threshold"), settings.bloomThreshold);
+    glUniform2f(directionUniform, dx, dy);
+    glUniform1i(extractUniform, extract ? 1 : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     ++drawCalls;
 }
@@ -190,6 +209,8 @@ void PostProcessing::Composite()
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glBindVertexArray(fullscreenVao);
+    glUseProgram(filterProgram);
+    glUniform1f(thresholdUniform, settings.bloomThreshold);
 
     if (settings.bloom)
     {
@@ -216,22 +237,17 @@ void PostProcessing::Composite()
     glUseProgram(compositeProgram);
     GLuint textures[] = {scene.texture, settings.bloom ? bloom[0].texture : scene.texture,
                          settings.edgeBlur ? softened[1].texture : scene.texture};
-    const char* samplers[] = {"sceneImage", "bloomImage", "softImage"};
 
     for (int i = 0; i < 3; ++i)
     {
         glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, textures[i]);
-        glUniform1i(glGetUniformLocation(compositeProgram, samplers[i]), i);
     }
 
-    glUniform1f(glGetUniformLocation(compositeProgram, "exposure"), settings.exposure);
-    glUniform1f(glGetUniformLocation(compositeProgram, "bloomStrength"),
-                settings.bloom ? settings.bloomStrength : 0);
-    glUniform1f(glGetUniformLocation(compositeProgram, "vignetteStrength"),
-                settings.vignette ? settings.vignetteStrength : 0);
-    glUniform1f(glGetUniformLocation(compositeProgram, "edgeBlurStrength"),
-                settings.edgeBlur ? settings.edgeBlurStrength : 0);
+    glUniform1f(exposureUniform, settings.exposure);
+    glUniform1f(bloomUniform, settings.bloom ? settings.bloomStrength : 0);
+    glUniform1f(vignetteUniform, settings.vignette ? settings.vignetteStrength : 0);
+    glUniform1f(edgeBlurUniform, settings.edgeBlur ? settings.edgeBlurStrength : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     ++drawCalls;
 

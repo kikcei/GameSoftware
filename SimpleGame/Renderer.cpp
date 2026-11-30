@@ -309,23 +309,22 @@ void Renderer::Text(float x, float y, const char* text, Color t)
     // The legacy bitmap path split shape batches here. Keep that estimate while
     // submitting cached glyph quads in the same ordered batch as other UI shapes.
     previousMesh = Mesh::Count;
-    const auto decoded = FontAtlas::Decode(text);
+    const auto& layout = font.Layout(text);
     constexpr float uvSize = static_cast<float>(FontAtlas::CellSize) / FontAtlas::TextureSize;
-    for (const wchar_t character : decoded)
+    for (const auto& placed : layout.glyphs)
     {
-        const auto& glyph = font.Get(character);
+        const auto& glyph = placed.glyph;
         if (glyph.visible)
         {
-            const float left = x - FontAtlas::Padding;
+            const float left = x + placed.x - FontAtlas::Padding;
             const float top = y - font.Ascent() - FontAtlas::Padding;
             Queue(Mesh::Text, {left, top}, {left + FontAtlas::CellSize, top},
                   {left + FontAtlas::CellSize, top + FontAtlas::CellSize},
                   {left, top + FontAtlas::CellSize}, t);
             instances.back().uv = {glyph.u, glyph.v, glyph.u + uvSize, glyph.v + uvSize};
         }
-        x += glyph.advance;
-        ++frameStats.bitmapCharacters;
     }
+    frameStats.bitmapCharacters += layout.characters.size();
 }
 
 std::string Renderer::FitText(const std::string& text, float available)

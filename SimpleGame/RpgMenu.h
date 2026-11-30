@@ -225,8 +225,8 @@ public:
             const auto& resident = *context.speaker;
             const auto& relations = *context.relations;
             const auto memory = relations.Get(resident.id);
-            const bool near = context.nearSpeaker;
-            const std::string prefix = near ? "" : "상대에게 다시 접근해야 합니다. ";
+            const bool speakerInRange = context.nearSpeaker;
+            const std::string prefix = speakerInRange ? "" : "상대에게 다시 접근해야 합니다. ";
             const std::string belief =
                 memory.belief ? "이미 이 주민에게 입장을 밝혔습니다."
                               : "이 주민에게 한 번만 답할 수 있으며 선택은 기억됩니다. ";
@@ -246,25 +246,26 @@ public:
                                         : "첫 인사 관계 +2. ") +
                      NpcDialogue::Opening(resident, relations, rpg) + " " +
                      NpcDialogue::ChoiceMemory(resident, relations, rpg),
-                 near},
-                {Action::NpcWork, "일과 성향 묻기", prefix + NpcDialogue::Work(resident), near},
+                 speakerInRange},
+                {Action::NpcWork, "일과 성향 묻기", prefix + NpcDialogue::Work(resident),
+                 speakerInRange},
                 {Action::NpcNews, "전해 들은 마을 소식 묻기",
                  prefix + NpcDialogue::News(resident, relations, rpg),
-                 near && relations.Score(resident, rpg) > -5},
+                 speakerInRange && relations.Score(resident, rpg) > -5},
                 {Action::NpcDuty, "입장: 힘은 이웃을 위해 써야 한다",
                  prefix + belief + "관계 변화 " +
                      std::to_string(NpcRelationships::BeliefEffect(resident.personality, 1)),
-                 near && !memory.belief, true},
+                 speakerInRange && !memory.belief, true},
                 {Action::NpcPower, "입장: 힘의 쓰임은 스스로 정한다",
                  prefix + belief + "관계 변화 " +
                      std::to_string(NpcRelationships::BeliefEffect(resident.personality, 2)),
-                 near && !memory.belief, true},
+                 speakerInRange && !memory.belief, true},
                 {Action::NpcGift, "관심 있는 재료 선물하기", prefix + gift,
-                 near && relations.CanGive(resident, rpg)}};
+                 speakerInRange && relations.CanGive(resident, rpg)}};
             if (resident.id == RpgProgress::GiverId)
             {
-                result.push_back(
-                    {Action::NpcQuest, "에린의 치료 의뢰 확인", prefix + rpg.Objective(), near});
+                result.push_back({Action::NpcQuest, "에린의 치료 의뢰 확인",
+                                  prefix + rpg.Objective(), speakerInRange});
             }
             return result;
         }

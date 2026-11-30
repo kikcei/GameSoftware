@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -15,11 +16,14 @@ class SaveWriter
 {
 public:
 
+    using Snapshot = std::function<std::string()>;
+
     struct Status
     {
         std::uint64_t requested = 0, committed = 0, attempts = 0;
         bool failed = false;
         double writeMilliseconds = 0;
+        double serializeMilliseconds = 0;
     };
 
     SaveWriter(std::wstring path, bool backup) : m_Path(std::move(path)), m_Backup(backup)
@@ -36,14 +40,19 @@ public:
         Finish();
     }
 
-    bool Submit(std::string snapshot)
+    bool Submit(Snapshot snapshot)
     {
+        if (!snapshot)
+        {
+            return false;
+        }
         std::lock_guard<std::mutex> guard(m_Mutex);
         if (m_Stopping)
         {
             return false;
         }
-        m_Latest = std::move(snapshot);
+        // Move the replaced job into the parameter so its data is destroyed after the lock.
+        m_Latest.swap(snapshot);
         ++m_Status.requested;
         m_Changed.notify_one();
         return true;
@@ -69,18 +78,8 @@ public:
         if (m_Status.committed != m_Status.requested)
         {
             // Shutdown may block. Make one final attempt with the most recent complete snapshot.
-            const auto start = std::chrono::steady_clock::now();
-            try
-            {
-                m_Status.failed = !Write(m_Latest);
-            }
-            catch (...)
-            {
-                m_Status.failed = true;
-            }
-            m_Status.writeMilliseconds =
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                    .count();
+            m_Status.failed =
+                !Attempt(m_Latest, m_Status.serializeMilliseconds, m_Status.writeMilliseconds);
             ++m_Status.attempts;
             if (!m_Status.failed)
             {
@@ -97,8 +96,41 @@ private:
     std::mutex m_Mutex;
     std::condition_variable m_Changed;
     std::thread m_Worker;
-    std::string m_Latest;
+    Snapshot m_Latest;
     Status m_Status;
+
+    bool Attempt(const Snapshot& snapshot, double& serializeMs, double& writeMs)
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto start = Clock::now();
+        auto serialized = start;
+        bool writing = false;
+        serializeMs = writeMs = 0;
+        try
+        {
+            const auto bytes = snapshot();
+            serialized = Clock::now();
+            serializeMs = std::chrono::duration<double, std::milli>(serialized - start).count();
+            writing = true;
+            const bool success = Write(bytes);
+            writeMs = std::chrono::duration<double, std::milli>(Clock::now() - serialized).count();
+            return success;
+        }
+        catch (...)
+        {
+            if (writing)
+            {
+                writeMs =
+                    std::chrono::duration<double, std::milli>(Clock::now() - serialized).count();
+            }
+            else
+            {
+                serializeMs =
+                    std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+            }
+            return false;
+        }
+    }
 
     bool Write(const std::string& snapshot)
     {
@@ -137,30 +169,24 @@ private:
                 break;
             }
             const auto generation = m_Status.requested;
-            const auto snapshot = m_Latest;
+            auto snapshot = m_Latest;
             guard.unlock();
-            const auto start = std::chrono::steady_clock::now();
-            bool success = false;
-            try
-            {
-                success = Write(snapshot);
-            }
-            catch (...)
-            {
-                success = false;
-            }
-            const double milliseconds =
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                    .count();
+            double serializeMs = 0, writeMs = 0;
+            const bool success = Attempt(snapshot, serializeMs, writeMs);
             guard.lock();
             ++m_Status.attempts;
             m_Status.failed = !success;
-            m_Status.writeMilliseconds = milliseconds;
+            m_Status.writeMilliseconds = writeMs;
+            m_Status.serializeMilliseconds = serializeMs;
             if (success)
             {
                 m_Status.committed = generation;
             }
-            else
+            // Releasing a large captured state must not block the game thread's Poll/Submit.
+            guard.unlock();
+            snapshot = Snapshot();
+            guard.lock();
+            if (!success)
             {
                 // A newer request replaces a failed snapshot. Otherwise retry without busy-waiting.
                 m_Changed.wait_for(guard, std::chrono::seconds(2),

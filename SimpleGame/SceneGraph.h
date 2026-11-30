@@ -160,24 +160,26 @@ public:
         drawList.clear();
         interfaceList.clear();
         Collect(*Find("root"), ActorTransform(), true);
-        std::stable_sort(drawList.begin(), drawList.end(),
-                         [](const Actor* a, const Actor* b)
-                         {
-                             if (a->layer != b->layer)
-                             {
-                                 return a->layer < b->layer;
-                             }
-                             if (a->layer == ActorLayer::Object)
-                             {
-                                 double depthA = a->world.x + a->world.y;
-                                 double depthB = b->world.x + b->world.y;
-                                 if (depthA != depthB)
-                                 {
-                                     return depthA < depthB;
-                                 }
-                             }
-                             return a->order < b->order;
-                         });
+        // Actor creation order is unique, so the comparator already provides every tie-break.
+        // In-place sorting avoids stable_sort's temporary allocation on every frame.
+        std::sort(drawList.begin(), drawList.end(),
+                  [](const Actor* a, const Actor* b)
+                  {
+                      if (a->layer != b->layer)
+                      {
+                          return a->layer < b->layer;
+                      }
+                      if (a->layer == ActorLayer::Object)
+                      {
+                          double depthA = a->world.x + a->world.y;
+                          double depthB = b->world.x + b->world.y;
+                          if (depthA != depthB)
+                          {
+                              return depthA < depthB;
+                          }
+                      }
+                      return a->order < b->order;
+                  });
 
         std::sort(interfaceList.begin(), interfaceList.end(),
                   [](const Actor* a, const Actor* b)

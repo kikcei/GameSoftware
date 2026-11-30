@@ -42,6 +42,8 @@ private:
 
     Target scene, bloom[2], softened[2];
     GLuint filterProgram = 0, compositeProgram = 0, fullscreenVao = 0;
+    GLint directionUniform = -1, extractUniform = -1, thresholdUniform = -1;
+    GLint exposureUniform = -1, bloomUniform = -1, vignetteUniform = -1, edgeBlurUniform = -1;
     unsigned drawCalls = 0;
     bool ready = false;
     int width = 1, height = 1, halfWidth = 1, halfHeight = 1;

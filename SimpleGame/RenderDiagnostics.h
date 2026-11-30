@@ -101,11 +101,14 @@ private:
         {
             std::cerr << "[Profile] Could not open all log files.\n";
         }
-        Event("schema=5 renderer=quad-font-skinned-model-v4 framework=GLFW "
+        Event("schema=6 renderer=quad-font-skinned-model-v5 framework=GLFW "
               "frame_csv=4_rotating_segments_of_8MiB "
               "CPU_times_not_GPU bitmap_chars=unicode_characters instances_include_glyphs "
               "upload_bytes_include_glyph_and_model_cache model_instances_count_parts "
-              "legacy_estimate_includes_unbatched_model_instances");
+              "legacy_estimate_includes_unbatched_model_instances "
+              "pose_cache_hits_include_cross_frame_palettes "
+              "pose_cache_bytes=retained_matrix_payload_excluding_key_allocator_overhead "
+              "cpu_frame_ms=event_plus_update_plus_draw_excludes_swap_wait_and_log");
     }
 
     void OpenFrames()
@@ -118,7 +121,9 @@ private:
                   "upload_bytes,buffer_growths,max_batch,bitmap_chars,hdr,bloom,edge_blur,"
                   "model_calls,model_instances,model_triangles,model_mesh_uploads,"
                   "model_pose_evaluations,model_pose_cache_hits,model_upload_bytes,"
-                  "event_ms,update_ms,wait_ms,target_fps,vsync,focused,resumed\n";
+                  "event_ms,update_ms,wait_ms,target_fps,vsync,focused,resumed,"
+                  "model_persistent_pose_hits,model_palette_builds,model_pose_cache_bytes,"
+                  "cpu_frame_ms\n";
         fileBytes = 0;
     }
 

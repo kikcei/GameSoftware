@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include "SaveWriter.h"
 #include "HuntingJourney.h"
 #include "RenderDiagnostics.h"
@@ -346,6 +347,69 @@ public:
         saveStatus = "세계 저장 불러오기 완료";
     }
 
+private:
+
+    // Captured on the game thread. The writer owns these copies and never reads live state.
+    struct SaveSnapshot
+    {
+        WorldPosition player;
+        int mood;
+        std::set<Harvest> harvested;
+        LevelOneCombat combat;
+        HuntingJourney journey;
+        RpgProgress rpg;
+        PlayerSkills skills;
+        VillageSociety society;
+        NpcRelationships relationships;
+        std::map<std::string, Models::Appearance> appearances;
+
+        explicit SaveSnapshot(const LegacyState& state)
+            : player(state.player), mood(state.mood), harvested(state.harvested),
+              combat(state.combat), journey(state.journey.SnapshotForSave()), rpg(state.rpg),
+              skills(state.skills), society(state.society), relationships(state.relationships),
+              appearances(state.appearances)
+        {
+        }
+
+        std::string Serialize() const
+        {
+            std::ostringstream out;
+            out << std::setprecision(17) << "LEGACY_V" << CurrentVersion << " 20260908\n";
+            WritePosition(out, player);
+            out << mood << '\n';
+            out << harvested.size() << '\n';
+            for (const auto& h : harvested)
+            {
+                out << std::get<0>(h) << ' ' << std::get<1>(h) << ' ' << std::get<2>(h) << '\n';
+            }
+            combat.Write(out);
+            journey.Write(out);
+            rpg.Write(out);
+            skills.Write(out);
+            society.Write(out);
+            relationships.Write(out);
+            out << "APPEARANCES_V1 " << appearances.size() << '\n';
+            for (const auto& pair : appearances)
+            {
+                out << std::quoted(pair.first) << ' ' << std::quoted(pair.second.catalogVersion)
+                    << ' ' << pair.second.palette;
+                for (const int part : pair.second.parts)
+                {
+                    out << ' ' << part;
+                }
+                out << '\n';
+            }
+            out << "END\n";
+            if (!out)
+            {
+                throw std::runtime_error("Save snapshot serialization failed");
+            }
+            return out.str();
+        }
+    };
+
+public:
+
     bool Save()
     {
         if (!writable)
@@ -354,47 +418,19 @@ public:
         }
 
         const auto start = std::chrono::steady_clock::now();
-        std::ostringstream out;
-        out << std::setprecision(17) << "LEGACY_V" << CurrentVersion << " 20260908\n";
-        WritePosition(out, player);
-        out << mood << '\n';
-        out << harvested.size() << '\n';
-
-        for (const auto& h : harvested)
-        {
-            out << std::get<0>(h) << ' ' << std::get<1>(h) << ' ' << std::get<2>(h) << '\n';
-        }
-
-        combat.Write(out);
-        journey.Write(out);
-        rpg.Write(out);
-        skills.Write(out);
-        society.Write(out);
-        relationships.Write(out);
-        out << "APPEARANCES_V1 " << appearances.size() << '\n';
-        for (const auto& pair : appearances)
-        {
-            out << std::quoted(pair.first) << ' ' << std::quoted(pair.second.catalogVersion) << ' '
-                << pair.second.palette;
-            for (const int part : pair.second.parts)
-            {
-                out << ' ' << part;
-            }
-            out << '\n';
-        }
-        out << "END\n";
-        if (!out)
-        {
-            saveStatus = "저장 실패: 스냅샷 생성 오류";
-            return false;
-        }
         try
         {
+            const std::shared_ptr<const SaveSnapshot> snapshot =
+                std::make_shared<SaveSnapshot>(*this);
             if (!writer)
             {
                 writer.reset(new SaveWriter(path, needsBackup));
             }
-            if (!writer->Submit(out.str()))
+            if (!writer->Submit(
+                    [snapshot]
+                    {
+                        return snapshot->Serialize();
+                    }))
             {
                 saveStatus = "저장 실패: 저장 작업이 종료 중임";
                 return false;
@@ -408,7 +444,7 @@ public:
             return false;
         }
         saveStatus = "저장 대기";
-        RenderDiagnostics::Get().Event("save_snapshot_ms=" +
+        RenderDiagnostics::Get().Event("save_capture_ms=" +
                                        std::to_string(std::chrono::duration<double, std::milli>(
                                                           std::chrono::steady_clock::now() - start)
                                                           .count()));
@@ -430,6 +466,7 @@ public:
             reportedAttempt = status.attempts;
             RenderDiagnostics::Get().Event(
                 "save_write_ms=" + std::to_string(status.writeMilliseconds) +
+                " serialize_ms=" + std::to_string(status.serializeMilliseconds) +
                 " committed=" + std::to_string(status.committed) + " requested=" +
                 std::to_string(status.requested) + " success=" + std::to_string(!status.failed));
         }

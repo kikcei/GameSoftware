@@ -158,6 +158,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Actor.h" />
+    <ClInclude Include="BoundedCache.h" />
     <ClInclude Include="ModelMath.h" />
     <ClInclude Include="ModelAsset.h" />
     <ClInclude Include="ModelAppearance.h" />

@@ -183,6 +183,20 @@ public:
         return dirty;
     }
 
+    HuntingJourney SnapshotForSave() const
+    {
+        HuntingJourney snapshot;
+        snapshot.m_Initialized = m_Initialized;
+        snapshot.m_WorldSeed = m_WorldSeed;
+        snapshot.m_Active = m_Active;
+        snapshot.m_Completed = m_Completed;
+        snapshot.m_Counted = m_Counted;
+        snapshot.m_Pending = m_Pending;
+        snapshot.m_Intro = m_Intro;
+        // Generated navigation/terrain maps are disposable and are not written by Write().
+        return snapshot;
+    }
+
     void Write(std::ostream& out) const
     {
         out << "HUNTING_JOURNEY_V2 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first

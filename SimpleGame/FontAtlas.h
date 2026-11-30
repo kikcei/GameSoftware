@@ -1,10 +1,12 @@
 #pragma once
 
+#include "BoundedCache.h"
 #include <GL/glew.h>
 #include <Windows.h>
 #include <cstddef>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // UTF-8 UI text, rasterized once per glyph with the Windows Korean system font.
 // The fixed atlas retains its cells for the lifetime of the renderer.
@@ -22,6 +24,19 @@ public:
         bool visible = false;
     };
 
+    struct PlacedGlyph
+    {
+        Glyph glyph;
+        float x;
+    };
+
+    struct TextLayout
+    {
+        std::wstring characters;
+        std::vector<PlacedGlyph> glyphs;
+        float width = 0;
+    };
+
     FontAtlas() = default;
     ~FontAtlas();
     FontAtlas(const FontAtlas&) = delete;
@@ -29,6 +44,7 @@ public:
 
     bool Initialize();
     const Glyph& Get(wchar_t character);
+    const TextLayout& Layout(const char* text);
     float Width(const std::wstring& text);
     std::string Fit(const std::string& text, float available);
     static std::wstring Decode(const char* text);
@@ -60,5 +76,7 @@ private:
     std::size_t uploadedBytes = 0;
     bool capacityReported = false;
     std::unordered_map<wchar_t, Glyph> glyphs;
+    BoundedCache<std::string, TextLayout> layouts{256, 2 * 1024 * 1024};
+    BoundedCache<std::pair<std::string, float>, std::string> fitted{256, 256 * 1024};
     Glyph fallback;
 };

@@ -195,14 +195,41 @@ float FontAtlas::Width(const std::wstring& text)
     return width;
 }
 
+const FontAtlas::TextLayout& FontAtlas::Layout(const char* text)
+{
+    const std::string key = text ? text : "";
+    if (const auto* cached = layouts.Find(key))
+    {
+        return *cached;
+    }
+    TextLayout layout;
+    layout.characters = Decode(key.c_str());
+    layout.glyphs.reserve(layout.characters.size());
+    for (const auto character : layout.characters)
+    {
+        const auto glyph = Get(character);
+        layout.glyphs.push_back({glyph, layout.width});
+        layout.width += glyph.advance;
+    }
+    const auto bytes = key.size() * 2 + layout.characters.capacity() * sizeof(wchar_t) +
+                       layout.glyphs.capacity() * sizeof(PlacedGlyph);
+    return layouts.Store(key, std::move(layout), bytes);
+}
+
 std::string FontAtlas::Fit(const std::string& text, float available)
 {
-    if (available <= 0)
+    if (!(available > 0))
     {
         return {};
     }
-    auto decoded = Decode(text.c_str());
-    if (Width(decoded) > available)
+    const auto key = std::make_pair(text, available);
+    if (const auto* cached = fitted.Find(key))
+    {
+        return *cached;
+    }
+    const auto& layout = Layout(text.c_str());
+    auto decoded = layout.characters;
+    if (layout.width > available)
     {
         const float suffixWidth = Get(L'…').advance;
         if (suffixWidth > available)
@@ -211,10 +238,10 @@ std::string FontAtlas::Fit(const std::string& text, float available)
         }
         float width = 0;
         std::size_t count = 0;
-        while (count < decoded.size() &&
-               width + Get(decoded[count]).advance + suffixWidth <= available)
+        while (count < layout.glyphs.size() &&
+               width + layout.glyphs[count].glyph.advance + suffixWidth <= available)
         {
-            width += Get(decoded[count++]).advance;
+            width += layout.glyphs[count++].glyph.advance;
         }
         decoded.resize(count);
         decoded.push_back(L'…');
@@ -231,5 +258,6 @@ std::string FontAtlas::Fit(const std::string& text, float available)
     {
         WideCharToMultiByte(CP_UTF8, 0, decoded.data(), count, &result[0], size, nullptr, nullptr);
     }
-    return result;
+    const auto bytes = text.size() * 2 + result.capacity();
+    return fitted.Store(key, std::move(result), bytes);
 }

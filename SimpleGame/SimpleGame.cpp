@@ -26,6 +26,7 @@ but WITHOUT ANY WARRANTY.
 #include <memory>
 #include <stdexcept>
 #include <cmath>
+#include <ratio>
 
 namespace
 {
@@ -39,7 +40,9 @@ namespace
 
     struct LoopOptions
     {
-        int swapInterval = 1;
+        // A 60 Hz software deadline is independent of the monitor's refresh rate.
+        // --vsync=1 remains available as a mutually exclusive pacing mode.
+        int swapInterval = 0;
         double targetFps = 60;
     };
 
@@ -47,7 +50,73 @@ namespace
     {
         double eventMs = 0, updateMs = 0, waitMs = 0, targetFps = 0;
         bool focused = true, resumed = false;
-        int swapInterval = 1;
+        int swapInterval = 0;
+    };
+
+    class FrameDeadlineWaiter
+    {
+    public:
+
+        FrameDeadlineWaiter()
+        {
+            timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                           TIMER_MODIFY_STATE | SYNCHRONIZE);
+            highResolution = timer != nullptr;
+            if (!timer)
+            {
+                timer =
+                    CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_MODIFY_STATE | SYNCHRONIZE);
+            }
+        }
+
+        ~FrameDeadlineWaiter()
+        {
+            if (timer)
+            {
+                CloseHandle(timer);
+            }
+        }
+
+        FrameDeadlineWaiter(const FrameDeadlineWaiter&) = delete;
+        FrameDeadlineWaiter& operator=(const FrameDeadlineWaiter&) = delete;
+
+        const char* Mode() const
+        {
+            return !timer ? "glfw_event_wait"
+                          : (highResolution ? "high_resolution_timer" : "waitable_timer");
+        }
+
+        void WaitUntil(Clock::time_point deadline)
+        {
+            const auto remaining = deadline - Clock::now();
+            if (remaining <= Clock::duration::zero())
+            {
+                return;
+            }
+            if (timer)
+            {
+                LARGE_INTEGER due;
+                due.QuadPart =
+                    -(std::max)(LONGLONG(1),
+                                std::chrono::duration_cast<
+                                    std::chrono::duration<LONGLONG, std::ratio<1, 10000000>>>(
+                                    remaining)
+                                    .count());
+                if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) &&
+                    MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT,
+                                                MWMO_INPUTAVAILABLE) != WAIT_FAILED)
+                {
+                    // Input wakes the loop early; glfwPollEvents handles it before waiting again.
+                    return;
+                }
+            }
+            glfwWaitEventsTimeout(std::chrono::duration<double>(remaining).count());
+        }
+
+    private:
+
+        HANDLE timer = nullptr;
+        bool highResolution = false;
     };
 
     double Milliseconds(Clock::time_point start, Clock::time_point end)
@@ -158,7 +227,9 @@ namespace
             << stats.models.poseEvaluations << ',' << stats.models.poseCacheHits << ','
             << stats.models.uploadBytes << ',' << loop.eventMs << ',' << loop.updateMs << ','
             << loop.waitMs << ',' << loop.targetFps << ',' << loop.swapInterval << ','
-            << loop.focused << ',' << loop.resumed << '\n';
+            << loop.focused << ',' << loop.resumed << ',' << stats.models.persistentPoseHits << ','
+            << stats.models.paletteBuilds << ',' << stats.models.poseCacheBytes << ','
+            << loop.eventMs + loop.updateMs + drawMilliseconds << '\n';
         RenderDiagnostics::Get().Frame(csv.str());
         ++frames;
         drawSum += stats.DrawCalls();
@@ -435,6 +506,8 @@ namespace
 
     void RunLoop(GLFWwindow* window, const LoopOptions& options)
     {
+        FrameDeadlineWaiter deadlineWaiter;
+        RenderDiagnostics::Get().Event(std::string("frame_pacing_wait=") + deadlineWaiter.Mode());
         auto nextFrame = Clock::now();
         lastTick = nextFrame;
         LoopMetrics loop;
@@ -459,7 +532,7 @@ namespace
             if (now < nextFrame)
             {
                 const auto waitStart = Clock::now();
-                glfwWaitEventsTimeout(std::chrono::duration<double>(nextFrame - now).count());
+                deadlineWaiter.WaitUntil(nextFrame);
                 loop.waitMs += Milliseconds(waitStart, Clock::now());
                 continue;
             }

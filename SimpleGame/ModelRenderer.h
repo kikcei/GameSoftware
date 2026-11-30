@@ -30,6 +30,8 @@ namespace Models
     struct RenderStats
     {
         unsigned drawCalls = 0, meshUploads = 0, poseEvaluations = 0, poseCacheHits = 0;
+        unsigned persistentPoseHits = 0, paletteBuilds = 0;
+        std::size_t poseCacheBytes = 0;
         std::size_t instances = 0, triangles = 0, uploadBytes = 0;
     };
 
