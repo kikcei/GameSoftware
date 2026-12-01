@@ -2,6 +2,7 @@
 #include <vector>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <GL/glew.h>
 #include "PostProcessing.h"
 #include "Actor.h"
@@ -52,6 +53,9 @@ public:
         std::size_t uploadBytes = 0, maxBatch = 0;
         std::size_t actors = 0;
         double syncMs = 0, prepareMs = 0, worldMs = 0, postMs = 0, uiMs = 0;
+        double gameplayMs = 0, societyMs = 0, monitorMs = 0;
+        std::uint64_t sceneCreates = 0, sceneRemoves = 0;
+        std::size_t visibleActors = 0;
         int width = 0, height = 0;
         bool hdr = false, bloom = false, edgeBlur = false;
         std::size_t instances = 0;
@@ -94,6 +98,20 @@ public:
     }
 
     ActorTransform canvasTransform;
+
+    void SetUpdateProfile(double gameplayMs, double societyMs, double monitorMs)
+    {
+        frameStats.gameplayMs = gameplayMs;
+        frameStats.societyMs = societyMs;
+        frameStats.monitorMs = monitorMs;
+    }
+
+    void SetSceneCounts(std::uint64_t created, std::uint64_t removed, std::size_t visible)
+    {
+        frameStats.sceneCreates = created;
+        frameStats.sceneRemoves = removed;
+        frameStats.visibleActors = visible;
+    }
 
     void Resize(int width, int height);
     void Begin();

@@ -229,7 +229,9 @@ namespace
             << loop.waitMs << ',' << loop.targetFps << ',' << loop.swapInterval << ','
             << loop.focused << ',' << loop.resumed << ',' << stats.models.persistentPoseHits << ','
             << stats.models.paletteBuilds << ',' << stats.models.poseCacheBytes << ','
-            << loop.eventMs + loop.updateMs + drawMilliseconds << '\n';
+            << loop.eventMs + loop.updateMs + drawMilliseconds << ',' << stats.gameplayMs << ','
+            << stats.societyMs << ',' << stats.monitorMs << ',' << stats.sceneCreates << ','
+            << stats.sceneRemoves << ',' << stats.visibleActors << '\n';
         RenderDiagnostics::Get().Frame(csv.str());
         ++frames;
         drawSum += stats.DrawCalls();
@@ -655,6 +657,7 @@ int RunApplication(const LoopOptions& options)
     RenderDiagnostics::Get().Event(
         std::string("framework=GLFW version=") + glfwGetVersionString() +
         " glew=2.1.0_static vsync=" + std::to_string(options.swapInterval) +
+        " compiled_at=" __DATE__ "_" __TIME__ +
         " software_cap=" + std::to_string(options.swapInterval ? 0.0 : options.targetFps) +
         " background_fps=10 minimized_updates_per_second=4");
     int logicalWidth = 0, logicalHeight = 0;

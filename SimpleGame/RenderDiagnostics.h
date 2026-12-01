@@ -101,7 +101,7 @@ private:
         {
             std::cerr << "[Profile] Could not open all log files.\n";
         }
-        Event("schema=6 renderer=quad-font-skinned-model-v5 framework=GLFW "
+        Event("schema=7 renderer=quad-font-skinned-model-v6 framework=GLFW "
               "frame_csv=4_rotating_segments_of_8MiB "
               "CPU_times_not_GPU bitmap_chars=unicode_characters instances_include_glyphs "
               "upload_bytes_include_glyph_and_model_cache model_instances_count_parts "
@@ -123,7 +123,8 @@ private:
                   "model_pose_evaluations,model_pose_cache_hits,model_upload_bytes,"
                   "event_ms,update_ms,wait_ms,target_fps,vsync,focused,resumed,"
                   "model_persistent_pose_hits,model_palette_builds,model_pose_cache_bytes,"
-                  "cpu_frame_ms\n";
+                  "cpu_frame_ms,gameplay_ms,society_ms,monitor_ms,scene_creates,scene_removes,"
+                  "visible_actors\n";
         fileBytes = 0;
     }
 

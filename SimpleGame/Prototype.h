@@ -65,6 +65,13 @@ class Prototype
 
     SceneGraph scene;
     using FrameClock = std::chrono::steady_clock;
+
+    static double FrameMilliseconds(FrameClock::time_point start, FrameClock::time_point end)
+    {
+        return std::chrono::duration<double, std::milli>(end - start).count();
+    }
+
+    double gameplayMs = 0, societyMs = 0, monitorMs = 0;
     FrameClock::time_point fpsSampleStart;
     unsigned fpsFrameCount = 0;
     bool fpsStarted = false;
@@ -206,6 +213,12 @@ class Prototype
         snapshot.lettersDelivered = society.lettersDelivered;
         snapshot.conversations = society.conversations;
         snapshot.migrations = society.migrations;
+        snapshot.villages.reserve(VillageSociety::VillageCount);
+        const int lastVillage = VillageSociety::VillageCount - 1;
+        snapshot.homes.reserve(VillageSociety::HomeOffset(lastVillage) +
+                               VillageSociety::LotCount(lastVillage));
+        snapshot.news.reserve(VillageSociety::VillageCount * VillageSociety::VillageCount);
+        snapshot.mobs.reserve(legacy.combat.enemies.size());
         for (int i = 0; i < VillageSociety::VillageCount; ++i)
         {
             const auto center = VillageSociety::Center(i);
@@ -217,10 +230,6 @@ class Prototype
             village.y = center.y;
             village.chunkX = static_cast<std::int64_t>(std::floor(center.x / 16));
             village.chunkY = static_cast<std::int64_t>(std::floor(center.y / 16));
-            village.residents = society.Population(i);
-            village.npcCount = village.residents;
-            village.incoming = society.Reserved(i);
-            village.departing = society.Departing(i);
             village.houses = VillageSociety::LotCount(i);
             const auto& local = society.boards[i][i];
             village.safety = local.safety;
@@ -254,11 +263,6 @@ class Prototype
                 home.villageId = VillageSociety::Id(i);
                 home.x = position.x;
                 home.y = position.y;
-                const int owner = society.Owner(i, lot);
-                if (owner >= 0)
-                {
-                    home.ownerId = VillageSociety::ResidentId(society.residents[owner].id);
-                }
                 snapshot.homes.push_back(std::move(home));
             }
             for (int origin = 0; origin < VillageSociety::VillageCount; ++origin)
@@ -278,6 +282,13 @@ class Prototype
             const auto home = VillageSociety::House(resident.village, resident.lot);
             Monitoring::Npc npc;
             npc.id = VillageSociety::ResidentId(resident.id);
+            // Fill all ownership/count information in the same resident pass.
+            // Searching the full population once per house made each capture quadratic.
+            snapshot.homes[VillageSociety::HomeOffset(resident.village) + resident.lot].ownerId =
+                npc.id;
+            auto& village = snapshot.villages[resident.village];
+            ++village.residents;
+            ++village.npcCount;
             npc.name = VillageSociety::ResidentName(resident);
             npc.villageId = npc.homeVillageId = VillageSociety::Id(resident.village);
             npc.locationVillageId =
@@ -302,6 +313,8 @@ class Prototype
             snapshot.npcs.push_back(std::move(npc));
             if (resident.state == VillageSociety::State::Migrating)
             {
+                ++village.departing;
+                ++snapshot.villages[resident.destination].incoming;
                 snapshot
                     .homes[VillageSociety::HomeOffset(resident.destination) + resident.reservedLot]
                     .reservedBy = VillageSociety::ResidentId(resident.id);
@@ -399,6 +412,16 @@ class Prototype
     static int FloorDiv(int a)
     {
         return a >= 0 ? a / 16 : (a - 15) / 16;
+    }
+
+    Tile ResolveHarvestedTile(const Key& key, int index, Tile tile) const
+    {
+        if ((tile.kind == Crystal || tile.kind == Flowers) &&
+            legacy.harvested.count(LegacyState::Harvest(key.first, key.second, index)))
+        {
+            tile.kind = Ground;
+        }
+        return tile;
     }
 
     Tile At(int x, int y)
@@ -538,15 +561,7 @@ class Prototype
         }
 
         int index = (y - cy * 16) * 16 + (x - cx * 16);
-        Tile tile = it->second[index];
-
-        if ((tile.kind == Crystal || tile.kind == Flowers) &&
-            legacy.harvested.count(LegacyState::Harvest(key.first, key.second, index)))
-        {
-            tile.kind = Ground;
-        }
-
-        return tile;
+        return ResolveHarvestedTile(key, index, it->second[index]);
     }
 
     bool Blocked(double x, double y)
@@ -618,6 +633,61 @@ class Prototype
     void Diamond(Renderer& r, Point p, float a, float b, Color c)
     {
         r.Quad({p.x, p.y - b}, {p.x + a, p.y}, {p.x, p.y + b}, {p.x - a, p.y}, c);
+    }
+
+    void DrawGroundChunk(Renderer& r, const Actor& actor, const Chunk& tiles)
+    {
+        const auto& pose = actor.WorldTransform();
+        const float scale = zoom * static_cast<float>(pose.scale);
+        const float extentX = std::abs(48 * scale + .35f) + 1;
+        const float extentY = std::abs(24 * scale + .2f) + 1;
+        for (int i = 0; i < 256; ++i)
+        {
+            const auto& tile = tiles[i];
+            const Point p = Project(pose.x + (i % 16) * pose.scale, pose.y + (i / 16) * pose.scale);
+            // A ground diamond has no tall model. Prop actors use their own wider culling.
+            if (p.x + extentX < 0 || p.x - extentX > width || p.y + extentY < 0 ||
+                p.y - extentY > height)
+            {
+                continue;
+            }
+            Color c = tile.road ? Color(.32f + tile.tint * .045f, .31f + tile.tint * .04f,
+                                        .27f + tile.tint * .035f)
+                                : Color(.13f + tile.tint * .045f, .22f + tile.tint * .05f,
+                                        .20f + tile.tint * .04f);
+            if (tile.village >= 0 && !tile.road)
+            {
+                c = Color(.24f + tile.tint * .035f, .29f + tile.tint * .035f, .23f);
+            }
+            if (tile.plaza)
+            {
+                c = Color(.43f + tile.tint * .055f, .41f + tile.tint * .05f, .34f);
+            }
+            if (tile.market)
+            {
+                c = Color(.48f + tile.tint * .04f, .37f + tile.tint * .03f, .27f);
+            }
+            if (tile.garden)
+            {
+                c = Color(.23f + tile.tint * .04f, .38f + tile.tint * .04f, .25f);
+            }
+            if (tile.bossClearing && !tile.road)
+            {
+                c = Color(.28f + tile.tint * .04f, .25f + tile.tint * .04f, .32f);
+            }
+            if (tile.gate)
+            {
+                c = Color(.62f, .47f, .28f);
+            }
+            Diamond(r, p, 48 * scale + .35f, 24 * scale + .2f, c);
+            if (grid)
+            {
+                r.Line({p.x - 48 * scale, p.y}, {p.x, p.y - 24 * scale}, 1,
+                       Color(.55f, .72f, .61f, .25f));
+                r.Line({p.x, p.y - 24 * scale}, {p.x + 48 * scale, p.y}, 1,
+                       Color(.55f, .72f, .61f, .25f));
+            }
+        }
     }
 
     void DrawSprite(Renderer& r, const Actor& actor, const SpriteAppearance& o)
@@ -1799,64 +1869,26 @@ class Prototype
                 const auto& pose = actor.WorldTransform();
                 return ChunkInView(pose.x, pose.y, pose.scale);
             };
+            chunkActor.onDraw = [this, tiles = it->second](Renderer& r, const Actor& actor)
+            {
+                DrawGroundChunk(r, actor, tiles);
+            };
 
             for (int i = 0; i < 256; ++i)
             {
                 int x = i % 16, y = i / 16;
-                Tile tile = At(offsetX + x, offsetY + y);
-                std::string tileName = chunkName + "/tile/" + std::to_string(i);
-                Actor& ground = Place(tileName, chunkName, x, y, ActorLayer::Ground);
-                ground.inView = [this](const Actor& actor)
-                {
-                    const auto& pose = actor.WorldTransform();
-                    return OnScreen(pose.x, pose.y, 400 * static_cast<float>(std::abs(pose.scale)));
-                };
-                ground.onDraw = [this, tile](Renderer& r, const Actor& actor)
-                {
-                    const auto& pose = actor.WorldTransform();
-                    Point p = Project(pose.x, pose.y);
-                    float scale = zoom * static_cast<float>(pose.scale);
-                    Color c = tile.road ? Color(.32f + tile.tint * .045f, .31f + tile.tint * .04f,
-                                                .27f + tile.tint * .035f)
-                                        : Color(.13f + tile.tint * .045f, .22f + tile.tint * .05f,
-                                                .20f + tile.tint * .04f);
-                    if (tile.village >= 0 && !tile.road)
-                    {
-                        c = Color(.24f + tile.tint * .035f, .29f + tile.tint * .035f, .23f);
-                    }
-                    if (tile.plaza)
-                    {
-                        c = Color(.43f + tile.tint * .055f, .41f + tile.tint * .05f, .34f);
-                    }
-                    if (tile.market)
-                    {
-                        c = Color(.48f + tile.tint * .04f, .37f + tile.tint * .03f, .27f);
-                    }
-                    if (tile.garden)
-                    {
-                        c = Color(.23f + tile.tint * .04f, .38f + tile.tint * .04f, .25f);
-                    }
-                    if (tile.bossClearing && !tile.road)
-                    {
-                        c = Color(.28f + tile.tint * .04f, .25f + tile.tint * .04f, .32f);
-                    }
-                    if (tile.gate)
-                    {
-                        c = Color(.62f, .47f, .28f);
-                    }
-                    Diamond(r, p, 48 * scale + .35f, 24 * scale + .2f, c);
-                    if (grid)
-                    {
-                        r.Line({p.x - 48 * scale, p.y}, {p.x, p.y - 24 * scale}, 1,
-                               Color(.55f, .72f, .61f, .25f));
-                        r.Line({p.x, p.y - 24 * scale}, {p.x + 48 * scale, p.y}, 1,
-                               Color(.55f, .72f, .61f, .25f));
-                    }
-                };
-
+                const Tile tile = ResolveHarvestedTile(key, i, it->second[i]);
                 if (tile.kind != Ground)
                 {
-                    PlaceSprite(tileName + "/prop", tileName, 0, 0, {tile.kind, false});
+                    const auto name = chunkName + "/tile/" + std::to_string(i) + "/prop";
+                    PlaceSprite(name, chunkName, x, y, {tile.kind, false});
+                    Actor& prop = *scene.Find(name);
+                    prop.inView = [this](const Actor& actor)
+                    {
+                        const auto& pose = actor.WorldTransform();
+                        return OnScreen(pose.x, pose.y,
+                                        400 * static_cast<float>(std::abs(pose.scale)));
+                    };
                 }
             }
             scene.RetainChildren(chunkName);
@@ -2628,20 +2660,25 @@ public:
 
     void Update(float dt, float horizontal, float vertical, bool fast, float societyDelta = -1)
     {
+        gameplayMs = societyMs = monitorMs = 0;
         legacy.PollSave();
         const float elapsed = societyDelta >= 0 ? societyDelta : dt;
         modelClock += (std::max)(0.f, elapsed);
         Actor& simulation = scene.Ensure("simulation");
         simulation.onUpdate = [this, horizontal, vertical, fast](Actor&, float step)
         {
+            const auto start = FrameClock::now();
             UpdateGameplay(step, horizontal, vertical, fast);
+            gameplayMs = FrameMilliseconds(start, FrameClock::now());
         };
         Actor& societySimulation = scene.Ensure("society-simulation");
         societySimulation.onUpdate = [this, elapsed](Actor&, float)
         {
             if (legacy.CanSave())
             {
+                const auto start = FrameClock::now();
                 UpdateSociety(elapsed);
+                societyMs = FrameMilliseconds(start, FrameClock::now());
             }
         };
         scene.Update(dt);
@@ -2656,7 +2693,9 @@ public:
                 }
             }
         }
+        const auto monitorStart = FrameClock::now();
         PublishMonitoring();
+        monitorMs = FrameMilliseconds(monitorStart, FrameClock::now());
     }
 
     void UpdateSociety(float dt)
@@ -2784,11 +2823,16 @@ public:
     {
         RecordFrame();
         const auto start = FrameClock::now();
+        const auto createdBefore = scene.CreatedCount();
+        const auto removedBefore = scene.RemovedCount();
         SyncScene();
         const auto synced = FrameClock::now();
         scene.PrepareDraw();
         const auto prepared = FrameClock::now();
         r.Begin();
+        r.SetUpdateProfile(gameplayMs, societyMs, monitorMs);
+        r.SetSceneCounts(scene.CreatedCount() - createdBefore, scene.RemovedCount() - removedBefore,
+                         scene.VisibleCount());
         scene.Draw(r, false);
         // Keep world upload/driver submission in the world timing, not the post timing.
         r.FlushWorldModels();
@@ -2799,11 +2843,9 @@ public:
         scene.Draw(r, true);
         r.Flush();
         const auto uiEnd = FrameClock::now();
-        auto ms = [](FrameClock::time_point a, FrameClock::time_point b)
-        {
-            return std::chrono::duration<double, std::milli>(b - a).count();
-        };
-        r.SetSceneProfile(scene.Size(), ms(start, synced), ms(synced, prepared),
-                          ms(prepared, worldEnd), ms(worldEnd, postEnd), ms(postEnd, uiEnd));
+        r.SetSceneProfile(scene.Size(), FrameMilliseconds(start, synced),
+                          FrameMilliseconds(synced, prepared),
+                          FrameMilliseconds(prepared, worldEnd),
+                          FrameMilliseconds(worldEnd, postEnd), FrameMilliseconds(postEnd, uiEnd));
     }
 };

@@ -105,11 +105,16 @@ OS 타이머 정밀도에 따라 제한 FPS 편차/초과 대기가 생길 수 �
 절전/디버거 중단 시간 전체를 한 프레임에서 처리하지 않는다.
 백그라운드 제한으로 낮아진 FPS를 전면 성능 저하로 해석하지 않는다.
 
-7. 로그 스키마 6
+7. 로그 스키마 7
 
 기존 draw_calls/렌더링 CPU 시간/모델 지표 의미를 유지한다.
 model_pose_cache_hits에는 같은 프레임의 행렬 재사용과 프레임 간 팔레트 재사용을 합산한다.
 추가 열: model_persistent_pose_hits, model_palette_builds, model_pose_cache_bytes, cpu_frame_ms.
+스키마7 추가 열: gameplay_ms, society_ms, monitor_ms, scene_creates, scene_removes, visible_actors.
+앞의 세 열은 갱신 콜백/모니터링 캡처의 CPU 시간이며 update_ms의 일부다.
+scene_creates/removes는 이번 SyncScene에서 생성/삭제한 Actor 수이고 visible_actors는 수집된 그리기 노드 수다.
+지면은 청크 Actor로 합쳤으므로 actors와 visible_actors가 이전보다 작아져도 지형 축소를 의미하지 않는다.
+framework 시작 기록에 compiled_at을 남긴다. 실행 로그의 schema/컴파일 시점을 먼저 확인한다.
 cpu_frame_ms는 event_ms + update_ms + cpu_draw_ms이며 swap/대기/로깅 시간은 제외한다.
 GPU 타이밍이나 전체 프레임 간격이 아니므로 frame_interval_ms도 함께 확인한다.
 event_ms: 명시적인 glfwPollEvents 호출 시간.
@@ -121,6 +126,13 @@ focused/resumed: 전면 여부와 시작·포커스 전환·크기 변경·복�
 분석 도구는 기본으로 focused=0 또는 resumed=1을 제외하며
 --include-background를 주면 포함한다. 스키마 3/4 호환은 유지한다.
 콘솔은 FPS/드로우콜/위치만 요약하며 상세 설정은 events.log에 남긴다.
+
+최신 세션 자동 분석(기존 tools/analyze_render_log.py, Python 표준 라이브러리만 사용):
+  python tools/analyze_render_log.py --latest Debug/Logs --output LogsAnalysis.txt
+  python tools/analyze_render_log.py --latest x64/Release/Logs --output LogsAnalysis.txt
+기본 시작 프레임120개 제외와 배경/복귀 제외를 유지한다. 전체 전면 기록은 --skip-frames 0을 추가한다.
+실행된 CSV의 스키마가 현재 요구7보다 오래되면 수정 후 검증 자료로 쓸 수 없다는 경고를 출력한다.
+--target-fps 기본60의 예산/8% 허용 비교/두 배 예산 초과를 기록하며 평균만으로 고정 FPS를 판정하지 않는다.
 
 8. 정적 확인과 사용자 성능 비교
 

@@ -95,14 +95,8 @@ public:
         {
             return;
         }
-        auto children = actor->children;
-        for (const auto& child : children)
-        {
-            Remove(child);
-        }
         Unlink(*actor);
-        synchronizedNodes.erase(actor);
-        nodes.erase(name);
+        EraseSubtree(*actor);
     }
 
     // Synchronization keeps identity while retiring unloaded/dead presentation actors.
@@ -220,6 +214,21 @@ public:
         return nodes.size();
     }
 
+    std::uint64_t CreatedCount() const
+    {
+        return nextOrder;
+    }
+
+    std::uint64_t RemovedCount() const
+    {
+        return removedCount;
+    }
+
+    std::size_t VisibleCount() const
+    {
+        return drawList.size() + interfaceList.size();
+    }
+
 private:
 
     std::map<std::string, std::unique_ptr<Actor>> nodes;
@@ -227,6 +236,7 @@ private:
     std::vector<Actor*> interfaceList;
     std::unordered_set<Actor*> synchronizedNodes;
     std::uint64_t generation = 0, nextOrder = 0;
+    std::uint64_t removedCount = 0;
     bool traversing = false;
     bool syncing = false;
 
@@ -265,6 +275,20 @@ private:
         links.erase(std::remove(links.begin(), links.end(), &actor), links.end());
         auto& children = owner->children;
         children.erase(std::remove(children.begin(), children.end(), actor.name), children.end());
+    }
+
+    void EraseSubtree(Actor& actor)
+    {
+        // Only the subtree root needs unlinking from a surviving parent. Descendant links
+        // die with their owners; erasing them one by one repeatedly shifted sibling arrays.
+        const auto found = nodes.find(actor.name);
+        for (Actor* child : actor.childNodes)
+        {
+            EraseSubtree(*child);
+        }
+        synchronizedNodes.erase(&actor);
+        nodes.erase(found);
+        ++removedCount;
     }
 
     void UpdateNode(Actor& actor, const ActorTransform& parent, float dt, bool parentEnabled)
