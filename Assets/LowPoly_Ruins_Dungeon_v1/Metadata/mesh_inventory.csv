@@ -1,0 +1,12 @@
+﻿mesh_id,category,index,name_ko,triangles,file
+M_ENV_PORTAL_000_RuneFrame,portal,0,룬 석조 포털 문틀,4086,Portal/M_ENV_PORTAL_000_RuneFrame.glb
+M_ENV_PORTAL_001_EffectPlane,portal,1,포털 내부 효과 면,17,Portal/M_ENV_PORTAL_001_EffectPlane.glb
+M_HUM_000_RoadBandit,humanoid,0,길목 약탈자,1042,Humanoids/M_HUM_000_RoadBandit.glb
+M_HUM_001_AshAcolyte,humanoid,1,잿빛 가면술사,1219,Humanoids/M_HUM_001_AshAcolyte.glb
+M_HUM_002_HollowKnight,humanoid,2,빈 갑옷 기사,1428,Humanoids/M_HUM_002_HollowKnight.glb
+M_HUM_003_KnightCaptain,humanoid,3,기사대장,1659,Humanoids/M_HUM_003_KnightCaptain.glb
+M_ENV_RUINS_000_StoneFloor,ruins,0,일반 석재 바닥,120,Ruins/M_ENV_RUINS_000_StoneFloor.glb
+M_ENV_RUINS_001_CrackedFloor,ruins,1,균열 석재 바닥,180,Ruins/M_ENV_RUINS_001_CrackedFloor.glb
+M_ENV_RUINS_002_BrokenWall,ruins,2,파손된 석벽,716,Ruins/M_ENV_RUINS_002_BrokenWall.glb
+M_ENV_RUINS_003_StoneColumn,ruins,3,석조 기둥,352,Ruins/M_ENV_RUINS_003_StoneColumn.glb
+M_ENV_SEAL_000_RuneLock,seal,0,봉인 해제 룬석 장치,432,Seal/M_ENV_SEAL_000_RuneLock.glb

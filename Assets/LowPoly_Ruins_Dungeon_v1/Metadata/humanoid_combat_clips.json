@@ -1,0 +1,1322 @@
+{
+  "version": "1.0.0",
+  "fps": 30,
+  "interpolation": "Per-frame baked quaternion rotation and translation; LINEAR samples",
+  "damage_implemented": false,
+  "event_meaning": "Artist timing markers for later gameplay integration, not active hitboxes or damage.",
+  "humanoids": [
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "role": "bandit",
+      "rig_id": "RIG_HUM_RoadBandit",
+      "clips": [
+        {
+          "clip_id": "Combat_Idle",
+          "action": "RIG_HUM_RoadBandit__Combat_Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Hit_Front",
+          "action": "RIG_HUM_RoadBandit__Hit_Front",
+          "frames": [
+            1,
+            22
+          ],
+          "duration_seconds": 0.7,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "react_peak",
+              "normalized_time": 0.23,
+              "frame": 6
+            }
+          ]
+        },
+        {
+          "clip_id": "Hit_Heavy",
+          "action": "RIG_HUM_RoadBandit__Hit_Heavy",
+          "frames": [
+            1,
+            35
+          ],
+          "duration_seconds": 1.1333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "stagger_peak",
+              "normalized_time": 0.23,
+              "frame": 9
+            }
+          ]
+        },
+        {
+          "clip_id": "Death",
+          "action": "RIG_HUM_RoadBandit__Death",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "fall_begin",
+              "normalized_time": 0.12,
+              "frame": 8
+            },
+            {
+              "name": "grounded",
+              "normalized_time": 0.77,
+              "frame": 47
+            },
+            {
+              "name": "death_end",
+              "normalized_time": 1,
+              "frame": 61
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Slash",
+          "action": "RIG_HUM_RoadBandit__Attack_Slash",
+          "frames": [
+            1,
+            31
+          ],
+          "duration_seconds": 1.0,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.4,
+              "frame": 13
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.56,
+              "frame": 18
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Overhead",
+          "action": "RIG_HUM_RoadBandit__Attack_Overhead",
+          "frames": [
+            1,
+            44
+          ],
+          "duration_seconds": 1.4333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.51,
+              "frame": 23
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.65,
+              "frame": 29
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Thrust",
+          "action": "RIG_HUM_RoadBandit__Attack_Thrust",
+          "frames": [
+            1,
+            36
+          ],
+          "duration_seconds": 1.1666666666666667,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.44,
+              "frame": 16
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.58,
+              "frame": 21
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Combo",
+          "action": "RIG_HUM_RoadBandit__Attack_Combo",
+          "frames": [
+            1,
+            59
+          ],
+          "duration_seconds": 1.9333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open_1",
+              "normalized_time": 0.27,
+              "frame": 17
+            },
+            {
+              "name": "hit_close_1",
+              "normalized_time": 0.36,
+              "frame": 22
+            },
+            {
+              "name": "hit_open_2",
+              "normalized_time": 0.53,
+              "frame": 32
+            },
+            {
+              "name": "hit_close_2",
+              "normalized_time": 0.65,
+              "frame": 39
+            }
+          ]
+        },
+        {
+          "clip_id": "WalkTurn_R",
+          "action": "RIG_HUM_RoadBandit__WalkTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "WalkTurn_L",
+          "action": "RIG_HUM_RoadBandit__WalkTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Walk",
+          "action": "RIG_HUM_RoadBandit__Walk",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": true
+        },
+        {
+          "clip_id": "Turn_R90",
+          "action": "RIG_HUM_RoadBandit__Turn_R90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_R45",
+          "action": "RIG_HUM_RoadBandit__Turn_R45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L90",
+          "action": "RIG_HUM_RoadBandit__Turn_L90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L45",
+          "action": "RIG_HUM_RoadBandit__Turn_L45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Stop_Run",
+          "action": "RIG_HUM_RoadBandit__Stop_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Start_Run",
+          "action": "RIG_HUM_RoadBandit__Start_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_R",
+          "action": "RIG_HUM_RoadBandit__RunTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_L",
+          "action": "RIG_HUM_RoadBandit__RunTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "Run",
+          "action": "RIG_HUM_RoadBandit__Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": true
+        },
+        {
+          "clip_id": "Jump",
+          "action": "RIG_HUM_RoadBandit__Jump",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.4,
+          "loop": false
+        },
+        {
+          "clip_id": "Idle",
+          "action": "RIG_HUM_RoadBandit__Idle",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 2.0,
+          "loop": true
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "role": "caster",
+      "rig_id": "RIG_HUM_AshAcolyte",
+      "clips": [
+        {
+          "clip_id": "Combat_Idle",
+          "action": "RIG_HUM_AshAcolyte__Combat_Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Hit_Front",
+          "action": "RIG_HUM_AshAcolyte__Hit_Front",
+          "frames": [
+            1,
+            22
+          ],
+          "duration_seconds": 0.7,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "react_peak",
+              "normalized_time": 0.23,
+              "frame": 6
+            }
+          ]
+        },
+        {
+          "clip_id": "Hit_Heavy",
+          "action": "RIG_HUM_AshAcolyte__Hit_Heavy",
+          "frames": [
+            1,
+            35
+          ],
+          "duration_seconds": 1.1333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "stagger_peak",
+              "normalized_time": 0.23,
+              "frame": 9
+            }
+          ]
+        },
+        {
+          "clip_id": "Death",
+          "action": "RIG_HUM_AshAcolyte__Death",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "fall_begin",
+              "normalized_time": 0.12,
+              "frame": 8
+            },
+            {
+              "name": "grounded",
+              "normalized_time": 0.77,
+              "frame": 47
+            },
+            {
+              "name": "death_end",
+              "normalized_time": 1,
+              "frame": 61
+            }
+          ]
+        },
+        {
+          "clip_id": "Cast_Bolt",
+          "action": "RIG_HUM_AshAcolyte__Cast_Bolt",
+          "frames": [
+            1,
+            40
+          ],
+          "duration_seconds": 1.3,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "cast_release",
+              "normalized_time": 0.5,
+              "frame": 21
+            }
+          ]
+        },
+        {
+          "clip_id": "Cast_Area",
+          "action": "RIG_HUM_AshAcolyte__Cast_Area",
+          "frames": [
+            1,
+            64
+          ],
+          "duration_seconds": 2.1,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "cast_release",
+              "normalized_time": 0.63,
+              "frame": 41
+            }
+          ]
+        },
+        {
+          "clip_id": "Cast_Channel",
+          "action": "RIG_HUM_AshAcolyte__Cast_Channel",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Cast_Channel_Enter",
+          "action": "RIG_HUM_AshAcolyte__Cast_Channel_Enter",
+          "frames": [
+            1,
+            24
+          ],
+          "duration_seconds": 0.7666666666666667,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "channel_begin",
+              "normalized_time": 1,
+              "frame": 24
+            }
+          ]
+        },
+        {
+          "clip_id": "Cast_Channel_Exit",
+          "action": "RIG_HUM_AshAcolyte__Cast_Channel_Exit",
+          "frames": [
+            1,
+            24
+          ],
+          "duration_seconds": 0.7666666666666667,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "channel_end",
+              "normalized_time": 0,
+              "frame": 1
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Staff",
+          "action": "RIG_HUM_AshAcolyte__Attack_Staff",
+          "frames": [
+            1,
+            40
+          ],
+          "duration_seconds": 1.3,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.49,
+              "frame": 20
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.64,
+              "frame": 26
+            }
+          ]
+        },
+        {
+          "clip_id": "WalkTurn_R",
+          "action": "RIG_HUM_AshAcolyte__WalkTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "WalkTurn_L",
+          "action": "RIG_HUM_AshAcolyte__WalkTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Walk",
+          "action": "RIG_HUM_AshAcolyte__Walk",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": true
+        },
+        {
+          "clip_id": "Turn_R90",
+          "action": "RIG_HUM_AshAcolyte__Turn_R90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_R45",
+          "action": "RIG_HUM_AshAcolyte__Turn_R45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L90",
+          "action": "RIG_HUM_AshAcolyte__Turn_L90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L45",
+          "action": "RIG_HUM_AshAcolyte__Turn_L45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Stop_Run",
+          "action": "RIG_HUM_AshAcolyte__Stop_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Start_Run",
+          "action": "RIG_HUM_AshAcolyte__Start_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_R",
+          "action": "RIG_HUM_AshAcolyte__RunTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_L",
+          "action": "RIG_HUM_AshAcolyte__RunTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "Run",
+          "action": "RIG_HUM_AshAcolyte__Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": true
+        },
+        {
+          "clip_id": "Jump",
+          "action": "RIG_HUM_AshAcolyte__Jump",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.4,
+          "loop": false
+        },
+        {
+          "clip_id": "Idle",
+          "action": "RIG_HUM_AshAcolyte__Idle",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 2.0,
+          "loop": true
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "role": "knight",
+      "rig_id": "RIG_HUM_HollowKnight",
+      "clips": [
+        {
+          "clip_id": "Combat_Idle",
+          "action": "RIG_HUM_HollowKnight__Combat_Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Hit_Front",
+          "action": "RIG_HUM_HollowKnight__Hit_Front",
+          "frames": [
+            1,
+            22
+          ],
+          "duration_seconds": 0.7,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "react_peak",
+              "normalized_time": 0.23,
+              "frame": 6
+            }
+          ]
+        },
+        {
+          "clip_id": "Hit_Heavy",
+          "action": "RIG_HUM_HollowKnight__Hit_Heavy",
+          "frames": [
+            1,
+            35
+          ],
+          "duration_seconds": 1.1333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "stagger_peak",
+              "normalized_time": 0.23,
+              "frame": 9
+            }
+          ]
+        },
+        {
+          "clip_id": "Death",
+          "action": "RIG_HUM_HollowKnight__Death",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "fall_begin",
+              "normalized_time": 0.12,
+              "frame": 8
+            },
+            {
+              "name": "grounded",
+              "normalized_time": 0.77,
+              "frame": 47
+            },
+            {
+              "name": "death_end",
+              "normalized_time": 1,
+              "frame": 61
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Slash",
+          "action": "RIG_HUM_HollowKnight__Attack_Slash",
+          "frames": [
+            1,
+            39
+          ],
+          "duration_seconds": 1.2666666666666666,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.4,
+              "frame": 16
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.56,
+              "frame": 22
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Overhead",
+          "action": "RIG_HUM_HollowKnight__Attack_Overhead",
+          "frames": [
+            1,
+            44
+          ],
+          "duration_seconds": 1.4333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.51,
+              "frame": 23
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.65,
+              "frame": 29
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Thrust",
+          "action": "RIG_HUM_HollowKnight__Attack_Thrust",
+          "frames": [
+            1,
+            36
+          ],
+          "duration_seconds": 1.1666666666666667,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.44,
+              "frame": 16
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.58,
+              "frame": 21
+            }
+          ]
+        },
+        {
+          "clip_id": "Guard_Raise",
+          "action": "RIG_HUM_HollowKnight__Guard_Raise",
+          "frames": [
+            1,
+            16
+          ],
+          "duration_seconds": 0.5,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "guard_ready",
+              "normalized_time": 1,
+              "frame": 16
+            }
+          ]
+        },
+        {
+          "clip_id": "Guard_Loop",
+          "action": "RIG_HUM_HollowKnight__Guard_Loop",
+          "frames": [
+            1,
+            46
+          ],
+          "duration_seconds": 1.5,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Guard_Hit",
+          "action": "RIG_HUM_HollowKnight__Guard_Hit",
+          "frames": [
+            1,
+            22
+          ],
+          "duration_seconds": 0.7,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "shield_impact",
+              "normalized_time": 0.25,
+              "frame": 6
+            }
+          ]
+        },
+        {
+          "clip_id": "Guard_Lower",
+          "action": "RIG_HUM_HollowKnight__Guard_Lower",
+          "frames": [
+            1,
+            16
+          ],
+          "duration_seconds": 0.5,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "WalkTurn_R",
+          "action": "RIG_HUM_HollowKnight__WalkTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "WalkTurn_L",
+          "action": "RIG_HUM_HollowKnight__WalkTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Walk",
+          "action": "RIG_HUM_HollowKnight__Walk",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": true
+        },
+        {
+          "clip_id": "Turn_R90",
+          "action": "RIG_HUM_HollowKnight__Turn_R90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_R45",
+          "action": "RIG_HUM_HollowKnight__Turn_R45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L90",
+          "action": "RIG_HUM_HollowKnight__Turn_L90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L45",
+          "action": "RIG_HUM_HollowKnight__Turn_L45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Stop_Run",
+          "action": "RIG_HUM_HollowKnight__Stop_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Start_Run",
+          "action": "RIG_HUM_HollowKnight__Start_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_R",
+          "action": "RIG_HUM_HollowKnight__RunTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_L",
+          "action": "RIG_HUM_HollowKnight__RunTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "Run",
+          "action": "RIG_HUM_HollowKnight__Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": true
+        },
+        {
+          "clip_id": "Jump",
+          "action": "RIG_HUM_HollowKnight__Jump",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.4,
+          "loop": false
+        },
+        {
+          "clip_id": "Idle",
+          "action": "RIG_HUM_HollowKnight__Idle",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 2.0,
+          "loop": true
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "role": "captain",
+      "rig_id": "RIG_HUM_KnightCaptain",
+      "clips": [
+        {
+          "clip_id": "Combat_Idle",
+          "action": "RIG_HUM_KnightCaptain__Combat_Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Hit_Front",
+          "action": "RIG_HUM_KnightCaptain__Hit_Front",
+          "frames": [
+            1,
+            22
+          ],
+          "duration_seconds": 0.7,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "react_peak",
+              "normalized_time": 0.23,
+              "frame": 6
+            }
+          ]
+        },
+        {
+          "clip_id": "Hit_Heavy",
+          "action": "RIG_HUM_KnightCaptain__Hit_Heavy",
+          "frames": [
+            1,
+            35
+          ],
+          "duration_seconds": 1.1333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "stagger_peak",
+              "normalized_time": 0.23,
+              "frame": 9
+            }
+          ]
+        },
+        {
+          "clip_id": "Death",
+          "action": "RIG_HUM_KnightCaptain__Death",
+          "frames": [
+            1,
+            61
+          ],
+          "duration_seconds": 2.0,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "fall_begin",
+              "normalized_time": 0.12,
+              "frame": 8
+            },
+            {
+              "name": "grounded",
+              "normalized_time": 0.77,
+              "frame": 47
+            },
+            {
+              "name": "death_end",
+              "normalized_time": 1,
+              "frame": 61
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Slash",
+          "action": "RIG_HUM_KnightCaptain__Attack_Slash",
+          "frames": [
+            1,
+            39
+          ],
+          "duration_seconds": 1.2666666666666666,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.4,
+              "frame": 16
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.56,
+              "frame": 22
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Overhead",
+          "action": "RIG_HUM_KnightCaptain__Attack_Overhead",
+          "frames": [
+            1,
+            44
+          ],
+          "duration_seconds": 1.4333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.51,
+              "frame": 23
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.65,
+              "frame": 29
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Thrust",
+          "action": "RIG_HUM_KnightCaptain__Attack_Thrust",
+          "frames": [
+            1,
+            36
+          ],
+          "duration_seconds": 1.1666666666666667,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open",
+              "normalized_time": 0.44,
+              "frame": 16
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.58,
+              "frame": 21
+            }
+          ]
+        },
+        {
+          "clip_id": "Attack_Combo",
+          "action": "RIG_HUM_KnightCaptain__Attack_Combo",
+          "frames": [
+            1,
+            59
+          ],
+          "duration_seconds": 1.9333333333333333,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "hit_open_1",
+              "normalized_time": 0.27,
+              "frame": 17
+            },
+            {
+              "name": "hit_close_1",
+              "normalized_time": 0.36,
+              "frame": 22
+            },
+            {
+              "name": "hit_open_2",
+              "normalized_time": 0.53,
+              "frame": 32
+            },
+            {
+              "name": "hit_close_2",
+              "normalized_time": 0.65,
+              "frame": 39
+            }
+          ]
+        },
+        {
+          "clip_id": "Guard_Raise",
+          "action": "RIG_HUM_KnightCaptain__Guard_Raise",
+          "frames": [
+            1,
+            16
+          ],
+          "duration_seconds": 0.5,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "guard_ready",
+              "normalized_time": 1,
+              "frame": 16
+            }
+          ]
+        },
+        {
+          "clip_id": "Guard_Loop",
+          "action": "RIG_HUM_KnightCaptain__Guard_Loop",
+          "frames": [
+            1,
+            46
+          ],
+          "duration_seconds": 1.5,
+          "loop": true,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Guard_Hit",
+          "action": "RIG_HUM_KnightCaptain__Guard_Hit",
+          "frames": [
+            1,
+            22
+          ],
+          "duration_seconds": 0.7,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "shield_impact",
+              "normalized_time": 0.25,
+              "frame": 6
+            }
+          ]
+        },
+        {
+          "clip_id": "Guard_Lower",
+          "action": "RIG_HUM_KnightCaptain__Guard_Lower",
+          "frames": [
+            1,
+            16
+          ],
+          "duration_seconds": 0.5,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": []
+        },
+        {
+          "clip_id": "Attack_Cleave",
+          "action": "RIG_HUM_KnightCaptain__Attack_Cleave",
+          "frames": [
+            1,
+            63
+          ],
+          "duration_seconds": 2.066666666666667,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "telegraph_ready",
+              "normalized_time": 0.46,
+              "frame": 30
+            },
+            {
+              "name": "hit_open",
+              "normalized_time": 0.57,
+              "frame": 36
+            },
+            {
+              "name": "hit_close",
+              "normalized_time": 0.72,
+              "frame": 46
+            }
+          ]
+        },
+        {
+          "clip_id": "Command",
+          "action": "RIG_HUM_KnightCaptain__Command",
+          "frames": [
+            1,
+            55
+          ],
+          "duration_seconds": 1.8,
+          "loop": false,
+          "source": "combat_keyframes",
+          "root_motion": "vertical/rotation baked for Death; otherwise in-place",
+          "events": [
+            {
+              "name": "command_peak",
+              "normalized_time": 0.45,
+              "frame": 25
+            }
+          ]
+        },
+        {
+          "clip_id": "WalkTurn_R",
+          "action": "RIG_HUM_KnightCaptain__WalkTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "WalkTurn_L",
+          "action": "RIG_HUM_KnightCaptain__WalkTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Walk",
+          "action": "RIG_HUM_KnightCaptain__Walk",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.0666666666666667,
+          "loop": true
+        },
+        {
+          "clip_id": "Turn_R90",
+          "action": "RIG_HUM_KnightCaptain__Turn_R90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_R45",
+          "action": "RIG_HUM_KnightCaptain__Turn_R45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L90",
+          "action": "RIG_HUM_KnightCaptain__Turn_L90",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.2,
+          "loop": false
+        },
+        {
+          "clip_id": "Turn_L45",
+          "action": "RIG_HUM_KnightCaptain__Turn_L45",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8,
+          "loop": false
+        },
+        {
+          "clip_id": "Stop_Run",
+          "action": "RIG_HUM_KnightCaptain__Stop_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "Start_Run",
+          "action": "RIG_HUM_KnightCaptain__Start_Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.8666666666666667,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_R",
+          "action": "RIG_HUM_KnightCaptain__RunTurn_R",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "RunTurn_L",
+          "action": "RIG_HUM_KnightCaptain__RunTurn_L",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": false
+        },
+        {
+          "clip_id": "Run",
+          "action": "RIG_HUM_KnightCaptain__Run",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 0.6666666666666666,
+          "loop": true
+        },
+        {
+          "clip_id": "Jump",
+          "action": "RIG_HUM_KnightCaptain__Jump",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 1.4,
+          "loop": false
+        },
+        {
+          "clip_id": "Idle",
+          "action": "RIG_HUM_KnightCaptain__Idle",
+          "source": "v2_common_locomotion",
+          "duration_seconds": 2.0,
+          "loop": true
+        }
+      ]
+    }
+  ]
+}

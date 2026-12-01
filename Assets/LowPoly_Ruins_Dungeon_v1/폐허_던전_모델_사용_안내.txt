@@ -1,0 +1,175 @@
+﻿폐허 던전 모델 · 인간형 전투 애니메이션 사용 안내
+작성일: 2026-12-01 / 패키지: LowPoly_Ruins_Dungeon_v1
+
+제작 순서
+  포털 세트 → 인간형 전투 애니메이션 → 폐허 지형 모듈 → 봉인 장치
+
+진행 동선
+  마을 외곽 포털 → 안전한 진입 전실 → 약탈자 회랑
+  → 기사·가면술사 중정 → 봉인 장치 해제 → 기사대장 → 귀환
+
+1. 포함 파일
+
+  Ruins_Dungeon_Library.blend
+    원본 메시, 인간형 골격·키프레임, 각 에셋 미리보기와 동선 참고 장면.
+  Portal/      문틀 1종과 내부 효과 면 1종.
+  Humanoids/   전투 클립을 포함한 약탈자·가면술사·기사·기사대장 GLB.
+  Ruins/       일반 바닥·균열 바닥·파손 벽·석조 기둥 각 1종.
+  Seal/        재질로 상태를 구분하는 봉인 장치 1종.
+  Metadata/    메시 ID, 조립 규격, 클립·이벤트·소켓, 재질 상태, 동선 배치 자료.
+  Previews/    모델 PNG와 실제 키프레임을 촬영한 전투 GIF.
+
+  환경 고유 메시 7종 + 인간형 모델 4종 = GLB 11개.
+  기존 몬스터 확장팩의 인간형 3종은 이름과 기본 골격을 유지했습니다.
+  기사대장은 기존 기사의 지휘관 변형으로 M_HUM_003_KnightCaptain을 추가했습니다.
+  이전 패키지는 덮어쓰지 않았습니다. 동일 ID의 인간형을 중복 등록하지 말고
+  이번 파일을 사용할 경우 해당 파일 경로로 교체 등록합니다.
+
+2. 포털 세트
+
+  Portal/M_ENV_PORTAL_000_RuneFrame.glb
+    룬 홈과 인레이가 있는 석조 문틀. 입장·귀환에 공통 사용합니다.
+  Portal/M_ENV_PORTAL_001_EffectPlane.glb
+    문틀과 독립된 아치 형태의 평면. UV0와 양면 재질을 포함합니다.
+
+  두 모델의 원점은 지면 중심입니다.
+  같은 루트 아래에서 위치·회전을 0, 스케일을 1로 겹쳐 조립합니다.
+  내부 면의 y 오프셋은 모델 정점에 이미 반영되어 있으므로 다시 옮기지 않습니다.
+  문틀 통로는 기둥 위쪽 기준 폭 2m, 아치 시작 높이 2.15m, 아치 정점 3.15m입니다.
+  바닥 받침까지 고려한 발밑 최소 통과 폭은 약 1.71m입니다.
+
+  Blender UV: u는 가로, v는 위쪽. u=(x+0.965)/1.93, v=z/3.115.
+  GLB TEXCOORD_0는 내보내기 과정에서 v=1-v_Blender로 반전됩니다.
+  셰이더에서 위로 흐르는 방향을 정할 때 이 기준을 확인합니다.
+
+  현재 내부 면은 단색 임시 재질입니다. 시간에 따른 빛·흐름 셰이더는 없습니다.
+  입장·귀환의 차이는 이후 인스턴스별 색상·셰이더 파라미터로 표현합니다.
+  문틀 전체 AABB를 충돌체로 쓰면 통로가 막힙니다.
+  충돌을 연결할 때는 양쪽 기둥·받침·윗부분으로 나누는 별도 처리가 필요합니다.
+  자세한 조립·스폰 참고 좌표는 portal_assembly.json에 있습니다.
+
+3. 인간형 전투 모델과 클립
+
+  M_HUM_000_RoadBandit     약탈자     신규 전투 8개 + 기존 이동 14개
+  M_HUM_001_AshAcolyte     가면술사   신규 전투 10개 + 기존 이동 14개
+  M_HUM_002_HollowKnight   기사       신규 전투 11개 + 기존 이동 14개
+  M_HUM_003_KnightCaptain  기사대장   신규 전투 14개 + 기존 이동 14개
+
+  신규 전투 클립 합계 43개. GLB에 들어 있는 전체 클립은 99개입니다.
+  클립별 시작·끝 프레임, 반복 여부, 길이, 이벤트는 humanoid_combat_clips.json을 봅니다.
+  게임의 AI나 피해 판정 없이 편집·재생할 수 있는 뼈 키프레임 데이터입니다.
+
+  공통 전투 동작
+    Combat_Idle: 전투 대기, 반복.
+    Hit_Front: 정면 피격, 1회 후 복귀.
+    Hit_Heavy: 큰 피격·휘청임, 1회 후 복귀.
+    Death: 쓰러짐, 1회 재생 후 마지막 포즈 유지.
+
+  약탈자
+    Attack_Slash, Attack_Overhead, Attack_Thrust, Attack_Combo.
+  가면술사
+    Cast_Bolt, Cast_Area, Cast_Channel_Enter, Cast_Channel,
+    Cast_Channel_Exit, Attack_Staff.
+  기사
+    Attack_Slash, Attack_Overhead, Attack_Thrust,
+    Guard_Raise, Guard_Loop, Guard_Hit, Guard_Lower.
+  기사대장
+    기사 클립에 Attack_Combo, Attack_Cleave, Command를 추가했습니다.
+
+  권장 연결
+    이동/대기 → Combat_Idle → 공격 또는 시전 → Combat_Idle
+    Combat_Idle → Guard_Raise → Guard_Loop
+      → Guard_Hit → Guard_Loop → Guard_Lower → Combat_Idle
+    Combat_Idle → Cast_Channel_Enter → Cast_Channel
+      → Cast_Channel_Exit → Combat_Idle
+    사망 시 Death를 재생하고 마지막 프레임에서 멈춥니다.
+
+  공격·시전·피격은 제자리 동작입니다.
+  Death는 쓰러짐과 지면 배치를 위한 root 회전·높이를 포함합니다.
+  물리 쓰러짐이나 Actor 회전을 같은 양만큼 중복 적용하지 않습니다.
+  기존 Walk/Run/Jump/Turn 등 이동 클립의 사용법은 v2 안내를 따릅니다.
+  기사대장은 공통 골격 좌표에 루트 스케일 1.12를 적용했습니다.
+
+  모델의 검·지팡이는 hand.L, 방패는 hand.R에 연결되어 있습니다.
+  combat_attachment_points.json의 무기 끝·시전 위치는 해당 뼈의 로컬 좌표입니다.
+  스키닝 후 뼈 변환으로 월드 위치를 구하고, GLB 좌표계 변환도 반영합니다.
+  캐스터 발사 방향은 목표 방향을 사용합니다. 소켓 위치 자체는 조준 방향이 아닙니다.
+
+  hit_open/close, cast_release 등은 애니메이터의 시간 표식입니다.
+  실제 공격 범위, 피해량, 마법 발사체, 쿨타임은 연결하지 않았습니다.
+  이벤트는 클립이 시작된 뒤의 정규화 시간 또는 프레임으로 해석합니다.
+  크로스페이드 중 이벤트 중복 소비는 후속 구현에서 막아야 합니다.
+
+4. 폐허 지형 모듈
+
+  M_ENV_RUINS_000_StoneFloor    일반 석재 바닥
+  M_ENV_RUINS_001_CrackedFloor  균열 석재 바닥
+  M_ENV_RUINS_002_BrokenWall    파손된 석벽
+  M_ENV_RUINS_003_StoneColumn   석조 기둥
+
+  바닥은 2m × 2m입니다. 원점은 바닥 위 보행면 중심이며 위쪽 z=0,
+  기초의 아랫면은 z=-0.18m입니다. x/y 2m 간격으로 반복 배치합니다.
+  90도 단위 회전으로 반복 무늬를 바꿀 수 있습니다.
+  바닥 가장자리는 기초가 이어지도록 했으며, 의도된 돌 사이 줄눈이 있습니다.
+  기둥과 벽의 원점은 지면 중심입니다.
+  파손 벽은 엄폐용 외형이지만 충돌과 실제 엄폐 판정은 따로 연결해야 합니다.
+
+5. 봉인 장치
+
+  Seal/M_ENV_SEAL_000_RuneLock.glb
+  비활성 상태를 기본으로 내보냈습니다.
+  같은 메시의 MAT_SealRune 재질을 상태별 값으로 바꿉니다.
+  비활성: 어두운 룬과 핵 / 활성: 청록색 룬과 발광 핵.
+  다른 석재·금속 재질은 유지합니다.
+  seal_material_states.json의 baseColorFactor, emissive_linear_rgb,
+  emission_strength 등을 재질 또는 인스턴스 파라미터에 적용합니다.
+  emission_strength는 발광 강도 값이며 별도 렌더러 지원이 필요합니다.
+  활성 상태를 표현하기 위해 메시를 복제할 필요는 없습니다.
+
+6. 진행 동선 참고 자료
+
+  Blender Scene: DUNGEON_ROUTE_REFERENCE
+  PNG: Previews/Dungeon_Route_Overview.png
+  배치 데이터: Metadata/dungeon_route_reference.json
+
+  01 마을 외곽 포털
+  02 안전한 진입 전실 — 적 배치 없음.
+  03 약탈자 회랑 — 약탈자 3명 참고 배치.
+  04 중정 — 기사 2명, 가면술사 2명 참고 배치.
+  05 봉인 장치 — 해제 후 기사대장 구역으로 진행하는 조건 참고.
+  06 기사대장 — 지휘관 1명 참고 배치.
+  07 귀환 포털 — 기사대장 처치 후 사용한다는 조건 참고.
+
+  환경 메시를 반복 인스턴스로 배치한 제작용 장면입니다.
+  배치 수·거리·스폰 위치는 아트 구성 예시이며 전투 밸런스 확정값이 아닙니다.
+  실제 플레이 가능한 레벨, 길찾기, 구역 잠금, 안전 구역 판정은 구현하지 않았습니다.
+  봉인 장치 옆을 실제로 통과하지 못하게 막는 게이트 로직도 별도 연결 대상입니다.
+  Blender의 화살표와 구역명은 제작용 표시이며 게임용 모델 목록에는 포함하지 않았습니다.
+
+7. Blender에서 편집과 재생
+
+  SOURCE_DUNGEON_ASSETS: 모델별 Collection에 원본을 보관합니다.
+    모든 원본이 각자 같은 원점에 모여 있으므로 대상 Collection만 표시합니다.
+  PREVIEW_PORTAL: 문틀 조립과 분리된 효과 면.
+  PREVIEW_HUMANOID_COMBAT: 인간형 4종.
+  PREVIEW_RUINS_MODULES: 바닥 2종, 파손 벽, 기둥.
+  PREVIEW_SEAL_STATES: 같은 메시의 비활성·활성 재질 비교.
+  DUNGEON_ROUTE_REFERENCE: 요청 동선의 배치 참고 장면.
+
+  골격의 Action Editor 또는 NLA에서 한 동작을 선택해 재생합니다.
+  Action 이름은 골격_ID__클립_ID, GLB 내부 이름은 클립_ID입니다.
+  원본 NLA 트랙은 중복 재생 방지를 위해 기본 음소거 상태입니다.
+  Action과 여러 NLA 트랙을 동시에 켜지 않도록 합니다.
+  단위는 미터, Blender는 Z 위쪽·정면 -Y, GLB는 Y 위쪽·정면 +Z입니다.
+  메시 이름, 골격 이름, 바인드 행렬과 스킨 웨이트를 유지해 내보냅니다.
+
+8. 인계 및 범위
+
+  패키지 폴더나 ZIP을 통째로 전달하고 하위 폴더 경로를 유지합니다.
+  asset_catalog.json에서 이름·인덱스·파일 경로·규격을 찾을 수 있습니다.
+  인덱스는 portal / humanoid / ruins / seal 분류별 번호이며 GLB 배열 순번이 아닙니다.
+  mesh_inventory.csv는 전체 메시 목록을 표로 읽기 위한 파일입니다.
+
+  제작 중 Blender 렌더와 키프레임·스킨·GLB 데이터 점검을 수행했습니다.
+  게임 코드·셰이더·저장 데이터는 수정하지 않았으며 게임 빌드·게임 실행·성능 측정은
+  수행하지 않았습니다. 실제 엔진 적용과 플레이 검증은 후속 작업입니다.

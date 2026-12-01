@@ -34,6 +34,32 @@ public:
         return {Divide(x, LevelOneMap::Size), Divide(y, LevelOneMap::Size)};
     }
 
+    static Key StageTwoRegion()
+    {
+        return {0, 1000000};
+    }
+
+    bool StageTwo() const
+    {
+        return m_Active == StageTwoRegion();
+    }
+
+    bool StageTwoUnlocked(const LevelOneCombat& combat) const
+    {
+        if (!Away())
+        {
+            return combat.bossDefeated;
+        }
+        LevelOneCombat intro;
+        std::istringstream archive(m_Intro);
+        return !m_Intro.empty() && intro.Read(archive) && intro.bossDefeated;
+    }
+
+    bool EnterStageTwo(LevelOneCombat& combat)
+    {
+        return StageTwoUnlocked(combat) && SelectRegion(combat, StageTwoRegion());
+    }
+
     static bool Expedition(const Key& key)
     {
         // Keep the seven villages and the roads between them in a safe belt.
@@ -77,6 +103,10 @@ public:
 
     unsigned RegionSeed(const Key& key) const
     {
+        if (key == StageTwoRegion())
+        {
+            return LevelOneMap::StageTwoSeed;
+        }
         if (key == Key{0, 0})
         {
             return m_WorldSeed;
@@ -117,6 +147,13 @@ public:
         Initialize(combat.seed);
         const Key raw{Divide(cx, 5), Divide(cy, 5)};
         const Key next = Expedition(raw) ? raw : Key{0, 0};
+        return SelectRegion(combat, next == StageTwoRegion() && !StageTwo() ? Key{0, 0} : next);
+    }
+
+private:
+
+    bool SelectRegion(LevelOneCombat& combat, const Key& next)
+    {
         if (next == m_Active)
         {
             return false;
@@ -128,6 +165,13 @@ public:
             archive << std::setprecision(17);
             combat.Write(archive);
             m_Intro = archive.str();
+        }
+        else if (StageTwo())
+        {
+            std::ostringstream archive;
+            archive << std::setprecision(17);
+            combat.Write(archive);
+            m_StageTwoArchive = archive.str();
         }
         else
         {
@@ -144,20 +188,37 @@ public:
                 throw std::runtime_error("Invalid preserved introductory region");
             }
         }
+        if (next == StageTwoRegion() && !m_StageTwoArchive.empty())
+        {
+            std::istringstream archive(m_StageTwoArchive);
+            if (!replacement.Read(archive, true))
+            {
+                throw std::runtime_error("Invalid stage two archive");
+            }
+        }
         replacement.seed = RegionSeed(next);
         replacement.CopyProgressFrom(combat);
         combat = std::move(replacement);
         m_Active = next;
-        m_Counted = false;
+        m_Counted = StageTwo() && m_StageTwoCounted;
         m_Dirty = true;
         return true;
     }
+
+public:
 
     void CollectProgress(LevelOneCombat& combat, const LevelOneMap& map, double x, double y)
     {
         if (Away() && combat.bossDefeated && !m_Counted)
         {
-            ++m_Completed;
+            if (!StageTwo() || !m_StageTwoCounted)
+            {
+                ++m_Completed;
+                if (StageTwo())
+                {
+                    m_StageTwoCounted = true;
+                }
+            }
             m_Counted = true;
             m_Dirty = true;
         }
@@ -193,19 +254,24 @@ public:
         snapshot.m_Counted = m_Counted;
         snapshot.m_Pending = m_Pending;
         snapshot.m_Intro = m_Intro;
+        snapshot.m_StageTwoArchive = m_StageTwoArchive;
+        snapshot.m_StageTwoCounted = m_StageTwoCounted;
         // Generated navigation/terrain maps are disposable and are not written by Write().
         return snapshot;
     }
 
     void Write(std::ostream& out) const
     {
-        out << "HUNTING_JOURNEY_V2 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first
+        out << "HUNTING_JOURNEY_V3 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first
             << ' ' << m_Active.second << ' ' << m_Completed << ' ' << m_Counted;
         for (const double value : m_Pending)
         {
             out << ' ' << value;
         }
         out << '\n' << m_Intro.size() << '\n' << m_Intro << '\n';
+        out << m_StageTwoArchive.size() << '\n'
+            << m_StageTwoArchive << '\n'
+            << m_StageTwoCounted << '\n';
     }
 
     bool Read(std::istream& in)
@@ -214,7 +280,8 @@ public:
         std::string marker;
         if (!(in >> marker >> loaded.m_Initialized >> loaded.m_WorldSeed >> loaded.m_Active.first >>
               loaded.m_Active.second >> loaded.m_Completed >> loaded.m_Counted) ||
-            (marker != "HUNTING_JOURNEY_V1" && marker != "HUNTING_JOURNEY_V2") ||
+            (marker != "HUNTING_JOURNEY_V1" && marker != "HUNTING_JOURNEY_V2" &&
+             marker != "HUNTING_JOURNEY_V3") ||
             !loaded.m_Initialized || loaded.m_Active.first < -200000000000LL ||
             loaded.m_Active.first > 200000000000LL || loaded.m_Active.second < -200000000000LL ||
             loaded.m_Active.second > 200000000000LL ||
@@ -242,11 +309,40 @@ public:
         {
             return false;
         }
+        if (marker == "HUNTING_JOURNEY_V3")
+        {
+            std::size_t length = 0;
+            if (!(in >> length) || length > 262144 || in.get() != '\n')
+            {
+                return false;
+            }
+            loaded.m_StageTwoArchive.resize(length);
+            if ((length &&
+                 !in.read(&loaded.m_StageTwoArchive[0], static_cast<std::streamsize>(length))) ||
+                in.get() != '\n')
+            {
+                return false;
+            }
+            if (!(in >> loaded.m_StageTwoCounted))
+            {
+                return false;
+            }
+            if (length)
+            {
+                LevelOneCombat stage;
+                std::istringstream archive(loaded.m_StageTwoArchive);
+                if (!stage.Read(archive, true) || !stage.StageTwo() || !stage.Wilderness())
+                {
+                    return false;
+                }
+            }
+        }
         if (!loaded.m_Intro.empty())
         {
             LevelOneCombat intro;
             std::istringstream archive(loaded.m_Intro);
-            if (!intro.Read(archive) || intro.seed != loaded.m_WorldSeed || intro.Wilderness())
+            if (!intro.Read(archive) || intro.seed != loaded.m_WorldSeed || intro.Wilderness() ||
+                (loaded.StageTwo() && !intro.bossDefeated))
             {
                 return false;
             }
@@ -267,11 +363,11 @@ private:
         std::uint64_t stamp;
     };
 
-    bool m_Initialized = false, m_Counted = false, m_Dirty = false;
+    bool m_Initialized = false, m_Counted = false, m_Dirty = false, m_StageTwoCounted = false;
     unsigned m_WorldSeed = 0;
     Key m_Active{0, 0};
     std::uint64_t m_Completed = 0, m_Stamp = 0;
     std::array<double, 5> m_Pending{{0, 0, 0, 0, 0}};
-    std::string m_Intro;
+    std::string m_Intro, m_StageTwoArchive;
     std::map<Key, CachedMap> m_Maps;
 };

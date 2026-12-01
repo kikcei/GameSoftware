@@ -11,6 +11,7 @@ class LevelOneMap
 
 public:
 
+    static constexpr unsigned StageTwoSeed = 1394606082u;
     static constexpr int Size = 80;
     static constexpr int PlazaX = 8, PlazaY = 11;
     static constexpr int VillageEast = 51, VillageSouth = 39;
@@ -102,7 +103,24 @@ public:
 
     void Generate(unsigned seed, bool wilderness = false)
     {
+        m_StageTwo = seed == StageTwoSeed;
         m_Wilderness = wilderness;
+        if (m_StageTwo)
+        {
+            m_Wilderness = true;
+            for (int y = 0; y < Size; ++y)
+            {
+                for (int x = 0; x < Size; ++x)
+                {
+                    const bool edge = x < 2 || y < 2 || x >= Size - 2 || y >= Size - 2;
+                    const bool wall =
+                        ((x == 28 || x == 44) && y > 18 && y < 70 && std::abs(y - 28) > 3 &&
+                         std::abs(y - 48) > 3 && std::abs(y - 64) > 3);
+                    m_Tiles[Index(x, y)] = edge || wall ? Terrain::FenceY : Terrain::Path;
+                }
+            }
+            return;
+        }
         std::uint32_t random = seed;
 
         for (int y = 0; y < Size; ++y)
@@ -205,7 +223,23 @@ public:
 
     bool CombatArea(double x, double y, double margin = 0) const
     {
+        if (m_StageTwo)
+        {
+            return x >= 2 + margin && y >= 2 + margin && x < Size - 2 - margin &&
+                   y < Size - 2 - margin && !(x < 15 && y < 17);
+        }
         return m_Wilderness ? Contains(x, y) : IsHunting(x, y, margin);
+    }
+
+    bool StageTwo() const
+    {
+        return m_StageTwo;
+    }
+
+    const char* ArenaName(int index) const
+    {
+        static const char* names[] = {"약탈자 우두머리", "봉인술사", "빈 갑옷 기사대장"};
+        return m_StageTwo ? names[index] : BossArena(index).name;
     }
 
     bool Wilderness() const
@@ -264,7 +298,7 @@ public:
 
 private:
 
-    bool m_Wilderness = false;
+    bool m_Wilderness = false, m_StageTwo = false;
     std::array<Terrain, Size * Size> m_Tiles;
 
     static bool Inside(int x, int y)

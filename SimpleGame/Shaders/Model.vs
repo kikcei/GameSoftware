@@ -11,6 +11,8 @@ layout(location=8) in vec4 surface;
 layout(location=9) in vec4 vertexTint;
 layout(location=10) in vec4 anchor;
 layout(location=11) in vec4 options;
+layout(location=12) in vec4 styleColor;
+layout(location=13) in vec4 styleEmission;
 
 uniform samplerBuffer jointMatrices;
 uniform samplerBuffer materialPalettes;
@@ -53,5 +55,10 @@ void main()
     }
     baseColor*=vertexTint;
     emitted=emission.rgb;
+    if(styleEmission.w>=0.0 && int(surface.x)==int(styleEmission.w))
+    {
+        baseColor=styleColor*vertexTint;
+        emitted=styleEmission.rgb;
+    }
     flags=vec3(emission.w,surface.y,surface.z);
 }

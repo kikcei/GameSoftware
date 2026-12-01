@@ -1,0 +1,67 @@
+{
+  "scope": "Static exported assets plus Blender authoring pose review; no game or engine execution",
+  "mesh_files": 11,
+  "combat_clips": 43,
+  "exported_animation_instances": 99,
+  "reference_floor_tiles": 116,
+  "connected_reference_floor": true,
+  "safe_vestibule_enemies": 0,
+  "issues": [],
+  "assets": [
+    {
+      "mesh_id": "M_ENV_PORTAL_000_RuneFrame",
+      "triangles": 4086,
+      "animations": 0
+    },
+    {
+      "mesh_id": "M_ENV_PORTAL_001_EffectPlane",
+      "triangles": 17,
+      "animations": 0
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "triangles": 1042,
+      "animations": 22
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "triangles": 1219,
+      "animations": 24
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "triangles": 1428,
+      "animations": 25
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "triangles": 1659,
+      "animations": 28
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "triangles": 120,
+      "animations": 0
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "triangles": 180,
+      "animations": 0
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "triangles": 716,
+      "animations": 0
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "triangles": 352,
+      "animations": 0
+    },
+    {
+      "mesh_id": "M_ENV_SEAL_000_RuneLock",
+      "triangles": 432,
+      "animations": 0
+    }
+  ]
+}

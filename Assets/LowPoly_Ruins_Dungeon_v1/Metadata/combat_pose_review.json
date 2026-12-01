@@ -1,0 +1,306 @@
+{
+  "scope": "Blender authoring pose matrices and linear blend skinning positions; no game execution",
+  "clips": [
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Combat_Idle",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Hit_Front",
+      "sampled_frames": 22,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Hit_Heavy",
+      "sampled_frames": 35,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Death",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -2.596418635647524e-10,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Attack_Slash",
+      "sampled_frames": 31,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Attack_Overhead",
+      "sampled_frames": 44,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Attack_Thrust",
+      "sampled_frames": 36,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "clip": "Attack_Combo",
+      "sampled_frames": 59,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Combat_Idle",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Hit_Front",
+      "sampled_frames": 22,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Hit_Heavy",
+      "sampled_frames": 35,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Death",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -2.596418635647524e-10,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Cast_Bolt",
+      "sampled_frames": 40,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Cast_Area",
+      "sampled_frames": 64,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Cast_Channel",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Cast_Channel_Enter",
+      "sampled_frames": 24,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Cast_Channel_Exit",
+      "sampled_frames": 24,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "clip": "Attack_Staff",
+      "sampled_frames": 40,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Combat_Idle",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Hit_Front",
+      "sampled_frames": 22,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Hit_Heavy",
+      "sampled_frames": 35,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Death",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -2.596418635647524e-10,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Attack_Slash",
+      "sampled_frames": 39,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Attack_Overhead",
+      "sampled_frames": 44,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Attack_Thrust",
+      "sampled_frames": 36,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Guard_Raise",
+      "sampled_frames": 16,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Guard_Loop",
+      "sampled_frames": 46,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Guard_Hit",
+      "sampled_frames": 22,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "clip": "Guard_Lower",
+      "sampled_frames": 16,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Combat_Idle",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Hit_Front",
+      "sampled_frames": 22,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Hit_Heavy",
+      "sampled_frames": 35,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Death",
+      "sampled_frames": 61,
+      "min_deformed_z_m": -2.596418635647524e-10,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Attack_Slash",
+      "sampled_frames": 39,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Attack_Overhead",
+      "sampled_frames": 44,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Attack_Thrust",
+      "sampled_frames": 36,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Attack_Combo",
+      "sampled_frames": 59,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Guard_Raise",
+      "sampled_frames": 16,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Guard_Loop",
+      "sampled_frames": 46,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": 0.0
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Guard_Hit",
+      "sampled_frames": 22,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Guard_Lower",
+      "sampled_frames": 16,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Attack_Cleave",
+      "sampled_frames": 63,
+      "min_deformed_z_m": -3.7278866216183815e-07,
+      "loop_max_matrix_error": null
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "clip": "Command",
+      "sampled_frames": 55,
+      "min_deformed_z_m": -3.4298633977414283e-07,
+      "loop_max_matrix_error": null
+    }
+  ]
+}

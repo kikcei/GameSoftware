@@ -80,6 +80,17 @@ class Prototype
     LegacyState legacy;
     Models::Repository* modelAssets = nullptr;
     double modelClock = 0;
+    std::array<Models::Component, 2> dungeonFloors;
+
+    struct FallenVisual
+    {
+        unsigned id;
+        double x, y;
+        float age;
+        std::shared_ptr<Models::Component> model;
+    };
+
+    std::vector<FallenVisual> fallen;
     Monitoring::Publisher monitoring;
     bool showVillageMap = false, showMinimap = true;
     LevelOneMap farmingMap;
@@ -150,6 +161,7 @@ class Prototype
         if (legacy.journey.Select(legacy.combat, chunkX, chunkY))
         {
             farmingMap.Generate(legacy.combat.seed, legacy.journey.Away());
+            legacy.combat.Update(0, CombatX(), CombatY(), farmingMap, &legacy.rpg, &legacy.skills);
             BuildMinimap();
             chunks.clear();
             resetRegionScene = true;
@@ -341,7 +353,9 @@ class Prototype
         }
         for (const auto& enemy : legacy.combat.enemies)
         {
-            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened))
+            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened) ||
+                (legacy.journey.StageTwo() && enemy.bossArena == 2 &&
+                 !legacy.combat.FinalSealOpen()))
             {
                 continue;
             }
@@ -469,6 +483,13 @@ class Prototype
                     const auto tileWorldX = key.first * 16 + i;
                     const auto tileWorldY = key.second * 16 + j;
                     const auto region = HuntingJourney::TileRegion(tileWorldX, tileWorldY);
+                    if (legacy.journey.StageTwo() && region != HuntingJourney::StageTwoRegion())
+                    {
+                        t.kind = Ground;
+                        t.road = true;
+                        tiles[j * 16 + i] = t;
+                        continue;
+                    }
                     if (region == HuntingJourney::Key{0, 0} || HuntingJourney::Expedition(region))
                     {
                         auto terrain = legacy.journey.Terrain(tileWorldX, tileWorldY);
@@ -566,6 +587,14 @@ class Prototype
 
     bool Blocked(double x, double y)
     {
+        if (legacy.journey.StageTwo())
+        {
+            const double lx = x - CombatOffsetX(), ly = y - CombatOffsetY();
+            if (lx < 2.5 || ly < 2.5 || lx > 76.5 || ly > 76.5)
+            {
+                return true;
+            }
+        }
         double worldX = static_cast<double>(chunkX) * 16 + x;
         double worldY = static_cast<double>(chunkY) * 16 + y;
 
@@ -635,6 +664,42 @@ class Prototype
         r.Quad({p.x, p.y - b}, {p.x + a, p.y}, {p.x, p.y + b}, {p.x - a, p.y}, c);
     }
 
+    Actor& PlaceAsset(const std::string& name, const std::string& parent, double x, double y,
+                      const std::string& role, unsigned variant = 0)
+    {
+        Actor& actor = Place(name, parent, x, y, ActorLayer::Object);
+        if (modelAssets && modelAssets->Ready())
+        {
+            const auto id = modelAssets->Role(role, variant);
+            if (!id.empty() && (!actor.model || actor.model->meshId != id))
+            {
+                actor.model = std::make_shared<Models::Component>();
+                actor.model->meshId = id;
+                actor.model->autoLocomotion = false;
+            }
+        }
+        actor.inView = [this](const Actor& object)
+        {
+            const auto& p = object.WorldTransform();
+            return OnScreen(p.x, p.y, 400);
+        };
+        actor.onDraw = [this](Renderer& r, const Actor& object)
+        {
+            if (!object.model)
+            {
+                return;
+            }
+            const auto& p = object.WorldTransform();
+            const auto screen = Project(p.x, p.y);
+            r.ModelSystem().Queue(*object.model,
+                                  {screen.x, screen.y,
+                                   static_cast<float>((p.x - localX + p.y - localY) * .6123724),
+                                   static_cast<float>(p.scale), zoom},
+                                  p.x - CombatOffsetX(), p.y - CombatOffsetY(), modelClock);
+        };
+        return actor;
+    }
+
     void DrawGroundChunk(Renderer& r, const Actor& actor, const Chunk& tiles)
     {
         const auto& pose = actor.WorldTransform();
@@ -655,6 +720,11 @@ class Prototype
                                         .27f + tile.tint * .035f)
                                 : Color(.13f + tile.tint * .045f, .22f + tile.tint * .05f,
                                         .20f + tile.tint * .04f);
+            if (legacy.journey.StageTwo())
+            {
+                c = Color(.25f + tile.tint * .05f, .24f + tile.tint * .04f,
+                          .31f + tile.tint * .05f);
+            }
             if (tile.village >= 0 && !tile.road)
             {
                 c = Color(.24f + tile.tint * .035f, .29f + tile.tint * .035f, .23f);
@@ -679,7 +749,28 @@ class Prototype
             {
                 c = Color(.62f, .47f, .28f);
             }
-            Diamond(r, p, 48 * scale + .35f, 24 * scale + .2f, c);
+            bool modelFloor = false;
+            if (legacy.journey.StageTwo() && !grid && modelAssets && modelAssets->Ready())
+            {
+                const unsigned variant =
+                    (i + (static_cast<int>(pose.x) + static_cast<int>(pose.y))) % 5 == 0 ? 1 : 0;
+                auto& floor = dungeonFloors[variant];
+                if (floor.meshId.empty())
+                {
+                    floor.meshId = modelAssets->Role("stage2_floor", variant);
+                    floor.autoLocomotion = false;
+                }
+                const double x = pose.x + (i % 16) * pose.scale, y = pose.y + (i / 16) * pose.scale;
+                modelFloor = r.ModelSystem().Queue(
+                    floor,
+                    {p.x, p.y, static_cast<float>((x - localX + y - localY) * .6123724),
+                     static_cast<float>(pose.scale), zoom},
+                    x, y, modelClock);
+            }
+            if (!modelFloor)
+            {
+                Diamond(r, p, 48 * scale + .35f, 24 * scale + .2f, c);
+            }
             if (grid)
             {
                 r.Line({p.x - 48 * scale, p.y}, {p.x, p.y - 24 * scale}, 1,
@@ -700,7 +791,9 @@ class Prototype
         }
         Point p = Project(transform.x, transform.y);
         float x = p.x, y = p.y, s = zoom * static_cast<float>(transform.scale);
-        if (o.kind == FenceX || o.kind == FenceY)
+        if ((o.kind == FenceX || o.kind == FenceY) &&
+            (!legacy.journey.StageTwo() || !actor.model || !r.ModelSystem().enabled ||
+             !r.ModelSystem().Ready()))
         {
             const double dx = o.kind == FenceX ? .5 : 0;
             const double dy = o.kind == FenceY ? .5 : 0;
@@ -736,7 +829,7 @@ class Prototype
             if (o.enemy >= 0)
             {
                 const auto& enemy = legacy.combat.enemies[o.enemy];
-                const float size = enemy.boss ? 2.f : 1.f;
+                const float size = enemy.boss ? (legacy.journey.StageTwo() ? 1.15f : 2.f) : 1.f;
                 const float hp = enemy.maxHealth > 0 ? enemy.health / enemy.maxHealth : 0;
                 r.WorldOverlay(
                     [x, y, s, size, hp](Renderer& target)
@@ -767,7 +860,7 @@ class Prototype
         if (o.enemy >= 0)
         {
             const auto& enemy = legacy.combat.enemies[o.enemy];
-            float size = enemy.boss ? 2.f : 1.f;
+            float size = enemy.boss ? (legacy.journey.StageTwo() ? 1.15f : 2.f) : 1.f;
             float bob = std::sin(time * 3 + enemy.id) * 2 * s;
             Color robe = enemy.boss ? Color(.40f, .16f, .24f) : Color(.26f, .22f, .37f);
             r.Triangle({x, y - 40 * s * size + bob}, {x - 14 * s * size, y - 3 * s},
@@ -1161,6 +1254,22 @@ class Prototype
 
     void DrawFarmingGuide(Renderer& r)
     {
+        if (legacy.journey.StageTwo())
+        {
+            r.Rect(20, 306, 366, 130, Color(.045f, .065f, .08f, .94f));
+            r.Text(36, 330, "2단계: 봉인된 연금원", Color(.8f, .65f, 1));
+            const std::string seals =
+                "봉인 해제 " +
+                std::to_string(legacy.combat.SealActive(0) + legacy.combat.SealActive(1)) + " / 2";
+            r.Text(36, 356, seals.c_str(), Color(.8f, .85f, .8f));
+            r.Text(36, 382,
+                   legacy.combat.bossDefeated      ? "기사대장 처치 완료! 포털로 귀환하세요."
+                   : legacy.combat.FinalSealOpen() ? "남동쪽 기사대장 구역으로 이동하세요."
+                                                   : "동쪽·중앙 수비대장 처치 후 E로 봉인 해제",
+                   Color(.8f, .85f, .8f));
+            r.Text(36, 408, "입구 (8, 11): E 귀환 / R: 마을 귀환", Color(.7f, .75f, .8f));
+            return;
+        }
         if (height < 700 || (showJournal && width < 820))
         {
             return;
@@ -1193,12 +1302,21 @@ class Prototype
             r.Text(x, y, fitted.c_str(), color);
         };
         const auto& combat = legacy.combat;
+        if (NearPortal())
+        {
+            r.Text(400, 48,
+                   legacy.journey.StageTwo() ? "E: 마을로 귀환" : "E: 2단계 포털 (권장 Lv.6~10)",
+                   Color(.8f, .7f, 1));
+        }
         float panel = (std::min)(366.f, width - 40.f);
         r.Rect(20, 20, panel, 270, Color(.045f, .065f, .08f, .94f));
         r.Rect(20, 20, 3, 270, accent);
         const bool hunting = InHunting();
         const int village = VillageSociety::At(WorldX(), WorldY());
-        std::string district = hunting ? "사냥터 / 잿빛 숲" : "마을 밖 / 이동로";
+        std::string district = legacy.journey.StageTwo()
+                                   ? (hunting ? "2단계 / 봉인된 연금원" : "2단계 / 안전 전실")
+                               : hunting ? "사냥터 / 잿빛 숲"
+                                         : "마을 밖 / 이동로";
         if (legacy.journey.Away())
         {
             const auto region = legacy.journey.ActiveRegion();
@@ -1263,14 +1381,17 @@ class Prototype
         {
             line << " / 원정 완료 " << legacy.journey.Completed();
         }
-        label(36, 206, combat.bossDefeated ? "구역 완료 / 남북으로 새 원정을 떠나세요" : line.str(),
+        label(36, 206,
+              combat.bossDefeated ? (legacy.journey.StageTwo() ? "2단계 완료 / 입구 포털로 귀환"
+                                                               : "1단계 완료 / 광장 동쪽 포털 E")
+                                  : line.str(),
               accent, panel - 28);
         const int arenaIndex = LevelOneMap::BossArenaAt(CombatX(), CombatY());
         std::string objective =
             hunting ? combat.FarmingObjective() : "R 마을 광장 / 동문·남문 밖은 사냥터";
         if (arenaIndex >= 0)
         {
-            objective = LevelOneMap::BossArena(arenaIndex).name;
+            objective = farmingMap.ArenaName(arenaIndex);
             objective += combat.BossArenaDefeated(arenaIndex) ? " / 완료"
                          : combat.bossAwakened                ? " / 보스 구역"
                                                               : " / 잠김";
@@ -1616,6 +1737,28 @@ class Prototype
 
     void RecordCombatChanges(const CombatObservation& before)
     {
+        for (const auto& enemy : legacy.combat.TakeVisualDefeats())
+        {
+            auto* actor = scene.Find("enemy/" + std::to_string(enemy.id));
+            auto model = actor && actor->model ? std::make_shared<Models::Component>(*actor->model)
+                                               : std::make_shared<Models::Component>();
+            if (model->meshId.empty() && modelAssets)
+            {
+                model->meshId = modelAssets->Role(
+                    enemy.boss ? "stage2_boss" : "stage2_mob",
+                    enemy.boss ? static_cast<unsigned>(enemy.bossArena) : enemy.id);
+            }
+            model->actionClip = "Death";
+            model->actionLoop = false;
+            model->manualHeading = false;
+            model->animation.keepRootRotation = true;
+            model->animation.keepBakedJumpHeight = true;
+            if (fallen.size() >= 32)
+            {
+                fallen.erase(fallen.begin());
+            }
+            fallen.push_back({enemy.id, enemy.x, enemy.y, 0, model});
+        }
         ObserveQuests();
         const auto& combat = legacy.combat;
         RecordNewLessons(before.lessons);
@@ -1635,7 +1778,9 @@ class Prototype
         if (!before.cleared && combat.bossDefeated)
         {
             monitoring.Record("boss_defeated", "보스 3종을 모두 처치했습니다.", VillageId(3, 3));
-            Notice("구역 완료! 보상을 모은 뒤 남북으로 이동해 새 원정에 도전하세요.");
+            Notice(legacy.journey.StageTwo()
+                       ? "2단계 완료! 기사대장을 처치했습니다. 입구 포털로 귀환하세요."
+                       : "구역 완료! 광장 동쪽 포털에서 2단계 연금원에 도전하세요.");
         }
         else if (combat.level > before.level)
         {
@@ -1701,7 +1846,8 @@ class Prototype
                 if (appearance.enemy >= 0)
                 {
                     const auto& enemy = legacy.combat.enemies[appearance.enemy];
-                    role = enemy.boss ? "boss" : "mob";
+                    role = legacy.journey.StageTwo() ? (enemy.boss ? "stage2_boss" : "stage2_mob")
+                                                     : (enemy.boss ? "boss" : "mob");
                     variant = enemy.boss ? static_cast<unsigned>(enemy.bossArena) : enemy.id;
                 }
                 else
@@ -1739,6 +1885,11 @@ class Prototype
                         break;
                     }
                 }
+                if (legacy.journey.StageTwo() &&
+                    (appearance.kind == FenceX || appearance.kind == FenceY))
+                {
+                    role = variant % 5 == 0 ? "stage2_column" : "stage2_wall";
+                }
                 const auto meshId = modelAssets->Role(role, variant);
                 if (!meshId.empty())
                 {
@@ -1747,7 +1898,57 @@ class Prototype
                 }
             }
         }
-        if (actor.model && appearance.enemy >= 0)
+        if (actor.model && legacy.journey.StageTwo() &&
+            (appearance.kind == FenceX || appearance.kind == FenceY))
+        {
+            const double mapX = x - CombatOffsetX();
+            actor.model->heading =
+                (mapX < 2 || mapX >= 78 || std::abs(mapX - 28) < .1 || std::abs(mapX - 44) < .1)
+                    ? 1.570796327f
+                    : 0;
+        }
+        if (actor.model && appearance.enemy >= 0 && legacy.journey.StageTwo())
+        {
+            const auto& enemy = legacy.combat.enemies[appearance.enemy];
+            auto& model = *actor.model;
+            model.combatant = true;
+            model.actionLoop = false;
+            model.manualHeading = false;
+            model.actionClip.clear();
+            const int role = enemy.boss ? enemy.bossArena : static_cast<int>(enemy.id % 3);
+            const double windup = enemy.boss ? BossAttackTiming::Windup : .65;
+            if (enemy.visualAttack >= 0 && enemy.visualAttack < windup + .45)
+            {
+                model.actionClip = role == 1    ? "Cast_Bolt"
+                                   : role == 0  ? "Attack_Thrust"
+                                   : enemy.boss ? "Attack_Cleave"
+                                                : "Attack_Slash";
+                const auto cue = modelAssets->Cue(model.meshId, model.actionClip);
+                const double hit = cue.duration * cue.release;
+                const double age = enemy.visualAttack;
+                model.actionTime = age <= windup
+                                       ? age / windup * hit
+                                       : hit + (age - windup) / .45 * (cue.duration - hit);
+                model.manualHeading = true;
+                model.targetHeading =
+                    static_cast<float>(std::atan2(enemy.aimX - enemy.x, enemy.aimY - enemy.y));
+            }
+            else if (enemy.visualHit > 0)
+            {
+                model.actionClip =
+                    role == 2 && enemy.attackCooldown > .8f ? "Guard_Hit" : "Hit_Front";
+                model.actionTime = (.4 - enemy.visualHit) / .4 *
+                                   modelAssets->Cue(model.meshId, model.actionClip).duration;
+            }
+            else if (role == 2 && enemy.attackCooldown > .8f)
+            {
+                model.actionClip = "Guard_Loop";
+                model.actionLoop = true;
+                model.actionTime = std::fmod(
+                    modelClock, modelAssets->Cue(model.meshId, model.actionClip).duration);
+            }
+        }
+        else if (actor.model && appearance.enemy >= 0)
         {
             const auto& enemy = legacy.combat.enemies[appearance.enemy];
             const float attackTime = LevelOneCombat::BossAttackTime(enemy);
@@ -1771,6 +1972,10 @@ class Prototype
 
     Color BossArenaColor(int index) const
     {
+        if (legacy.journey.StageTwo() && index == 2 && !legacy.combat.FinalSealOpen())
+        {
+            return Color(.55f, .35f, .8f);
+        }
         if (legacy.combat.BossArenaDefeated(index))
         {
             return Color(.58f, .74f, .55f);
@@ -1806,10 +2011,11 @@ class Prototype
         if (resetRegionScene)
         {
             for (const char* name :
-                 {"terrain", "enemies", "drops", "projectiles", "effects", "player"})
+                 {"terrain", "enemies", "drops", "projectiles", "effects", "player", "fallen"})
             {
                 scene.Remove(name);
             }
+            fallen.clear();
             resetRegionScene = false;
         }
         scene.BeginSync();
@@ -1823,6 +2029,7 @@ class Prototype
         scene.Ensure("drops", "world");
         scene.Ensure("projectiles", "world");
         scene.Ensure("effects", "world");
+        scene.Ensure("fallen", "world");
         scene.Ensure("ui");
 
         int radius = static_cast<int>(std::ceil((width / 192.f + height / 96.f) / zoom)) + 7;
@@ -1910,7 +2117,9 @@ class Prototype
         for (std::size_t i = 0; i < legacy.combat.enemies.size(); ++i)
         {
             const auto& enemy = legacy.combat.enemies[i];
-            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened))
+            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened) ||
+                (legacy.journey.StageTwo() && enemy.bossArena == 2 &&
+                 !legacy.combat.FinalSealOpen()))
             {
                 continue;
             }
@@ -1974,6 +2183,59 @@ class Prototype
             tint.a = .65f;
             PlaceRing("boss/ring/" + std::to_string(i), "effects", arena.x - originX,
                       arena.y - originY, LevelOneMap::BossArenaRadius, tint, false);
+        }
+        for (const auto& corpse : fallen)
+        {
+            Actor& body =
+                Place("fallen/" + std::to_string(corpse.id), "fallen", corpse.x + CombatOffsetX(),
+                      corpse.y + CombatOffsetY(), ActorLayer::Object);
+            body.model = corpse.model;
+            body.onDraw = [this, corpse](Renderer& r, const Actor& object)
+            {
+                const auto& pose = object.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                corpse.model->actionTime =
+                    modelAssets
+                        ? (std::min)(static_cast<double>(corpse.age),
+                                     modelAssets->Cue(corpse.model->meshId, "Death").duration)
+                        : corpse.age;
+                r.ModelSystem().Queue(
+                    *corpse.model,
+                    {p.x, p.y, static_cast<float>((pose.x - localX + pose.y - localY) * .6123724),
+                     static_cast<float>(pose.scale), zoom},
+                    pose.x - CombatOffsetX(), pose.y - CombatOffsetY(), modelClock);
+            };
+        }
+        if (legacy.journey.StageTwo() || !legacy.journey.Away())
+        {
+            const double x = (legacy.journey.StageTwo() ? 8 : 12) + CombatOffsetX(),
+                         y = 11 + CombatOffsetY();
+            Place("stage-portal", "effects", x, y, ActorLayer::Object);
+            PlaceAsset("stage-portal/frame", "stage-portal", 0, 0, "stage2_portal_frame");
+            auto& core =
+                PlaceAsset("stage-portal/core", "stage-portal", 0, 0, "stage2_portal_core");
+            if (core.model && modelAssets)
+            {
+                core.model->materialStyle =
+                    modelAssets->Style(legacy.journey.StageTwo()    ? "portal_return"
+                                       : legacy.combat.bossDefeated ? "portal_enter"
+                                                                    : "portal_locked");
+            }
+        }
+        if (legacy.journey.StageTwo())
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                const auto point = LevelOneMap::BossArena(i);
+                auto& seal =
+                    PlaceAsset("stage-seal/" + std::to_string(i), "effects",
+                               point.x + CombatOffsetX(), point.y + CombatOffsetY(), "stage2_seal");
+                if (seal.model && modelAssets)
+                {
+                    seal.model->materialStyle = modelAssets->Style(
+                        legacy.combat.SealActive(i) ? "seal_active" : "seal_inactive");
+                }
+            }
         }
         if (showRange && InHunting())
         {
@@ -2482,8 +2744,80 @@ public:
         Notice(message);
     }
 
+    bool NearPortal() const
+    {
+        const bool stage = legacy.journey.StageTwo();
+        return (stage || !legacy.journey.Away()) &&
+               std::hypot(CombatX() - (stage ? 8 : 12), CombatY() - 11) < 2.2;
+    }
+
+    void UsePortal()
+    {
+        if (!legacy.CanSave() || legacy.combat.PlayerDead())
+        {
+            Notice("저장 상태와 생존 상태를 확인한 뒤 포털을 사용하세요.");
+            return;
+        }
+        if (legacy.journey.StageTwo())
+        {
+            Home();
+            return;
+        }
+        if (!legacy.journey.EnterStageTwo(legacy.combat))
+        {
+            Notice("1단계 보스 3종을 모두 처치하면 연금원 포털이 열립니다. 권장 레벨 6~10.");
+            return;
+        }
+        const auto region = HuntingJourney::StageTwoRegion();
+        chunkX = region.first * 5;
+        chunkY = region.second * 5;
+        localX = 8;
+        localY = 11;
+        farmingMap.Generate(legacy.combat.seed, true);
+        legacy.combat.Update(0, CombatX(), CombatY(), farmingMap, &legacy.rpg, &legacy.skills);
+        BuildMinimap();
+        chunks.clear();
+        resetRegionScene = true;
+        legacy.skills.CancelEffects();
+        monitoring.Record("stage_entered", "포털로 봉인된 연금원에 진입했습니다.");
+        Notice("2단계: 봉인된 연금원. 수비대장 두 명을 처치하고 봉인석에 접근해 E를 누르세요.");
+        Save();
+    }
+
     void Interact()
     {
+        if (NearPortal())
+        {
+            UsePortal();
+            return;
+        }
+        if (legacy.journey.StageTwo())
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                const auto seal = LevelOneMap::BossArena(i);
+                if (std::hypot(CombatX() - seal.x, CombatY() - seal.y) < 2.5)
+                {
+                    if (legacy.combat.ActivateSeal(i))
+                    {
+                        monitoring.Record("stage_seal_activated", farmingMap.ArenaName(i));
+                        Notice(legacy.combat.FinalSealOpen()
+                                   ? "봉인 해제! 남동쪽 기사대장 구역이 열렸습니다."
+                                   : "첫 봉인을 해제했습니다. 남은 수비대장을 찾으세요.");
+                        Save();
+                    }
+                    else
+                    {
+                        Notice(legacy.combat.SealActive(i)
+                                   ? "이미 해제된 봉인입니다."
+                                   : "이 구역의 수비대장을 먼저 처치하세요.");
+                    }
+                    return;
+                }
+            }
+            Notice("E: 입구 포털에서 귀환 / 수비대장 자리에서 봉인 해제. R: 마을 귀환.");
+            return;
+        }
         if (ShopVillage() >= 0)
         {
             ToggleRpg(RpgMenu::Page::Shop);
@@ -2651,9 +2985,11 @@ public:
         chunkX = chunkY = 0;
         localX = 8;
         localY = 11;
+        RefreshCombatRegion();
         scene.Remove("terrain");
         chunks.clear();
         legacy.skills.CancelEffects();
+        monitoring.Record("stage_returned", "마을 광장으로 귀환했습니다.");
         Save();
         Notice("잿빛 마을 광장으로 돌아왔습니다. 체력과 성장 기록은 유지됩니다.");
     }
@@ -2732,6 +3068,16 @@ public:
 
     void UpdateGameplay(float dt, float horizontal, float vertical, bool fast)
     {
+        for (auto& corpse : fallen)
+        {
+            corpse.age += dt;
+        }
+        fallen.erase(std::remove_if(fallen.begin(), fallen.end(),
+                                    [](const FallenVisual& body)
+                                    {
+                                        return body.age > 3.2f;
+                                    }),
+                     fallen.end());
         time += dt;
         noticeTimer = (std::max)(0.f, noticeTimer - dt);
 
@@ -2787,8 +3133,11 @@ public:
         const bool hunting = InHunting();
         if (hunting != wasHunting)
         {
-            Notice(hunting ? "잿빛 숲 사냥터에 들어왔습니다. 가까운 적을 자동으로 공격합니다."
-                           : "사냥터를 벗어났습니다. 적의 추격과 공격이 멈춥니다.");
+            Notice(hunting
+                       ? (legacy.journey.StageTwo()
+                              ? "연금원 전투 구역입니다. 공격 예고를 확인하세요."
+                              : "잿빛 숲 사냥터에 들어왔습니다. 가까운 적을 자동으로 공격합니다.")
+                       : "사냥터를 벗어났습니다. 적의 추격과 공격이 멈춥니다.");
         }
 
         saveTimer += dt;

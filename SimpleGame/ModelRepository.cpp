@@ -6,6 +6,7 @@
 #include "Dependencies/ModelIO/json.hpp"
 #pragma warning(pop)
 #include <fstream>
+#include <algorithm>
 #include <map>
 #include <set>
 #include <chrono>
@@ -114,6 +115,8 @@ namespace Models
         std::map<int, std::map<std::string, Vec4>> palettes;
         std::map<std::string, int> materialIds;
         std::size_t revision = 1;
+        std::map<std::string, MaterialStyle> styles;
+        std::map<std::pair<std::string, std::string>, ClipCue> cues;
 
         void ApplyClips(Asset& asset, const std::string& rig)
         {
@@ -414,6 +417,88 @@ namespace Models
                         std::string("monster_catalog_unavailable reason=") + error.what());
                 }
             }
+            for (const auto& extra : config.value("additional_packs", Json::array()))
+            {
+                const auto root = findPack(extra.at("pack").get<std::string>());
+                if (root.empty())
+                {
+                    throw std::runtime_error("Additional asset package not found");
+                }
+                const auto catalog = ReadJson(Child(root, extra.at("catalog").get<std::string>()));
+                const auto replacements = extra.value("replace_ids", std::vector<std::string>());
+                std::set<std::string> seen;
+                for (const auto& row : catalog.at("assets"))
+                {
+                    const auto id = row.at("mesh_id").get<std::string>();
+                    if (!seen.insert(id).second)
+                    {
+                        throw std::runtime_error("Duplicate additional asset ID");
+                    }
+                    if (impl->definitions.count(id) &&
+                        std::find(replacements.begin(), replacements.end(), id) ==
+                            replacements.end())
+                    {
+                        throw std::runtime_error("Additional asset override must be explicit: " +
+                                                 id);
+                    }
+                    Impl::Definition definition;
+                    definition.path = Child(root, row.at("file").get<std::string>());
+                    definition.rig = row.value("rig_id", "");
+                    impl->definitions[id] = std::move(definition);
+                }
+                if (extra.contains("combat_clips"))
+                {
+                    const auto document =
+                        ReadJson(Child(root, extra.at("combat_clips").get<std::string>()));
+                    for (const auto& humanoid : document.at("humanoids"))
+                    {
+                        for (const auto& row : humanoid.at("clips"))
+                        {
+                            ClipCue cue;
+                            cue.duration = row.at("duration_seconds").get<double>();
+                            for (const auto& event : row.value("events", Json::array()))
+                            {
+                                const auto name = event.at("name").get<std::string>();
+                                if (name == "cast_release" || name == "hit_open")
+                                {
+                                    cue.release = event.at("normalized_time").get<double>();
+                                    break;
+                                }
+                            }
+                            if (!std::isfinite(cue.duration) || cue.duration <= 0 ||
+                                !std::isfinite(cue.release) || cue.release < 0 || cue.release > 1)
+                            {
+                                throw std::runtime_error("Invalid combat visual cue");
+                            }
+                            impl->cues[{humanoid.at("mesh_id").get<std::string>(),
+                                        row.at("clip_id").get<std::string>()}] = cue;
+                        }
+                    }
+                }
+            }
+            const auto styles = config.value("material_states", Json::object());
+            for (auto i = styles.begin(); i != styles.end(); ++i)
+            {
+                MaterialStyle style;
+                style.material = i.value().at("material").get<std::string>();
+                style.color = i.value().at("color").get<Vec4>();
+                style.emission = i.value().at("emission").get<Vec3>();
+                for (float value : style.color)
+                {
+                    if (!std::isfinite(value) || value < 0)
+                    {
+                        throw std::runtime_error("Invalid material color");
+                    }
+                }
+                for (float value : style.emission)
+                {
+                    if (!std::isfinite(value) || value < 0)
+                    {
+                        throw std::runtime_error("Invalid material emission");
+                    }
+                }
+                impl->styles[i.key()] = style;
+            }
             impl->rules = ReadJson(Child(impl->pack, "Metadata/assembly_rules.json"));
             impl->rigs = ReadJson(Child(impl->pack, "Metadata/rigs_and_clips.json"));
             const auto gait = ReadJson(Child(impl->pack, "Metadata/gait_and_blending.json"));
@@ -705,6 +790,18 @@ namespace Models
     {
         const auto found = impl->transitions.find(name);
         return found == impl->transitions.end() ? .15f : found->second;
+    }
+
+    MaterialStyle Repository::Style(const std::string& name) const
+    {
+        const auto found = impl->styles.find(name);
+        return found == impl->styles.end() ? MaterialStyle() : found->second;
+    }
+
+    ClipCue Repository::Cue(const std::string& mesh, const std::string& clip) const
+    {
+        const auto found = impl->cues.find({mesh, clip});
+        return found == impl->cues.end() ? ClipCue() : found->second;
     }
 
     const std::wstring& Repository::PackPath() const

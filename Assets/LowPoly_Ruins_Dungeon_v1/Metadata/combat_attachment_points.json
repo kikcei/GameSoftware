@@ -1,0 +1,79 @@
+{
+  "space": "Point local to the named bone in Blender coordinates; glTF coordinate conversion required",
+  "sockets": [
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "sockets": [
+        {
+          "name": "Weapon_Tip",
+          "bone": "hand.L",
+          "bone_local_xyz_m": [
+            -0.19143494963645935,
+            0.48461639881134033,
+            -0.09478773176670074
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "sockets": [
+        {
+          "name": "Cast_Origin",
+          "bone": "hand.L",
+          "bone_local_xyz_m": [
+            0.5634298920631409,
+            -0.9298133254051208,
+            0.1768815964460373
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "sockets": [
+        {
+          "name": "Weapon_Tip",
+          "bone": "hand.L",
+          "bone_local_xyz_m": [
+            -0.2749986946582794,
+            0.6313869953155518,
+            -0.12832136452198029
+          ]
+        },
+        {
+          "name": "Shield_Center",
+          "bone": "hand.R",
+          "bone_local_xyz_m": [
+            -0.11519499868154526,
+            0.08012928068637848,
+            -0.12216135859489441
+          ]
+        }
+      ]
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "sockets": [
+        {
+          "name": "Weapon_Tip",
+          "bone": "hand.L",
+          "bone_local_xyz_m": [
+            -0.2749986946582794,
+            0.6313869953155518,
+            -0.12832136452198029
+          ]
+        },
+        {
+          "name": "Shield_Center",
+          "bone": "hand.R",
+          "bone_local_xyz_m": [
+            -0.11519499868154526,
+            0.08012928068637848,
+            -0.12216135859489441
+          ]
+        }
+      ]
+    }
+  ]
+}

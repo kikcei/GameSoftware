@@ -5,20 +5,165 @@
   "meters_per_tile": 2.0,
   "animation_speed_scale": 1.0,
   "roles": {
-    "tree": ["M_ENV_Tree_Oak_01", "M_ENV_Tree_Oak_02", "M_ENV_Tree_Pine_01", "M_ENV_Tree_Dead_01"],
-    "house": ["M_ENV_Cottage_01", "M_ENV_WitchCabin_01"],
-    "shop": ["M_ENV_AlchemyShop_01"],
-    "lantern": ["M_ENV_Prop_Lantern_01"],
-    "barrel": ["M_ENV_Prop_Barrel_01", "M_ENV_Prop_Crate_01"],
-    "flowers": ["M_ENV_Plant_Wildflowers_01", "M_ENV_Plant_Fern_01"],
-    "grave": ["M_ENV_Prop_Gravestone_01", "M_ENV_Prop_Gravestone_02"],
-    "altar": ["M_ENV_Prop_RitualAltar_01"],
-    "crystal": ["M_ENV_Crystal_Soul_01"],
-    "mob": [
-      "M_MOB_000_Wolf", "M_MOB_001_Boar", "M_MOB_002_Bear",
-      "M_MOB_003_Deer", "M_MOB_004_Goat", "M_MOB_005_ForestGoblin",
-      "M_HUM_000_RoadBandit", "M_HUM_001_AshAcolyte", "M_HUM_002_HollowKnight"
+    "tree": [
+      "M_ENV_Tree_Oak_01",
+      "M_ENV_Tree_Oak_02",
+      "M_ENV_Tree_Pine_01",
+      "M_ENV_Tree_Dead_01"
     ],
-    "boss": ["M_BOSS_000_AshTuskBoar", "M_BOSS_001_RunestoneSentinel", "M_BOSS_002_RootboundWarden"]
+    "house": [
+      "M_ENV_Cottage_01",
+      "M_ENV_WitchCabin_01"
+    ],
+    "shop": [
+      "M_ENV_AlchemyShop_01"
+    ],
+    "lantern": [
+      "M_ENV_Prop_Lantern_01"
+    ],
+    "barrel": [
+      "M_ENV_Prop_Barrel_01",
+      "M_ENV_Prop_Crate_01"
+    ],
+    "flowers": [
+      "M_ENV_Plant_Wildflowers_01",
+      "M_ENV_Plant_Fern_01"
+    ],
+    "grave": [
+      "M_ENV_Prop_Gravestone_01",
+      "M_ENV_Prop_Gravestone_02"
+    ],
+    "altar": [
+      "M_ENV_Prop_RitualAltar_01"
+    ],
+    "crystal": [
+      "M_ENV_Crystal_Soul_01"
+    ],
+    "mob": [
+      "M_MOB_000_Wolf",
+      "M_MOB_001_Boar",
+      "M_MOB_002_Bear",
+      "M_MOB_003_Deer",
+      "M_MOB_004_Goat",
+      "M_MOB_005_ForestGoblin"
+    ],
+    "boss": [
+      "M_BOSS_000_AshTuskBoar",
+      "M_BOSS_001_RunestoneSentinel",
+      "M_BOSS_002_RootboundWarden"
+    ],
+    "stage2_mob": [
+      "M_HUM_000_RoadBandit",
+      "M_HUM_001_AshAcolyte",
+      "M_HUM_002_HollowKnight"
+    ],
+    "stage2_boss": [
+      "M_HUM_000_RoadBandit",
+      "M_HUM_001_AshAcolyte",
+      "M_HUM_003_KnightCaptain"
+    ],
+    "stage2_portal_frame": [
+      "M_ENV_PORTAL_000_RuneFrame"
+    ],
+    "stage2_portal_core": [
+      "M_ENV_PORTAL_001_EffectPlane"
+    ],
+    "stage2_floor": [
+      "M_ENV_RUINS_000_StoneFloor",
+      "M_ENV_RUINS_001_CrackedFloor"
+    ],
+    "stage2_wall": [
+      "M_ENV_RUINS_002_BrokenWall"
+    ],
+    "stage2_column": [
+      "M_ENV_RUINS_003_StoneColumn"
+    ],
+    "stage2_seal": [
+      "M_ENV_SEAL_000_RuneLock"
+    ]
+  },
+  "additional_packs": [
+    {
+      "pack": "LowPoly_Ruins_Dungeon_v1",
+      "catalog": "Metadata/asset_catalog.json",
+      "replace_ids": [
+        "M_HUM_000_RoadBandit",
+        "M_HUM_001_AshAcolyte",
+        "M_HUM_002_HollowKnight"
+      ],
+      "combat_clips": "Metadata/humanoid_combat_clips.json"
+    }
+  ],
+  "material_states": {
+    "seal_inactive": {
+      "material": "MAT_SealRune",
+      "color": [
+        0.05780543014407158,
+        0.09758734703063965,
+        0.08650045841932297,
+        1.0
+      ],
+      "emission": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "seal_active": {
+      "material": "MAT_SealRune",
+      "color": [
+        0.16826939582824707,
+        0.7605245113372803,
+        0.520995557308197,
+        1.0
+      ],
+      "emission": [
+        0.3701926788458536,
+        1.6731539612066513,
+        1.1461902509210375
+      ]
+    },
+    "portal_locked": {
+      "material": "MAT_PortalSurface",
+      "color": [
+        0.1,
+        0.1,
+        0.18,
+        1
+      ],
+      "emission": [
+        0.015,
+        0.015,
+        0.027
+      ]
+    },
+    "portal_enter": {
+      "material": "MAT_PortalSurface",
+      "color": [
+        0.32,
+        0.2,
+        0.8,
+        1
+      ],
+      "emission": [
+        0.7040000000000001,
+        0.44000000000000006,
+        1.7600000000000002
+      ]
+    },
+    "portal_return": {
+      "material": "MAT_PortalSurface",
+      "color": [
+        0.12,
+        0.65,
+        0.5,
+        1
+      ],
+      "emission": [
+        0.264,
+        1.4300000000000002,
+        1.1
+      ]
+    }
   }
 }

@@ -118,6 +118,7 @@ public:
         double aimX = 0;
         double aimY = 0;
         float chargeRemaining = 0;
+        float visualAttack = -1, visualHit = 0; // Presentation only, not serialized.
     };
 
     static float BossAttackTime(const Enemy& enemy)
@@ -225,6 +226,39 @@ public:
         seed = static_cast<unsigned>(bits ^ (bits >> 32));
         m_Random = seed;
         m_Distance.fill(-1);
+    }
+
+    std::vector<Enemy> TakeVisualDefeats()
+    {
+        std::vector<Enemy> result;
+        result.swap(m_VisualDefeats);
+        return result;
+    }
+
+    bool StageTwo() const
+    {
+        return seed == LevelOneMap::StageTwoSeed;
+    }
+
+    bool FinalSealOpen() const
+    {
+        return m_StageTwoSeals == 3;
+    }
+
+    bool SealActive(int index) const
+    {
+        return index >= 0 && index < 2 && (m_StageTwoSeals & (1u << index));
+    }
+
+    bool ActivateSeal(int index)
+    {
+        if (!StageTwo() || index < 0 || index > 1 || !BossArenaDefeated(index) || SealActive(index))
+        {
+            return false;
+        }
+        m_StageTwoSeals |= 1u << index;
+        m_Dirty = true;
+        return true;
     }
 
     float MaxHealth() const
@@ -510,11 +544,12 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "LEVEL_ONE_V5 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
+        out << "LEVEL_ONE_V6 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
             << ' ' << weaponRank << ' ' << kills << ' ' << health << ' ' << bossAwakened << ' '
             << bossDefeated << ' ' << m_Random << ' ' << m_NextId << ' ' << m_SpawnTimer << ' '
             << m_LearnedLessons << ' ' << m_DefeatedBosses << ' ' << renown << ' ' << m_Wilderness
-            << ' ' << m_ExperienceFraction << ' ' << m_RewardCycle << '\n';
+            << ' ' << m_ExperienceFraction << ' ' << m_RewardCycle << ' ' << m_StageTwoSeals
+            << '\n';
         out << enemies.size() << '\n';
 
         for (const Enemy& enemy : enemies)
@@ -544,7 +579,7 @@ public:
               loaded.bossAwakened >> loaded.bossDefeated >> loaded.m_Random >> loaded.m_NextId >>
               loaded.m_SpawnTimer) ||
             (marker != "LEVEL_ONE_V1" && marker != "LEVEL_ONE_V2" && marker != "LEVEL_ONE_V3" &&
-             marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5") ||
+             marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5" && marker != "LEVEL_ONE_V6") ||
             loaded.level < 1 || loaded.level > 50 || loaded.experience < 0 ||
             loaded.experience >= loaded.ExperienceNeeded() || loaded.weaponRank < 0 ||
             loaded.weaponRank > 20 || loaded.kills < 0 || loaded.kills > 1000000 ||
@@ -557,8 +592,8 @@ public:
             return false;
         }
 
-        const bool hasArenas =
-            marker == "LEVEL_ONE_V3" || marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5";
+        const bool hasArenas = marker == "LEVEL_ONE_V3" || marker == "LEVEL_ONE_V4" ||
+                               marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6";
         if (marker != "LEVEL_ONE_V1")
         {
             if (!(in >> loaded.m_LearnedLessons) ||
@@ -599,7 +634,7 @@ public:
             return false;
         }
 
-        if ((marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5") &&
+        if ((marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6") &&
             (!(in >> loaded.renown >> loaded.m_Wilderness >> loaded.m_ExperienceFraction >>
                loaded.m_RewardCycle) ||
              !InRange(loaded.renown, 0, 1e100) || !InRange(loaded.m_ExperienceFraction, 0, 1) ||
@@ -607,9 +642,17 @@ public:
         {
             return false;
         }
-        if (marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5")
+        if (marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5" && marker != "LEVEL_ONE_V6")
         {
             loaded.m_RewardCycle = static_cast<unsigned>(loaded.kills % 12);
+        }
+        if (marker == "LEVEL_ONE_V6" &&
+            (!(in >> loaded.m_StageTwoSeals) || loaded.m_StageTwoSeals > 3 ||
+             (!loaded.StageTwo() && loaded.m_StageTwoSeals) ||
+             (loaded.m_StageTwoSeals & loaded.m_DefeatedBosses) != loaded.m_StageTwoSeals ||
+             (loaded.StageTwo() && loaded.BossArenaDefeated(2) && !loaded.FinalSealOpen())))
+        {
+            return false;
         }
         LevelOneMap map(loaded.seed, wilderness || loaded.m_Wilderness);
         std::size_t count = 0;
@@ -630,7 +673,8 @@ public:
                   enemy.boss >> enemy.attackCooldown >> enemy.telegraph >> enemy.aimX >>
                   enemy.aimY) ||
                 enemy.id == 0 || enemy.id >= loaded.m_NextId || !ids.insert(enemy.id).second ||
-                !ValidPosition(enemy.x, enemy.y) || !InRange(enemy.maxHealth, 1, 360) ||
+                !ValidPosition(enemy.x, enemy.y) ||
+                !InRange(enemy.maxHealth, 1, loaded.StageTwo() ? 2000 : 360) ||
                 !InRange(enemy.health, 0.001, enemy.maxHealth) ||
                 !InRange(enemy.attackCooldown, 0, 5) || !InRange(enemy.telegraph, 0, 0.91) ||
                 !ValidPosition(enemy.aimX, enemy.aimY) || (enemy.boss && enemy.maxHealth != 360) ||
@@ -682,8 +726,9 @@ public:
 
             if (!(in >> drop.x >> drop.y >> kind >> drop.value >> drop.attracted) ||
                 !ValidPosition(drop.x, drop.y) || kind < 0 ||
-                kind > (marker == "LEVEL_ONE_V5" ? 4 : 2) || !InRange(drop.value, 0, 1e100) ||
-                drop.value == 0 || (kind >= 3 && std::floor(drop.value) != drop.value))
+                kind > ((marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6") ? 4 : 2) ||
+                !InRange(drop.value, 0, 1e100) || drop.value == 0 ||
+                (kind >= 3 && std::floor(drop.value) != drop.value))
             {
                 return false;
             }
@@ -794,6 +839,8 @@ private:
     static constexpr unsigned MaxNextId = 1000001 + LevelOneMap::BossArenaCount;
     unsigned m_LearnedLessons = 0;
     unsigned m_DefeatedBosses = 0;
+    unsigned m_StageTwoSeals = 0;
+    std::vector<Enemy> m_VisualDefeats;
 
     void Learn(Lesson lesson)
     {
@@ -854,7 +901,8 @@ private:
 
     bool CanEngage(const Enemy& enemy, int arena) const
     {
-        return enemy.health > 0 && enemy.bossArena == arena && (!enemy.boss || bossAwakened);
+        return enemy.health > 0 && enemy.bossArena == arena && (!enemy.boss || bossAwakened) &&
+               !(StageTwo() && enemy.bossArena == 2 && !FinalSealOpen());
     }
 
     void ResetEncounters(int keepArena = -1)
@@ -918,7 +966,7 @@ private:
         boss.id = m_NextId++;
         boss.x = boss.aimX = center.x;
         boss.y = boss.aimY = center.y;
-        boss.health = boss.maxHealth = 360;
+        boss.health = boss.maxHealth = StageTwo() ? (arena == 2 ? 1800.f : 1000.f) : 360.f;
         boss.boss = true;
         boss.bossArena = arena;
         boss.attackCooldown = 2;
@@ -1013,6 +1061,10 @@ private:
         enemy.x = enemy.aimX = x;
         enemy.y = enemy.aimY = y;
         enemy.maxHealth = 36.f + static_cast<float>((NextRandom() >> 16) % 3) * 8.f;
+        if (StageTwo())
+        {
+            enemy.maxHealth = enemy.id % 3 == 2 ? 360.f : 210.f;
+        }
         enemy.health = enemy.maxHealth;
         enemies.push_back(enemy);
     }
@@ -1225,6 +1277,15 @@ private:
     {
         for (Enemy& enemy : enemies)
         {
+            enemy.visualHit = (std::max)(0.f, enemy.visualHit - dt);
+            if (enemy.visualAttack >= 0)
+            {
+                enemy.visualAttack += dt;
+                if (enemy.visualAttack > 2)
+                {
+                    enemy.visualAttack = -1;
+                }
+            }
             if (!CanEngage(enemy, playerArena))
             {
                 CancelAttack(enemy);
@@ -1241,14 +1302,65 @@ private:
 
                 if (enemy.telegraph <= 0)
                 {
-                    FireBossAttack(enemy, map);
-                    enemy.attackCooldown = BossAttackTiming::Cooldown;
-                    if (distance < 1.2)
+                    if (StageTwo())
+                    {
+                        if ((!enemy.boss && enemy.id % 3 == 1) || enemy.bossArena == 1)
+                        {
+                            const double angle =
+                                std::atan2(enemy.aimY - enemy.y, enemy.aimX - enemy.x);
+                            for (int i = -1; i <= 1; ++i)
+                            {
+                                AddProjectile(enemy.x, enemy.y, std::cos(angle + i * .16),
+                                              std::sin(angle + i * .16), 7, 14, 24, true,
+                                              enemy.bossArena);
+                            }
+                        }
+                        else if ((enemy.boss ? enemy.bossArena : static_cast<int>(enemy.id % 3)) ==
+                                 0)
+                        {
+                            enemy.chargeRemaining = .28f;
+                        }
+                        else if (distance < (enemy.boss ? 2.5 : 1.7))
+                        {
+                            HurtPlayer(enemy.boss ? 40.f : 24.f, playerX, playerY);
+                        }
+                    }
+                    else
+                    {
+                        FireBossAttack(enemy, map);
+                    }
+                    enemy.attackCooldown =
+                        StageTwo() && !enemy.boss ? 2.4f : BossAttackTiming::Cooldown;
+                    if (!StageTwo() && distance < 1.2)
                     {
                         HurtPlayer(15.f, playerX, playerY);
                     }
                 }
 
+                continue;
+            }
+
+            if (StageTwo() && enemy.chargeRemaining > 0)
+            {
+                const double dx = enemy.aimX - enemy.x, dy = enemy.aimY - enemy.y;
+                const double length = std::hypot(dx, dy);
+                const double step = (std::min)(length, 9.0 * dt);
+                if (length > .001)
+                {
+                    const double x = enemy.x + dx / length * step, y = enemy.y + dy / length * step;
+                    if (EnemyGround(enemy, x, y, map))
+                    {
+                        double fraction = 0;
+                        if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, x, y,
+                                                   fraction) < .55)
+                        {
+                            HurtPlayer(enemy.boss ? 32.f : 22.f, playerX, playerY);
+                        }
+                        enemy.x = x;
+                        enemy.y = y;
+                    }
+                }
+                enemy.chargeRemaining = (std::max)(0.f, enemy.chargeRemaining - dt);
                 continue;
             }
 
@@ -1287,23 +1399,40 @@ private:
             }
 
             if (enemy.boss && enemy.attackCooldown <= 0 &&
+                (!StageTwo() || distance < (enemy.bossArena == 1 ? 9 : 3)) &&
                 StraightPath(enemy.x, enemy.y, playerX, playerY, map, 0.08, playerArena))
             {
                 enemy.aimX = playerX;
                 enemy.aimY = playerY;
                 enemy.telegraph = BossAttackTiming::Windup;
+                enemy.visualAttack = 0;
                 m_Dirty = true;
 
                 continue;
             }
 
-            const double approach = enemy.boss ? (enemy.bossArena == 0 ? 5.0 : 4.0) : .65;
+            if (StageTwo() && !enemy.boss && enemy.attackCooldown <= 0 &&
+                distance < (enemy.id % 3 == 1 ? 9 : 2.0) &&
+                StraightPath(enemy.x, enemy.y, playerX, playerY, map, .08, playerArena))
+            {
+                enemy.aimX = playerX;
+                enemy.aimY = playerY;
+                enemy.telegraph = .65f;
+                enemy.visualAttack = 0;
+                m_Dirty = true;
+                continue;
+            }
+            const double approach =
+                StageTwo()
+                    ? ((!enemy.boss && enemy.id % 3 == 1) || enemy.bossArena == 1 ? 7.0 : 1.2)
+                : enemy.boss ? (enemy.bossArena == 0 ? 5.0 : 4.0)
+                             : .65;
             if (distance > approach)
             {
                 MoveEnemy(enemy, dt, playerX, playerY, map);
             }
 
-            if (!enemy.boss && distance < .75 && enemy.attackCooldown <= 0)
+            if (!StageTwo() && !enemy.boss && distance < .75 && enemy.attackCooldown <= 0)
             {
                 HurtPlayer(9.f, playerX, playerY);
                 enemy.attackCooldown = .9f;
@@ -1527,8 +1656,22 @@ private:
                           projectiles.end());
     }
 
-    static float ApplyEnemyDamage(Enemy& enemy, float damage)
+    float ApplyEnemyDamage(Enemy& enemy, float damage)
     {
+        if (StageTwo() && (enemy.boss ? enemy.bossArena == 2 : enemy.id % 3 == 2) &&
+            enemy.telegraph <= 0 && enemy.attackCooldown > .8f)
+        {
+            const double ax = enemy.aimX - enemy.x, ay = enemy.aimY - enemy.y;
+            const double px = m_TargetX - enemy.x, py = m_TargetY - enemy.y;
+            if (ax * px + ay * py > .5 * std::hypot(ax, ay) * std::hypot(px, py))
+            {
+                damage *= .35f;
+            }
+        }
+        if (StageTwo())
+        {
+            enemy.visualHit = .4f;
+        }
         const float before = enemy.health;
         enemy.health = (std::max)(0.f, before - damage);
         // Avoid positive float residue below the minimum HP accepted by the save reader.
@@ -1610,6 +1753,14 @@ private:
                 continue;
             }
 
+            if (StageTwo())
+            {
+                if (m_VisualDefeats.size() >= 32)
+                {
+                    m_VisualDefeats.erase(m_VisualDefeats.begin());
+                }
+                m_VisualDefeats.push_back(enemy);
+            }
             if (enemy.boss)
             {
                 m_DefeatedBosses |= 1u << enemy.bossArena;
@@ -1618,7 +1769,7 @@ private:
                 {
                     Learn(Lesson::Boss);
                 }
-                AddDrop(enemy.x, enemy.y, DropKind::Soulstone, 150);
+                AddDrop(enemy.x, enemy.y, DropKind::Soulstone, StageTwo() ? 300 : 150);
                 AddDrop(enemy.x + 0.25, enemy.y, DropKind::Weapon, 3);
                 AddDrop(enemy.x, enemy.y + 0.25, DropKind::Health, 100);
                 AddDrop(enemy.x - .25, enemy.y, DropKind::Essence, 3);
@@ -1629,7 +1780,7 @@ private:
                 ++m_RecentDefeats;
                 m_RewardCycle = (m_RewardCycle + 1) % 12;
                 bossAwakened = kills >= BossKillsRequired();
-                AddDrop(enemy.x, enemy.y, DropKind::Soulstone, 18);
+                AddDrop(enemy.x, enemy.y, DropKind::Soulstone, StageTwo() ? 36 : 18);
                 AddDrop(enemy.x - .15, enemy.y, DropKind::Herb, 1);
                 if (m_RewardCycle % 2 == 0)
                 {

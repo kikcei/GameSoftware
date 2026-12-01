@@ -1,0 +1,540 @@
+{
+  "version": "1.0.0",
+  "created_date": "2026-12-01",
+  "authoring_order": [
+    "portal",
+    "humanoid_combat",
+    "ruins",
+    "seal"
+  ],
+  "coordinates": {
+    "unit": "metre",
+    "blender": "Z up; front -Y",
+    "glb": "Y up; front +Z"
+  },
+  "assets": [
+    {
+      "mesh_id": "M_ENV_PORTAL_000_RuneFrame",
+      "category": "portal",
+      "index": 0,
+      "name_ko": "룬 석조 포털 문틀",
+      "file": "Portal/M_ENV_PORTAL_000_RuneFrame.glb",
+      "triangles": 4086,
+      "bounds_blender_xyz_m": [
+        [
+          -1.71677,
+          1.71677
+        ],
+        [
+          -0.46013,
+          0.45
+        ],
+        [
+          0.0,
+          3.69981
+        ]
+      ],
+      "materials": [
+        "MAT_StoneDark",
+        "MAT_StoneLight",
+        "MAT_Stone",
+        "MAT_RuneMetal",
+        "MAT_WornEdge",
+        "MAT_RuneGlow",
+        "MAT_Moss"
+      ],
+      "opening_width_m": 2.0,
+      "opening_top_m": 3.15,
+      "shared_for": [
+        "entry",
+        "return"
+      ],
+      "rune_finish": "Boolean-cut recessed grooves with metal and teal inlays"
+    },
+    {
+      "mesh_id": "M_ENV_PORTAL_001_EffectPlane",
+      "category": "portal",
+      "index": 1,
+      "name_ko": "포털 내부 효과 면",
+      "file": "Portal/M_ENV_PORTAL_001_EffectPlane.glb",
+      "triangles": 17,
+      "bounds_blender_xyz_m": [
+        [
+          -0.965,
+          0.965
+        ],
+        [
+          0.045,
+          0.045
+        ],
+        [
+          0.025,
+          3.115
+        ]
+      ],
+      "materials": [
+        "MAT_PortalSurface"
+      ],
+      "uv_layer": "UVMap",
+      "uv_domain": [
+        0,
+        1
+      ],
+      "separate_from_frame": true,
+      "shader_implemented": false
+    },
+    {
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "category": "humanoid",
+      "index": 0,
+      "name_ko": "길목 약탈자",
+      "file": "Humanoids/M_HUM_000_RoadBandit.glb",
+      "triangles": 1042,
+      "bounds_blender_xyz_m": [
+        [
+          -0.60853,
+          0.625
+        ],
+        [
+          -0.27467,
+          0.29986
+        ],
+        [
+          0.0,
+          1.821
+        ]
+      ],
+      "materials": [
+        "EXP_leather",
+        "EXP_bronze",
+        "EXP_skin",
+        "EXP_linen",
+        "EXP_hair",
+        "EXP_cloth_red",
+        "EXP_cloth_trim",
+        "EXP_skin_dark",
+        "EXP_eye",
+        "EXP_wood_inner",
+        "EXP_steel",
+        "EXP_iron"
+      ],
+      "rig_id": "RIG_HUM_RoadBandit",
+      "bone_count": 22,
+      "rig_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "role": "bandit",
+      "animation_clips": [
+        "Combat_Idle",
+        "Hit_Front",
+        "Hit_Heavy",
+        "Death",
+        "Attack_Slash",
+        "Attack_Overhead",
+        "Attack_Thrust",
+        "Attack_Combo",
+        "WalkTurn_R",
+        "WalkTurn_L",
+        "Walk",
+        "Turn_R90",
+        "Turn_R45",
+        "Turn_L90",
+        "Turn_L45",
+        "Stop_Run",
+        "Start_Run",
+        "RunTurn_R",
+        "RunTurn_L",
+        "Run",
+        "Jump",
+        "Idle"
+      ],
+      "shared_bind_pose": "RIG_NPC_Common_v2"
+    },
+    {
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "category": "humanoid",
+      "index": 1,
+      "name_ko": "잿빛 가면술사",
+      "file": "Humanoids/M_HUM_001_AshAcolyte.glb",
+      "triangles": 1219,
+      "bounds_blender_xyz_m": [
+        [
+          -0.60853,
+          0.66382
+        ],
+        [
+          -0.433,
+          0.34
+        ],
+        [
+          0.0,
+          2.06
+        ]
+      ],
+      "materials": [
+        "EXP_cloth",
+        "EXP_leather",
+        "EXP_bronze",
+        "EXP_cloth_dark",
+        "EXP_ivory",
+        "EXP_linen",
+        "EXP_eye",
+        "EXP_teal",
+        "EXP_bark"
+      ],
+      "rig_id": "RIG_HUM_AshAcolyte",
+      "bone_count": 22,
+      "rig_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "role": "caster",
+      "animation_clips": [
+        "Combat_Idle",
+        "Hit_Front",
+        "Hit_Heavy",
+        "Death",
+        "Cast_Bolt",
+        "Cast_Area",
+        "Cast_Channel",
+        "Cast_Channel_Enter",
+        "Cast_Channel_Exit",
+        "Attack_Staff",
+        "WalkTurn_R",
+        "WalkTurn_L",
+        "Walk",
+        "Turn_R90",
+        "Turn_R45",
+        "Turn_L90",
+        "Turn_L45",
+        "Stop_Run",
+        "Start_Run",
+        "RunTurn_R",
+        "RunTurn_L",
+        "Run",
+        "Jump",
+        "Idle"
+      ],
+      "shared_bind_pose": "RIG_NPC_Common_v2"
+    },
+    {
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "category": "humanoid",
+      "index": 2,
+      "name_ko": "빈 갑옷 기사",
+      "file": "Humanoids/M_HUM_002_HollowKnight.glb",
+      "triangles": 1428,
+      "bounds_blender_xyz_m": [
+        [
+          -0.79997,
+          0.641
+        ],
+        [
+          -0.285,
+          0.2539
+        ],
+        [
+          0.0,
+          1.9421
+        ]
+      ],
+      "materials": [
+        "EXP_iron",
+        "EXP_leather",
+        "EXP_bronze",
+        "EXP_cloth_dark",
+        "EXP_steel",
+        "EXP_eye",
+        "EXP_teal",
+        "EXP_teal_dark"
+      ],
+      "rig_id": "RIG_HUM_HollowKnight",
+      "bone_count": 22,
+      "rig_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "role": "knight",
+      "animation_clips": [
+        "Combat_Idle",
+        "Hit_Front",
+        "Hit_Heavy",
+        "Death",
+        "Attack_Slash",
+        "Attack_Overhead",
+        "Attack_Thrust",
+        "Guard_Raise",
+        "Guard_Loop",
+        "Guard_Hit",
+        "Guard_Lower",
+        "WalkTurn_R",
+        "WalkTurn_L",
+        "Walk",
+        "Turn_R90",
+        "Turn_R45",
+        "Turn_L90",
+        "Turn_L45",
+        "Stop_Run",
+        "Start_Run",
+        "RunTurn_R",
+        "RunTurn_L",
+        "Run",
+        "Jump",
+        "Idle"
+      ],
+      "shared_bind_pose": "RIG_NPC_Common_v2"
+    },
+    {
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "category": "humanoid",
+      "index": 3,
+      "name_ko": "기사대장",
+      "file": "Humanoids/M_HUM_003_KnightCaptain.glb",
+      "triangles": 1659,
+      "bounds_blender_xyz_m": [
+        [
+          -0.79997,
+          0.641
+        ],
+        [
+          -0.285,
+          0.395
+        ],
+        [
+          0.0,
+          2.16
+        ]
+      ],
+      "materials": [
+        "MAT_CaptainIron",
+        "EXP_leather",
+        "MAT_CaptainGold",
+        "EXP_cloth_dark",
+        "MAT_CaptainDarkSteel",
+        "EXP_eye",
+        "MAT_CaptainEye",
+        "EXP_teal_dark",
+        "MAT_CaptainCape",
+        "MAT_CaptainCapeEdge"
+      ],
+      "rig_id": "RIG_HUM_KnightCaptain",
+      "bone_count": 22,
+      "rig_scale": [
+        1.1200000047683716,
+        1.1200000047683716,
+        1.1200000047683716
+      ],
+      "role": "captain",
+      "animation_clips": [
+        "Combat_Idle",
+        "Hit_Front",
+        "Hit_Heavy",
+        "Death",
+        "Attack_Slash",
+        "Attack_Overhead",
+        "Attack_Thrust",
+        "Attack_Combo",
+        "Guard_Raise",
+        "Guard_Loop",
+        "Guard_Hit",
+        "Guard_Lower",
+        "Attack_Cleave",
+        "Command",
+        "WalkTurn_R",
+        "WalkTurn_L",
+        "Walk",
+        "Turn_R90",
+        "Turn_R45",
+        "Turn_L90",
+        "Turn_L45",
+        "Stop_Run",
+        "Start_Run",
+        "RunTurn_R",
+        "RunTurn_L",
+        "Run",
+        "Jump",
+        "Idle"
+      ],
+      "shared_bind_pose": "RIG_NPC_Common_v2"
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "category": "ruins",
+      "index": 0,
+      "name_ko": "일반 석재 바닥",
+      "file": "Ruins/M_ENV_RUINS_000_StoneFloor.glb",
+      "triangles": 120,
+      "bounds_blender_xyz_m": [
+        [
+          -1.0,
+          1.0
+        ],
+        [
+          -1.0,
+          1.0
+        ],
+        [
+          -0.18,
+          0.0
+        ]
+      ],
+      "materials": [
+        "MAT_Mortar",
+        "MAT_StoneLight",
+        "MAT_Stone"
+      ],
+      "grid_span_m": [
+        2,
+        2
+      ],
+      "walk_surface_z_m": 0,
+      "pivot": "walking surface centre",
+      "tile_rotation_degrees": [
+        0,
+        90,
+        180,
+        270
+      ]
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "category": "ruins",
+      "index": 1,
+      "name_ko": "균열 석재 바닥",
+      "file": "Ruins/M_ENV_RUINS_001_CrackedFloor.glb",
+      "triangles": 180,
+      "bounds_blender_xyz_m": [
+        [
+          -1.0,
+          1.0
+        ],
+        [
+          -1.0,
+          1.0
+        ],
+        [
+          -0.18,
+          0.0
+        ]
+      ],
+      "materials": [
+        "MAT_Mortar",
+        "MAT_StoneLight",
+        "MAT_StoneDark",
+        "MAT_Stone"
+      ],
+      "grid_span_m": [
+        2,
+        2
+      ],
+      "walk_surface_z_m": 0,
+      "pivot": "walking surface centre",
+      "tile_rotation_degrees": [
+        0,
+        90,
+        180,
+        270
+      ]
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "category": "ruins",
+      "index": 2,
+      "name_ko": "파손된 석벽",
+      "file": "Ruins/M_ENV_RUINS_002_BrokenWall.glb",
+      "triangles": 716,
+      "bounds_blender_xyz_m": [
+        [
+          -1.488,
+          1.84677
+        ],
+        [
+          -0.60266,
+          0.33714
+        ],
+        [
+          -0.01,
+          1.908
+        ]
+      ],
+      "materials": [
+        "MAT_StoneDark",
+        "MAT_Stone",
+        "MAT_RuneDark",
+        "MAT_StoneLight",
+        "MAT_Moss"
+      ],
+      "cover_hint_only": true
+    },
+    {
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "category": "ruins",
+      "index": 3,
+      "name_ko": "석조 기둥",
+      "file": "Ruins/M_ENV_RUINS_003_StoneColumn.glb",
+      "triangles": 352,
+      "bounds_blender_xyz_m": [
+        [
+          -0.51044,
+          0.48
+        ],
+        [
+          -0.46,
+          0.46
+        ],
+        [
+          0.0,
+          3.31
+        ]
+      ],
+      "materials": [
+        "MAT_StoneDark",
+        "MAT_WornEdge",
+        "MAT_Stone",
+        "MAT_StoneLight",
+        "MAT_RuneDark",
+        "MAT_Moss"
+      ],
+      "pivot": "ground centre"
+    },
+    {
+      "mesh_id": "M_ENV_SEAL_000_RuneLock",
+      "category": "seal",
+      "index": 0,
+      "name_ko": "봉인 해제 룬석 장치",
+      "file": "Seal/M_ENV_SEAL_000_RuneLock.glb",
+      "triangles": 432,
+      "bounds_blender_xyz_m": [
+        [
+          -0.67,
+          0.67
+        ],
+        [
+          -0.61,
+          0.61
+        ],
+        [
+          0.0,
+          1.43012
+        ]
+      ],
+      "materials": [
+        "MAT_StoneDark",
+        "MAT_Stone",
+        "MAT_RuneMetal",
+        "MAT_SealRune",
+        "MAT_WornEdge"
+      ],
+      "material_state_slot": "MAT_SealRune",
+      "states": [
+        "inactive",
+        "active"
+      ],
+      "geometry_shared": true
+    }
+  ]
+}

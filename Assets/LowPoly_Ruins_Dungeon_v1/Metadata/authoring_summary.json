@@ -1,0 +1,19 @@
+{
+  "production_order": [
+    "portal complete",
+    "humanoid combat complete",
+    "ruins complete",
+    "seal complete"
+  ],
+  "environment_unique_meshes": 7,
+  "humanoid_unique_meshes": 4,
+  "combat_clip_counts": {
+    "bandit": 8,
+    "caster": 10,
+    "knight": 11,
+    "captain": 14
+  },
+  "route_has_shared_mesh_instances": true,
+  "new_shader_code": false,
+  "game_source_modified": false
+}

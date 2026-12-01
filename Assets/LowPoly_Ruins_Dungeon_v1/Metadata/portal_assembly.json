@@ -1,0 +1,37 @@
+{
+  "version": "1.0.0",
+  "parts": [
+    "M_ENV_PORTAL_000_RuneFrame",
+    "M_ENV_PORTAL_001_EffectPlane"
+  ],
+  "assembly_transforms": "Both origins at ground centre; overlay with position/rotation zero and scale one.",
+  "front_blender": "-Y",
+  "front_glb": "+Z",
+  "opening_m": {
+    "width": 2,
+    "arch_spring_height": 2.15,
+    "top": 3.15,
+    "minimum_clear_width_at_base": 1.71
+  },
+  "entry_and_return": "Reuse same two meshes; distinguish by per-instance material/shader parameters later.",
+  "sockets_blender_xyz_m": {
+    "entry_spawn": [
+      0,
+      -1.5,
+      0
+    ],
+    "exit_spawn": [
+      0,
+      1.5,
+      0
+    ],
+    "effect_center": [
+      0,
+      0.045,
+      1.5575
+    ]
+  },
+  "uv0_blender": "u=(x+0.965)/1.93; v=z/3.115",
+  "uv0_glb": "TEXCOORD_0 exported with v=1-v_blender; invert in shader if upward flow expects increasing v.",
+  "shader_status": "Flat placeholder material only, no animated light/flow shader."
+}

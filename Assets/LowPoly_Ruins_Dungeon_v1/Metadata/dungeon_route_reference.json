@@ -1,0 +1,1773 @@
+{
+  "version": "1.0.0",
+  "status": "Authoring reference, not runtime map or AI implementation",
+  "flow": [
+    "village_portal",
+    "safe_vestibule",
+    "bandit_corridor",
+    "courtyard",
+    "seal",
+    "captain_arena",
+    "return_portal"
+  ],
+  "zones": [
+    {
+      "id": "village_portal",
+      "name_ko": "마을 외곽 포털",
+      "bounds_blender_xy_m": [
+        -2,
+        -15,
+        2,
+        -9
+      ],
+      "safe_reference": true
+    },
+    {
+      "id": "safe_vestibule",
+      "name_ko": "안전한 진입 전실",
+      "bounds_blender_xy_m": [
+        -4,
+        -9,
+        4,
+        -1
+      ],
+      "safe_reference": true
+    },
+    {
+      "id": "bandit_corridor",
+      "name_ko": "약탈자 회랑",
+      "bounds_blender_xy_m": [
+        -2,
+        -1,
+        2,
+        11
+      ],
+      "safe_reference": false
+    },
+    {
+      "id": "courtyard",
+      "name_ko": "기사·가면술사 중정",
+      "bounds_blender_xy_m": [
+        -6,
+        11,
+        6,
+        23
+      ],
+      "safe_reference": false
+    },
+    {
+      "id": "seal",
+      "name_ko": "봉인 장치 해제",
+      "bounds_blender_xy_m": [
+        -2,
+        23,
+        2,
+        29
+      ],
+      "safe_reference": false
+    },
+    {
+      "id": "captain_arena",
+      "name_ko": "기사대장",
+      "bounds_blender_xy_m": [
+        -6,
+        29,
+        6,
+        41
+      ],
+      "safe_reference": false
+    },
+    {
+      "id": "return_portal",
+      "name_ko": "귀환",
+      "bounds_blender_xy_m": [
+        -2,
+        41,
+        2,
+        45
+      ],
+      "safe_reference": true
+    }
+  ],
+  "progression_reference": [
+    {
+      "after": "courtyard",
+      "target": "seal",
+      "action": "release_seal"
+    },
+    {
+      "after": "seal",
+      "target": "captain_arena",
+      "requires": "seal_released"
+    },
+    {
+      "after": "captain_arena",
+      "target": "return_portal",
+      "requires": "captain_defeated"
+    }
+  ],
+  "environment_instances": [
+    {
+      "id": "ROUTE_0001__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0002__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0003__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0004__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0005__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -10,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0006__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -10,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0007__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        -8,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0008__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -8,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0009__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -8,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0010__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        -8,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0011__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        -6,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0012__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -6,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0013__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -6,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0014__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        -6,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0015__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -3,
+        -4,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0016__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -4,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0017__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -4,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0018__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        -4,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0019__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        -2,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0020__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        -2,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0021__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        -2,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0022__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        3,
+        -2,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0023__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        0,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0024__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        0,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0025__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        2,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0026__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        2,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0027__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        4,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0028__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        4,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0029__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        6,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0030__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        6,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0031__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        8,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0032__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        8,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0033__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        10,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0034__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        10,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0035__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0036__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -3,
+        12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0037__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0038__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0039__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0040__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        12,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0041__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0042__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0043__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0044__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0045__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0046__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0047__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        16,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0048__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        16,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0049__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        16,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0050__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        1,
+        16,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0051__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        16,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0052__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        16,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0053__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        18,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0054__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        18,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0055__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        18,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0056__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        18,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0057__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        3,
+        18,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0058__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        18,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0059__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0060__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0061__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0062__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0063__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0064__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        5,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0065__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        22,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0066__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        22,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0067__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        22,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0068__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        22,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0069__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        22,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0070__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        22,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0071__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        24,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0072__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        24,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0073__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        26,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0074__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        26,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0075__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        28,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0076__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        28,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0077__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        30,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0078__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -3,
+        30,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0079__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        30,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0080__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        30,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0081__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        30,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0082__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        30,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0083__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0084__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0085__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0086__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0087__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0088__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0089__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        34,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0090__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        34,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0091__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        34,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0092__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        1,
+        34,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0093__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        34,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0094__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        34,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0095__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        36,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0096__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        36,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0097__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        36,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0098__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        36,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0099__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        3,
+        36,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0100__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        36,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0101__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0102__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0103__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0104__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0105__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0106__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        5,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0107__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -5,
+        40,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0108__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -3,
+        40,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0109__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        40,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0110__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        40,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0111__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        3,
+        40,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0112__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        5,
+        40,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0113__M_ENV_RUINS_001_CrackedFloor",
+      "mesh_id": "M_ENV_RUINS_001_CrackedFloor",
+      "position_blender_xyz_m": [
+        -1,
+        42,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0114__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        42,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0115__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        -1,
+        44,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0116__M_ENV_RUINS_000_StoneFloor",
+      "mesh_id": "M_ENV_RUINS_000_StoneFloor",
+      "position_blender_xyz_m": [
+        1,
+        44,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0117__M_ENV_PORTAL_000_RuneFrame",
+      "mesh_id": "M_ENV_PORTAL_000_RuneFrame",
+      "position_blender_xyz_m": [
+        0,
+        -10,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0118__M_ENV_PORTAL_001_EffectPlane",
+      "mesh_id": "M_ENV_PORTAL_001_EffectPlane",
+      "position_blender_xyz_m": [
+        0,
+        -10,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "portal_effect"
+    },
+    {
+      "id": "ROUTE_0119__M_ENV_PORTAL_000_RuneFrame",
+      "mesh_id": "M_ENV_PORTAL_000_RuneFrame",
+      "position_blender_xyz_m": [
+        0,
+        44,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0120__M_ENV_PORTAL_001_EffectPlane",
+      "mesh_id": "M_ENV_PORTAL_001_EffectPlane",
+      "position_blender_xyz_m": [
+        0,
+        44,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "portal_effect"
+    },
+    {
+      "id": "ROUTE_0121__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -2.4,
+        2,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0122__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        2.4,
+        2,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0123__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -2.4,
+        5,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0124__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        2.4,
+        5,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0125__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -2.4,
+        8,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0126__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        2.4,
+        8,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0127__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        -5.0,
+        13,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0128__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        5.0,
+        13,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0129__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        -5.0,
+        21,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0130__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        5.0,
+        21,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0131__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        -5.0,
+        31,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0132__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        5.0,
+        31,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0133__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        -5.0,
+        39,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0134__M_ENV_RUINS_003_StoneColumn",
+      "mesh_id": "M_ENV_RUINS_003_StoneColumn",
+      "position_blender_xyz_m": [
+        5.0,
+        39,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0135__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -6.35,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0136__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        6.35,
+        14,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0137__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -6.35,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0138__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        6.35,
+        20,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0139__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -6.35,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0140__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        6.35,
+        32,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0141__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        -6.35,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0142__M_ENV_RUINS_002_BrokenWall",
+      "mesh_id": "M_ENV_RUINS_002_BrokenWall",
+      "position_blender_xyz_m": [
+        6.35,
+        38,
+        0
+      ],
+      "rotation_z_degrees": 90.0,
+      "kind": "environment"
+    },
+    {
+      "id": "ROUTE_0143__M_ENV_SEAL_000_RuneLock",
+      "mesh_id": "M_ENV_SEAL_000_RuneLock",
+      "position_blender_xyz_m": [
+        0,
+        26,
+        0
+      ],
+      "rotation_z_degrees": 0.0,
+      "kind": "seal"
+    }
+  ],
+  "encounter_reference": [
+    {
+      "id": "bandit_a",
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "zone": "bandit_corridor",
+      "position_blender_xyz_m": [
+        -0.8,
+        3,
+        0
+      ]
+    },
+    {
+      "id": "bandit_b",
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "zone": "bandit_corridor",
+      "position_blender_xyz_m": [
+        0.8,
+        6,
+        0
+      ]
+    },
+    {
+      "id": "bandit_c",
+      "mesh_id": "M_HUM_000_RoadBandit",
+      "zone": "bandit_corridor",
+      "position_blender_xyz_m": [
+        -0.5,
+        9,
+        0
+      ]
+    },
+    {
+      "id": "knight_a",
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "zone": "courtyard",
+      "position_blender_xyz_m": [
+        -3,
+        16,
+        0
+      ]
+    },
+    {
+      "id": "knight_b",
+      "mesh_id": "M_HUM_002_HollowKnight",
+      "zone": "courtyard",
+      "position_blender_xyz_m": [
+        3,
+        16,
+        0
+      ]
+    },
+    {
+      "id": "caster_a",
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "zone": "courtyard",
+      "position_blender_xyz_m": [
+        -3,
+        21,
+        0
+      ]
+    },
+    {
+      "id": "caster_b",
+      "mesh_id": "M_HUM_001_AshAcolyte",
+      "zone": "courtyard",
+      "position_blender_xyz_m": [
+        3,
+        21,
+        0
+      ]
+    },
+    {
+      "id": "captain",
+      "mesh_id": "M_HUM_003_KnightCaptain",
+      "zone": "captain_arena",
+      "position_blender_xyz_m": [
+        0,
+        36,
+        0
+      ]
+    }
+  ],
+  "entry_spawn_blender_xyz_m": [
+    0,
+    -7,
+    0
+  ],
+  "safe_zone_enemy_count": 0,
+  "portal_collision_and_gates_implemented": false
+}

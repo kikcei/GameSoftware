@@ -16,7 +16,11 @@ namespace Models
         {
             Vec4 anchor;  // screen x/y, authored uniform scale, yaw radians
             Vec4 options; // zoom, camera-relative depth, transform matrix base, palette row/base
+            Vec4 styleColor, styleEmission; // emission.w is the global material ID, -1 disables
         };
+
+        static_assert(sizeof(Instance) == 4 * sizeof(Vec4),
+                      "Model instance shader layout must match four vec4 attributes");
 
         struct GpuMesh
         {
@@ -267,7 +271,7 @@ namespace Models
                 !component.actionClip.empty() && source.clipNames.count(component.actionClip) != 0;
             if (action)
             {
-                component.animation.Play(component.actionClip, false,
+                component.animation.Play(component.actionClip, component.actionLoop,
                                          component.observedTime < 0 || elapsed >= 1 ? 0.f : .1f,
                                          component.actionTime);
             }
@@ -285,7 +289,11 @@ namespace Models
                 const bool moving = speed > .03f;
                 const bool running = !component.civilianWalk &&
                                      pace > (speedOf("Walk", .72f) + speedOf("Run", 1.75f)) * .5f;
-                const std::string clip = moving ? (running ? "Run" : "Walk") : "Idle";
+                const std::string clip =
+                    moving ? (running ? "Run" : "Walk")
+                           : (component.combatant && source.clipNames.count("Combat_Idle")
+                                  ? "Combat_Idle"
+                                  : "Idle");
                 component.animation.Play(
                     clip, true,
                     assets.TransitionSeconds(clip == "Idle" ||
@@ -485,6 +493,14 @@ namespace Models
                                          component.npc ? static_cast<float>(impl->assets.PaletteRow(
                                                              component.appearance.palette))
                                                        : -1.f}};
+                    instance.styleColor = component.materialStyle.color;
+                    instance.styleEmission = {
+                        {component.materialStyle.emission[0], component.materialStyle.emission[1],
+                         component.materialStyle.emission[2],
+                         component.materialStyle.material.empty()
+                             ? -1.f
+                             : static_cast<float>(
+                                   impl->assets.MaterialIndex(component.materialStyle.material))}};
                     pending.emplace_back(key, instance);
                 }
             }
@@ -580,7 +596,7 @@ namespace Models
             const auto& mesh = *impl->gpuMeshes.at(batch.first);
             glBindVertexArray(mesh.vao);
             glBindBuffer(GL_ARRAY_BUFFER, impl->instances);
-            for (GLuint i = 0; i < 2; ++i)
+            for (GLuint i = 0; i < 4; ++i)
             {
                 glEnableVertexAttribArray(10 + i);
                 glVertexAttribPointer(

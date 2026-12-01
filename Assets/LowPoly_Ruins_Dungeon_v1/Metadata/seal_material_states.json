@@ -1,0 +1,40 @@
+{
+  "mesh_id": "M_ENV_SEAL_000_RuneLock",
+  "material_to_override": "MAT_SealRune",
+  "geometry_policy": "Do not duplicate mesh; switch this named material or per-instance parameters.",
+  "states": {
+    "inactive": {
+      "baseColorFactor": [
+        0.05780543014407158,
+        0.09758734703063965,
+        0.08650045841932297,
+        1.0
+      ],
+      "metallicFactor": 0.0,
+      "roughnessFactor": 0.8600000143051147,
+      "emissive_linear_rgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emission_strength": 0.0
+    },
+    "active": {
+      "baseColorFactor": [
+        0.16826939582824707,
+        0.7605245113372803,
+        0.520995557308197,
+        1.0
+      ],
+      "metallicFactor": 0.07999999821186066,
+      "roughnessFactor": 0.8600000143051147,
+      "emissive_linear_rgb": [
+        0.16826939582824707,
+        0.7605245113372803,
+        0.520995557308197
+      ],
+      "emission_strength": 2.200000047683716
+    }
+  },
+  "game_logic_implemented": false
+}

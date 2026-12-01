@@ -8,7 +8,8 @@ namespace Models
     struct Component
     {
         bool npc = false, autoLocomotion = true, resolved = false;
-        bool civilianWalk = false;
+        bool civilianWalk = false, combatant = false, actionLoop = false;
+        MaterialStyle materialStyle;
         bool manualHeading = false;
         std::string meshId;
         std::string actionClip;

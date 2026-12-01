@@ -13,6 +13,18 @@ namespace Models
         std::vector<int> sharedBinding;
     };
 
+    struct MaterialStyle
+    {
+        std::string material;
+        Vec4 color{{1, 1, 1, 1}};
+        Vec3 emission{{0, 0, 0}};
+    };
+
+    struct ClipCue
+    {
+        double duration = 1, release = .5;
+    };
+
     class Repository
     {
     public:
@@ -35,6 +47,8 @@ namespace Models
         float AnimationSpeedScale() const;
         float TransitionSeconds(const std::string& name) const;
         const std::wstring& PackPath() const;
+        MaterialStyle Style(const std::string& name) const;
+        ClipCue Cue(const std::string& mesh, const std::string& clip) const;
 
     private:
 
