@@ -225,6 +225,35 @@ class Prototype
         snapshot.lettersDelivered = society.lettersDelivered;
         snapshot.conversations = society.conversations;
         snapshot.migrations = society.migrations;
+        snapshot.markets.reserve(VillageSociety::VillageCount);
+        for (int village = 0; village < VillageSociety::VillageCount; ++village)
+        {
+            const auto* market = legacy.economy.At(village);
+            if (!market)
+            {
+                continue;
+            }
+            Monitoring::Market record;
+            record.villageId = VillageSociety::Id(village);
+            record.specialty = VillageEconomy::Industry(village).specialty;
+            record.stock = market->stock;
+            record.produced = market->produced;
+            record.consumed = market->consumed;
+            record.nextCycle = legacy.economy.NextCycle();
+            const auto& story = *WorldStories::At(village);
+            const auto* bond = society.bonds.Find(story.giver, story.partner);
+            record.cooperating = bond && bond->reconciled;
+            for (unsigned item = 0; item < 3; ++item)
+            {
+                record.capacity[item] =
+                    VillageEconomy::StorageLimit(static_cast<VillageTrade::Item>(item));
+                record.buy[item] =
+                    legacy.economy.GetQuote(legacy.rpg, society, village, item, 1).total;
+                record.sell[item] =
+                    legacy.economy.GetQuote(legacy.rpg, society, village, item + 3, 1).total;
+            }
+            snapshot.markets.push_back(std::move(record));
+        }
         snapshot.npcBonds.reserve(society.bonds.All().size());
         for (const auto& edge : society.bonds.All())
         {
@@ -1609,7 +1638,13 @@ class Prototype
         context.questContact = NearQuestContact();
         context.questBoard = NearQuestStation();
         context.bench = NearAlchemyBench();
-        context.shop = ShopVillage() >= 0;
+        const int shopVillage = ShopVillage();
+        const int currentVillage = VillageSociety::At(WorldX(), WorldY());
+        context.shop = shopVillage >= 0;
+        context.marketVillage = shopVillage >= 0      ? shopVillage
+                                : currentVillage >= 0 ? currentVillage
+                                                      : 0;
+        context.economy = &legacy.economy;
         context.relations = &legacy.relationships;
         context.skills = &legacy.skills;
         context.questDestination = QuestDirection(rpgMenu.SelectedQuest());
@@ -2451,6 +2486,7 @@ public:
         legacy.Open();
         legacy.journey.Initialize(legacy.combat.seed);
         legacy.society.Initialize();
+        legacy.economy.Initialize();
         const auto quest = legacy.rpg.QuestState();
         const unsigned choice = quest == RpgProgress::Quest::Helped ? 1u
                                 : quest == RpgProgress::Quest::Kept ? 2u
@@ -2714,10 +2750,8 @@ public:
         {
             if (option.action == RpgMenu::Action::Trade)
             {
-                rpgMenu.Notify(ShopVillage() < 0
-                                   ? "교역 창구 근처에서 거래할 수 있습니다."
-                                   : VillageTrade::Message(legacy.rpg.CheckTrade(
-                                         option.tradeOffer, rpgMenu.TradeQuantity())));
+                rpgMenu.Notify(VillageTrade::Message(
+                    context.shop ? option.tradeQuote.status : VillageTrade::Status::NotAtShop));
             }
             else
             {
@@ -2828,18 +2862,24 @@ public:
         case Action::Trade:
         {
             const unsigned quantity = rpgMenu.TradeQuantity();
-            changed = legacy.rpg.Trade(option.tradeOffer, quantity);
+            const int village = ShopVillage();
+            const auto displayed = rpgMenu.DisplayedTrade(option.tradeOffer, quantity, village);
+            const auto status =
+                legacy.economy.Trade(legacy.rpg, legacy.society, village, displayed);
+            changed = status == VillageTrade::Status::Ready;
             if (changed)
             {
                 const auto& offer = *VillageTrade::Find(option.tradeOffer);
                 message = std::string(VillageTrade::Name(offer.item)) + " " +
                           std::to_string(quantity) + "개 " + (offer.buying ? "구매 -" : "판매 +") +
-                          std::to_string(offer.unitPrice * quantity) + "동전 / 잔액 " +
-                          std::to_string(legacy.rpg.Coins());
+                          std::to_string(displayed.total) + "동전 / 잔액 " +
+                          std::to_string(legacy.rpg.Coins()) + " / 마을 재고 " +
+                          std::to_string(
+                              legacy.economy.At(village)->stock[static_cast<unsigned>(offer.item)]);
             }
             else
             {
-                message = VillageTrade::Message(legacy.rpg.CheckTrade(option.tradeOffer, quantity));
+                message = VillageTrade::Message(status);
             }
             break;
         }
@@ -3174,6 +3214,24 @@ public:
     void UpdateSociety(float dt)
     {
         legacy.society.Update(dt);
+        if (legacy.economy.Update(dt, legacy.society))
+        {
+            savePending = true;
+            for (int village = 0; village < VillageSociety::VillageCount; ++village)
+            {
+                const auto& market = *legacy.economy.At(village);
+                const std::string message =
+                    std::string(VillageSociety::Name(village)) + " 생산·소비 갱신 / 약초 " +
+                    std::to_string(market.stock[0]) + " / 정수 " + std::to_string(market.stock[1]) +
+                    " / 영약 " + std::to_string(market.stock[2]);
+                monitoring.Record("market_cycle", message, VillageSociety::Id(village));
+                if (VillageSociety::At(WorldX(), WorldY()) == village && noticeTimer <= 0 &&
+                    !rpgMenu.Open())
+                {
+                    Notice(message);
+                }
+            }
+        }
         relationshipTimer += dt;
         if (relationshipTimer >= 1)
         {

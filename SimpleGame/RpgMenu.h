@@ -4,6 +4,9 @@
 #include "RpgProgress.h"
 #include "NpcDialogue.h"
 #include "PlayerSkills.h"
+#include "VillageEconomy.h"
+#include <array>
+#include <cmath>
 #include <sstream>
 #include <vector>
 
@@ -60,6 +63,7 @@ public:
         bool enabled, irreversible = false;
         unsigned tradeOffer = 0;
         std::string questId;
+        VillageTrade::Quote tradeQuote;
     };
 
     struct Context
@@ -73,6 +77,8 @@ public:
         std::string questDestination;
         const VillageSociety* society = nullptr;
         int regionalVillage = -1;
+        const VillageEconomy* economy = nullptr;
+        int marketVillage = 0;
 
         Quests::Access QuestAccess() const
         {
@@ -113,10 +119,12 @@ public:
         m_Confirm = false;
         m_Feedback.clear();
         m_QuantityIndex = 0;
+        m_TradeQuotesReady = false;
     }
 
     bool Close()
     {
+        m_TradeQuotesReady = false;
         if (!Open())
         {
             return false;
@@ -134,6 +142,7 @@ public:
 
     void Navigate(int direction, std::size_t count)
     {
+        m_TradeQuotesReady = false;
         if (count)
         {
             m_Selected = (m_Selected + count + direction) % count;
@@ -151,6 +160,7 @@ public:
     {
         if (m_Page == Page::Shop)
         {
+            m_TradeQuotesReady = false;
             const auto count = VillageTrade::Quantities().size();
             m_QuantityIndex = (m_QuantityIndex + count + direction) % count;
             m_Feedback.clear();
@@ -186,6 +196,23 @@ public:
     void Notify(const std::string& message)
     {
         m_Feedback = message;
+    }
+
+    VillageTrade::Quote DisplayedTrade(unsigned offer, unsigned quantity, int village) const
+    {
+        if (m_TradeQuotesReady && offer < m_TradeQuotes.size())
+        {
+            const auto& quote = m_TradeQuotes[offer];
+            if (quote.offer == offer && quote.quantity == quantity && quote.village == village)
+            {
+                return quote;
+            }
+        }
+        VillageTrade::Quote invalid;
+        invalid.village = village;
+        invalid.offer = offer;
+        invalid.quantity = quantity;
+        return invalid;
     }
 
     std::vector<Option> Options(const RpgProgress& rpg, int level, const Context& context) const
@@ -311,28 +338,38 @@ public:
         }
         if (m_Page == Page::Shop)
         {
+            if (!context.economy || !context.society)
+            {
+                return {
+                    {Action::Trade, "시장 정보를 확인할 수 없습니다.", "Esc로 닫으세요.", false}};
+            }
             std::vector<Option> result;
             const unsigned quantity = TradeQuantity();
             for (unsigned i = 0; i < VillageTrade::Offers().size(); ++i)
             {
                 const auto& offer = VillageTrade::Offers()[i];
-                const unsigned price = offer.unitPrice * quantity;
-                const auto status = rpg.CheckTrade(i, quantity);
+                const auto quote = context.economy->GetQuote(rpg, *context.society,
+                                                             context.marketVillage, i, quantity);
                 const std::string direction = offer.buying ? "구매" : "판매";
                 const std::string label = direction + " / " + VillageTrade::Name(offer.item) + " " +
                                           std::to_string(quantity) + "개 (" +
-                                          std::to_string(price) + "동전)";
+                                          std::to_string(quote.total) + "동전) / 재고 " +
+                                          std::to_string(quote.stock);
                 std::string detail = "보유 " + std::to_string(rpg.ItemCount(offer.item)) + "/" +
                                      std::to_string(VillageTrade::Capacity(offer.item)) +
-                                     ". 개당 " + std::to_string(offer.unitPrice) + "동전. " +
-                                     VillageTrade::Message(status);
+                                     ". 마을 창고 " + std::to_string(quote.stock) + "/" +
+                                     std::to_string(quote.capacity) + ". 수량별 단가 " +
+                                     std::to_string(quote.minimumPrice) + "~" +
+                                     std::to_string(quote.maximumPrice) + "동전. " +
+                                     VillageTrade::Message(quote.status);
                 if (!shop)
                 {
                     detail =
                         "장터 (30,7) 또는 마을 우체국 교역 창구 근처에서 거래하세요. " + detail;
                 }
                 result.push_back({Action::Trade, label, detail,
-                                  shop && status == VillageTrade::Status::Ready, false, i});
+                                  shop && quote.status == VillageTrade::Status::Ready, false, i, "",
+                                  quote});
             }
             return result;
         }
@@ -421,8 +458,9 @@ public:
     }
 
     void Draw(Renderer& r, int width, int height, const RpgProgress& rpg, int level,
-              const Context& context) const
+              const Context& context)
     {
+        m_TradeQuotesReady = false;
         if (!Open())
         {
             return;
@@ -486,8 +524,14 @@ public:
         else if (m_Page == Page::Shop)
         {
             text(72,
-                 "←→ 수량 " + std::to_string(TradeQuantity()) + "개 / " +
-                     (context.shop ? "교역 창구 이용 가능" : "상품 열람 중 / 창구에 접근하세요"),
+                 std::string(VillageSociety::Name(context.marketVillage)) + " / ←→ " +
+                     std::to_string(TradeQuantity()) + "개 / " +
+                     (context.shop ? "거래 가능" : "열람 중") +
+                     (context.economy ? " / 생산·소비 " +
+                                            std::to_string(static_cast<int>(
+                                                std::ceil(context.economy->NextCycle()))) +
+                                            "초 후"
+                                      : ""),
                  accent);
         }
         else if (m_Page == Page::Skills && context.skills)
@@ -515,6 +559,14 @@ public:
                  accent);
         }
         const auto options = Options(rpg, level, context);
+        if (m_Page == Page::Shop && options.size() == m_TradeQuotes.size())
+        {
+            for (const auto& option : options)
+            {
+                m_TradeQuotes[option.tradeOffer] = option.tradeQuote;
+            }
+            m_TradeQuotesReady = true;
+        }
         const std::size_t selected = Selected(options.size());
         const float rowHeight = (std::min)(m_Page == Page::Dialogue ? 27.f : 34.f,
                                            (h - 190) / static_cast<float>(options.size()));
@@ -570,6 +622,23 @@ public:
             paragraph(m_Feedback);
         }
         paragraph(options[selected].detail);
+        if (m_Page == Page::Shop && context.economy)
+        {
+            paragraph(std::string("지역 산업: ") +
+                      VillageEconomy::Industry(context.marketVillage).specialty +
+                      ". 주민 소비와 30초 생산에 따라 재고·시세가 바뀝니다. 중재한 이웃의 협력은 "
+                      "생산을 돕습니다.");
+            const auto* market = context.economy->At(context.marketVillage);
+            if (market)
+            {
+                paragraph("직전 생산/소비: 약초 " + std::to_string(market->produced[0]) + "/" +
+                          std::to_string(market->consumed[0]) + " · 정수 " +
+                          std::to_string(market->produced[1]) + "/" +
+                          std::to_string(market->consumed[1]) + " · 영약 " +
+                          std::to_string(market->produced[2]) + "/" +
+                          std::to_string(market->consumed[2]));
+            }
+        }
         if (m_Page == Page::Journal)
         {
             const std::string id = SelectedQuest();
@@ -609,4 +678,6 @@ private:
     std::size_t m_QuantityIndex = 0;
     std::size_t m_QuestIndex = 1;
     std::string m_Feedback;
+    bool m_TradeQuotesReady = false;
+    std::array<VillageTrade::Quote, 6> m_TradeQuotes;
 };

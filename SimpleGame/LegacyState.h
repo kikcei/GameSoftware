@@ -24,6 +24,7 @@
 #include "HuntingJourney.h"
 #include "RenderDiagnostics.h"
 #include "NpcRelationships.h"
+#include "VillageEconomy.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -34,7 +35,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 16;
+    static constexpr int CurrentVersion = 17;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -109,6 +110,7 @@ public:
     PlayerSkills skills;
     NpcRelationships relationships;
     VillageSociety society;
+    VillageEconomy economy;
     std::map<std::string, Models::Appearance> appearances;
 
     ~LegacyState()
@@ -191,6 +193,7 @@ public:
         PlayerSkills loadedSkills;
         NpcRelationships loadedRelationships;
         VillageSociety loadedSociety;
+        VillageEconomy loadedEconomy;
         std::map<std::string, Models::Appearance> loadedAppearances;
         std::string magic;
         unsigned seed = 0;
@@ -287,6 +290,15 @@ public:
             ok = loadedRelationships.Read(in, loadedSociety, loadedRpg);
         }
 
+        if (ok && version >= 17)
+        {
+            ok = loadedEconomy.Read(in);
+        }
+        else if (ok)
+        {
+            loadedEconomy.Initialize();
+        }
+
         if (ok && version >= 4)
         {
             std::string marker;
@@ -345,6 +357,7 @@ public:
         combat.ConfigureSkills(skills);
         journey.Initialize(combat.seed);
         society = std::move(loadedSociety);
+        economy = std::move(loadedEconomy);
         appearances = std::move(loadedAppearances);
         if (version < 5)
         {
@@ -376,14 +389,15 @@ private:
         RpgProgress rpg;
         PlayerSkills skills;
         VillageSociety society;
+        VillageEconomy economy;
         NpcRelationships relationships;
         std::map<std::string, Models::Appearance> appearances;
 
         explicit SaveSnapshot(const LegacyState& state)
             : player(state.player), mood(state.mood), harvested(state.harvested),
               combat(state.combat), journey(state.journey.SnapshotForSave()), rpg(state.rpg),
-              skills(state.skills), society(state.society), relationships(state.relationships),
-              appearances(state.appearances)
+              skills(state.skills), society(state.society), economy(state.economy),
+              relationships(state.relationships), appearances(state.appearances)
         {
         }
 
@@ -404,6 +418,7 @@ private:
             skills.Write(out);
             society.Write(out);
             relationships.Write(out);
+            economy.Write(out);
             out << "APPEARANCES_V1 " << appearances.size() << '\n';
             for (const auto& pair : appearances)
             {

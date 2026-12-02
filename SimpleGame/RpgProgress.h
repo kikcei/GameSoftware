@@ -118,16 +118,15 @@ public:
         return 0;
     }
 
-    VillageTrade::Status CheckTrade(unsigned offerIndex, unsigned quantity) const
+    VillageTrade::Status CheckTrade(unsigned offerIndex, unsigned quantity, unsigned price) const
     {
         using Status = VillageTrade::Status;
         const auto* offer = VillageTrade::Find(offerIndex);
-        if (!offer || !VillageTrade::ValidQuantity(quantity))
+        if (!offer || !VillageTrade::ValidQuantity(quantity) || price < quantity ||
+            price > VillageTrade::MaxUnitPrice * quantity)
         {
             return Status::InvalidRequest;
         }
-        // The catalogue's highest price is 30 and batch sizes are at most 10.
-        const unsigned price = offer->unitPrice * quantity;
         const unsigned count = ItemCount(offer->item);
         if (offer->buying)
         {
@@ -144,9 +143,14 @@ public:
         return price > CoinLimit() - Coins() ? Status::WalletFull : Status::Ready;
     }
 
-    bool Trade(unsigned offerIndex, unsigned quantity)
+private:
+
+    friend class VillageEconomy;
+
+    // The economy validates the displayed quote and market before committing either inventory.
+    bool Trade(unsigned offerIndex, unsigned quantity, unsigned price)
     {
-        if (CheckTrade(offerIndex, quantity) != VillageTrade::Status::Ready)
+        if (CheckTrade(offerIndex, quantity, price) != VillageTrade::Status::Ready)
         {
             return false;
         }
@@ -154,7 +158,6 @@ public:
         unsigned& count = offer.item == VillageTrade::Item::Herb      ? m_Materials[0]
                           : offer.item == VillageTrade::Item::Essence ? m_Materials[1]
                                                                       : m_Tonics;
-        const unsigned price = offer.unitPrice * quantity;
         // Validate the whole batch before changing either side of the transaction.
         if (offer.buying)
         {
@@ -169,6 +172,8 @@ public:
         m_Dirty = true;
         return true;
     }
+
+public:
 
     unsigned Core() const
     {

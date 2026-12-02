@@ -169,6 +169,7 @@
     <ClInclude Include="RpgProgress.h" />
     <ClInclude Include="RpgMenu.h" />
     <ClInclude Include="VillageTrade.h" />
+    <ClInclude Include="VillageEconomy.h" />
     <ClInclude Include="NpcRelationships.h" />
     <ClInclude Include="NpcDialogue.h" />
     <ClInclude Include="PlayerSkills.h" />

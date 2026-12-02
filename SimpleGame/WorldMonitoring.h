@@ -123,6 +123,15 @@ namespace Monitoring
         bool reconciled = false;
     };
 
+    struct Market
+    {
+        std::string villageId, specialty;
+        std::array<unsigned, 3> stock = {}, capacity = {}, buy = {}, sell = {};
+        std::array<unsigned, 3> produced = {}, consumed = {};
+        double nextCycle = 0;
+        bool cooperating = false;
+    };
+
     struct Snapshot
     {
         std::uint64_t sequence = 0, timestamp = 0;
@@ -144,6 +153,7 @@ namespace Monitoring
         std::vector<Letter> letters;
         std::vector<Quest> quests;
         std::vector<NpcBond> npcBonds;
+        std::vector<Market> markets;
         unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
     };
 
@@ -405,6 +415,34 @@ namespace Monitoring
             String(out, bond.secondId);
             out << ",\"affinity\":" << bond.affinity << ",\"meetings\":" << bond.meetings
                 << ",\"reconciled\":" << (bond.reconciled ? "true" : "false") << '}';
+        }
+        out << "],\"markets\":[";
+        first = true;
+        for (const auto& market : state.markets)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"villageId\":";
+            String(out, market.villageId);
+            out << ",\"specialty\":";
+            String(out, market.specialty);
+            out << ",\"nextCycle\":" << market.nextCycle
+                << ",\"cooperating\":" << (market.cooperating ? "true" : "false");
+            const auto values = [&](const char* name, const std::array<unsigned, 3>& data)
+            {
+                out << ",\"" << name << "\":[" << data[0] << ',' << data[1] << ',' << data[2]
+                    << ']';
+            };
+            values("stock", market.stock);
+            values("capacity", market.capacity);
+            values("buy", market.buy);
+            values("sell", market.sell);
+            values("produced", market.produced);
+            values("consumed", market.consumed);
+            out << '}';
         }
         out << "]}";
         return out.str();

@@ -2,9 +2,10 @@
 
 #include <array>
 
-// One shared catalogue for menu quotes and transaction validation. Prices are prototype values.
+// Stable offer IDs and shared quote/status types. The economy supplies live transaction prices.
 namespace VillageTrade
 {
+    constexpr unsigned MaxUnitPrice = 128;
     enum class Item
     {
         Herb,
@@ -19,24 +20,35 @@ namespace VillageTrade
         NotEnoughCoins,
         NotEnoughItems,
         InventoryFull,
-        WalletFull
+        WalletFull,
+        OutOfStock,
+        MarketFull,
+        PriceChanged,
+        NotAtShop
     };
 
     struct Offer
     {
         Item item;
         bool buying;
-        unsigned unitPrice;
+    };
+
+    struct Quote
+    {
+        int village = -1;
+        unsigned offer = 0, quantity = 0, total = 0;
+        unsigned stock = 0, capacity = 0, minimumPrice = 0, maximumPrice = 0;
+        Status status = Status::InvalidRequest;
     };
 
     inline const std::array<Offer, 6>& Offers()
     {
-        static const std::array<Offer, 6> offers{{{Item::Herb, true, 5},
-                                                  {Item::Essence, true, 12},
-                                                  {Item::Tonic, true, 30},
-                                                  {Item::Herb, false, 2},
-                                                  {Item::Essence, false, 5},
-                                                  {Item::Tonic, false, 10}}};
+        static const std::array<Offer, 6> offers{{{Item::Herb, true},
+                                                  {Item::Essence, true},
+                                                  {Item::Tonic, true},
+                                                  {Item::Herb, false},
+                                                  {Item::Essence, false},
+                                                  {Item::Tonic, false}}};
         return offers;
     }
 
@@ -96,6 +108,14 @@ namespace VillageTrade
             return "구매 후 보유 한도를 넘습니다. 수량을 줄이세요.";
         case Status::WalletFull:
             return "판매 후 동전 한도를 넘습니다. 먼저 동전을 사용하세요.";
+        case Status::OutOfStock:
+            return "마을 재고가 부족합니다. 수량을 줄이거나 다음 생산을 기다리세요.";
+        case Status::MarketFull:
+            return "마을 창고가 가득 찼습니다. 수량을 줄이거나 다른 마을에 판매하세요.";
+        case Status::PriceChanged:
+            return "시세 또는 거래 항목이 바뀌었습니다. 갱신된 총액을 확인한 뒤 다시 거래하세요.";
+        case Status::NotAtShop:
+            return "해당 마을의 장터 또는 우체국 교역 창구에 접근하세요.";
         default:
             return "거래 항목 또는 수량을 확인하세요.";
         }
