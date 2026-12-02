@@ -34,7 +34,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 14;
+    static constexpr int CurrentVersion = 16;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -264,6 +264,22 @@ public:
         if (ok && version >= 3)
         {
             ok = loadedSociety.Read(in);
+        }
+
+        if (ok && version >= 16)
+        {
+            for (const auto& story : WorldStories::Catalog())
+            {
+                const auto* definition = Quests::Find(story.id);
+                const auto* bond = loadedSociety.bonds.Find(story.giver, story.partner);
+                const bool reconciled =
+                    loadedRpg.Journal().Count(story.id, definition->objectives.size() - 1) != 0;
+                if (!bond || bond->reconciled != reconciled)
+                {
+                    ok = false;
+                    break;
+                }
+            }
         }
 
         if (ok && version >= 11)

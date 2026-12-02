@@ -1,5 +1,69 @@
 # 런타임 작업 및 통합 결과
 
+## 2026-12-02 지역 의뢰와 NPC 간 지속 관계 (V16)
+
+- release의 기존 수정 위에 이어 작업했다. 상세 흐름·수치·남은 조건·사용자 확인은
+  `지역_의뢰_NPC_관계_안내.txt`에 기록했다. 빌드/테스트/게임 실행은 사용자 담당이다.
+- WorldStories.h가 일곱 지역 의뢰의 안정 ID와 기존 주민 14명의 이름/갈등/해결을 정의한다.
+  기존 주민 ID/집/외형/플레이어 기억은 유지하며 새 주민을 생성하지 않는다.
+- QuestCatalog는 기존 5개 의뢰 뒤에 지역 의뢰 7개를 추가한다. 기존 목표/보상은 정적 비교로 동일함을 확인했다.
+  순서 있는 NamedTalk(실제 주민 ID) 2개 → 방문/정수/스킬/영약/약초/처치/재방문 → ReconcileBond를 사용한다.
+  첫 지역은 Orientation 완료, 다음은 앞 지역 보고 완료가 조건이며 자동 수락/보상은 하지 않는다.
+- Quests.Access는 기존 board/erin 뒤에 regionalVillage/resident를 추가한다.
+  Allowed(Definition,Access)를 수첩/Accept/CanClaim이 공유한다. 해당 우체국 또는 가까운 당사자가 조건이다.
+  Prototype.MenuContext/RegionalQuestVillage와 Context.QuestAccess가 실제 거리에서 이 접근 값을 만든다.
+- NpcBonds는 주민당 4명/전체 512쌍의 무방향 관계와 재구성 가능한 이웃 인덱스를 가진다.
+  최초 주요 인물 7쌍은 -6 갈등이다. 자율 만남은 동일 쌍 60초 간격, 중재는 의뢰 목표 후 한 번 +12다.
+  VillageSociety.ShareNearby는 정보 교환 또는 관계 만남을 한 상대와 수행한다.
+  DecideMove는 알고 있는 마을의 기존 성향 점수에 이웃 관계 차이(점수×0.6)를 반영한다.
+  인구/예약/확장 주민 제약과 기존 이동·저장 경로는 유지한다.
+- E 대화에 이웃 관계/지역 의뢰/협력 중재를 추가한다. ActivateDialogue가 실행 조건을 다시 확인하고
+  중재와 의뢰 목표를 같은 스냅샷에 저장한다. 별도 보고에서 기존 ClaimQuest가 신규 XP/동전을 한 번 지급한다.
+  기존 개인 관계와 에린 보상은 그대로다. 보고 가능한 지갑 한도도 기존 검사를 따른다.
+- 우체국 L은 진행 가능한 지역 의뢰를 선택한다. HUD/수첩은 실제 NPC 위치, M은 목표 마을,
+  기존 N은 현재 지도 안의 목표를 표시한다. 재료/처치 목표는 인근 북쪽 원정 입구로 안내한다.
+- 저장: LEGACY_V16, VILLAGES_V5. 기존 사회 필드 뒤에 NPC_BONDS_V1 elapsed/count와
+  firstId/secondId/affinity/meetings/lastMeeting/reconciled 행을 추가한다.
+  LEGACY_V1~V15/사회 V1~V4는 계속 읽고 새 관계만 초기화하며 기존 의뢰는 지급 없이 보존한다.
+  V16은 관계와 지역 의뢰의 중재 상태도 교차 검사한다. 첫 갱신 백업은 pre-v16이며 실제 저장은 열지 않았다.
+- 기존 QUEST_JOURNAL_V1의 ID/진행/수량 형식을 유지한다. 새 목표 타입은 기존 enum 뒤에 붙였다.
+  수정/추가 헤더 12개의 vcxproj/filters 등록과 새 ID/주민 매핑, 저장 순서와 호출 연결을 정적으로 확인한다.
+- JSON은 npcBonds 배열을 추가하고 기존 필드를 유지한다. 중재는 npc_bond_reconciled,
+  자율 만남은 관계 내용을 포함한 npc_conversation으로 관측한다.
+- C++14/Allman, clang-format 19용 임시 호환 설정과 diff 공백을 확인한다.
+  실제 동선·UI·저장 재시작/보상 비중복·NPC 이사 및 성능 결과는 사용자 확인으로 남는다.
+  재고/시세·관계 분기·생산/소비·2단계 의뢰는 이번 두 우선순위의 후속 범위다.
+
+## 2026-12-02 release 오픈월드 정적 분석 및 사회 갱신 보완
+
+- 현재 통합본이 있는 release(d7d14c3)에서 작업했다. 브랜치를 전환하지 않았다.
+  상세 분석, 요구 충족 범위, 남은 조건과 사용자 확인 항목은 `오픈월드_코드_분석_및_개선.txt`에 기록했다.
+- VillageSociety.News.questChoice(0/1/2)가 확인된 의뢰 이력을 최신 헤드라인과 분리한다.
+  PlayerQuestOutcome이 기록하고 Step은 유지한다. Merge는 오래된 편지의 과거 사실도 합친다.
+  NpcRelationships.Observe는 이 이력과 실제 완료 상태를 확인해 개인 기억을 한 번만 만든다.
+- Prototype.OpenSave는 사회 초기화 뒤 완료 선택을 RestorePlayerQuestMemory에 전달한다.
+  구버전에서 덮인 의뢰 결과는 원본 마을과 에린에게만 복구하고 수치 효과/보상을 재지급하지 않는다.
+- 저장은 LEGACY_V15/VILLAGES_V4다. Knowledge의 기존 6필드 뒤에 questChoice를 붙인다.
+  이전 V1~V14/사회 V1~V3 읽기와 다른 블록/보상은 유지하며 첫 갱신 전 pre-v15 백업을 보관한다.
+  실제 플레이어 저장이나 기존 백업은 열거나 수정하지 않았다.
+- ShareNearby는 3초 라운드당 한 상대와의 정보 교환을 허용한다. 집/플레이어 대화 중 주민은 제외하고
+  이동 주민의 접촉은 유지한다. 성공 교류를 실제 위치의 npc_conversation 사건으로 남긴다.
+  기존 광장 게시판 공유는 유지하며 전체 Knowledge 복사와 후보별 제곱근 계산은 추가하지 않는다.
+- 마을 수치의 단방향 포화를 21개 소식마다 방향을 바꾸는 주기로 보완했다.
+  기존 커서/타이머를 저장해 이어가며 헤드라인에 해당 수치를 표시한다. 새 경제/재고 기능은 아니다.
+- CountMigration/MigrationCensus가 Step당 인구/출발/입주/점유를 집계하고 DecideMove가 새 예약을
+  즉시 반영한다. 기존 인구 45~55/확장 주민 이사 제외/빈집 제약을 유지한다.
+- DrawVillageGuide는 8회 전체 검색을 한 번 집계로 바꾸고 미사용 Population/PendingLetters/Nearest를 제거했다.
+  UpdateSociety는 사회 사건도 저장 대기에 반영하고 비어 있는 HUD 알림으로 현재 마을 변화를 전달한다.
+- 정적 검토: 저장·호출·예약/인구·개인 기억 중복, 프로젝트/필터 등록, 모델 JSON 파싱과 diff 공백을 확인했다.
+  clang-format 19.1.5용 임시 설정에서 ReflowComments는 false로 치환하고 지원하지 않는
+  AllowShortNamespacesOnASingleLine: false는 생략해 서식/dry-run/Werror를 확인했다.
+  저장소 설정은 변경하지 않았으며 수정 파일의 Allman/C++14 스타일을 유지한다.
+- 빌드/테스트/게임 실행/FPS 측정은 수행하지 않았다. 사용자 확인은 위 분석 파일의 7절이다.
+  지역 고유 의뢰, NPC 사이의 지속 관계, 재고/경제, 외부 원정의 영구 변화와 장기 재방문 동기는 남아 있다.
+
+## 기존 dev 통합 기록
+
 두 워크트리의 최종 통합 결과는 dev 브랜치에 반영했다. 런타임 작업 원본은 codex/runtime-stability에 보존한다.
 combat-continuity의 LevelOneCombat.h, LevelOneMap.h, HuntingJourney.h 및 관련 기획 안내를 받아
 이 워크트리의 Prototype.h, LegacyState.h와 프로젝트 진입점에 연결한다.

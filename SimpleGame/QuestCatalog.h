@@ -3,6 +3,8 @@
 #include <array>
 #include <string>
 #include <vector>
+#include <utility>
+#include "WorldStories.h"
 
 namespace QuestIds
 {
@@ -26,7 +28,9 @@ namespace Quests
         Visit,
         KnownSkill,
         BossKinds,
-        ChoiceMade
+        ChoiceMade,
+        NamedTalk,
+        ReconcileBond
     };
     enum class Hint
     {
@@ -36,12 +40,14 @@ namespace Quests
         Hunt,
         Bench,
         Skills,
-        Boss
+        Boss,
+        Social
     };
     enum class Contact
     {
         Board,
-        Erin
+        Erin,
+        Regional
     };
     enum class Phase
     {
@@ -54,6 +60,7 @@ namespace Quests
     struct Access
     {
         bool board = false, erin = false;
+        int regionalVillage = -1, resident = -1;
     };
 
     struct Reward
@@ -69,6 +76,7 @@ namespace Quests
         const char* text;
         Hint hint;
         double x = 0, y = 0, radius = 0;
+        unsigned subject = 0;
     };
 
     struct Definition
@@ -81,69 +89,130 @@ namespace Quests
         bool autoStart, ordered;
         std::vector<Objective> objectives;
         std::array<Reward, 3> rewards;
+        int region = -1;
     };
 
     // Add quests here without adding UI branches or a new save field for each quest.
     // Stable IDs/objective order/reward promises are save contracts; changes require migration.
     inline const std::vector<Definition>& Catalog()
     {
-        static const std::vector<Definition> definitions{
-            {QuestIds::Erin,
-             "에린의 치료 의뢰",
-             "단 하나의 영혼핵을 치료약 또는 자신의 인장으로 만듭니다. 선택은 바꿀 수 없습니다.",
-             "",
-             Contact::Erin,
-             false,
-             false,
-             {{Goal::ChoiceMade, 1, "치료약 또는 인장 제작", Hint::Bench}},
-             {{{0, 0, "치료 전달: XP80·의뢰평가+10·제작법 / 인장 보고: XP40·의뢰평가-5·인장 유지"},
-               {80, 0, "에린 의뢰평가 +10 / 흡혼 부적 제작법"},
-               {40, 0, "에린 의뢰평가 -5 / 잿불 인장 보유"}}}},
-            {QuestIds::Orientation,
-             "잿빛 마을의 첫 걸음",
-             "장터를 둘러보고 주민과 이야기를 나누세요. 완료하면 게시판에 보고합니다.",
-             "",
-             Contact::Board,
-             false,
-             false,
-             {{Goal::Visit, 1, "연금술 장터 방문", Hint::Market, 30, 9, 3.5},
-              {Goal::NpcTalk, 1, "주민과 대화", Hint::Board}},
-             {{{10, 10, ""}, {}, {}}}},
-            {QuestIds::Supplies,
-             "사냥을 위한 물자",
-             "의뢰 시작 후 약초와 정수를 모아 회복 영약을 직접 제작하세요. 재료를 제출할 필요는 "
-             "없습니다.",
-             QuestIds::Orientation,
-             Contact::Board,
-             true,
-             false,
-             {{Goal::Herb, 3, "약초 채집·습득", Hint::Garden},
-              {Goal::Essence, 1, "정수 채집·습득", Hint::Hunt},
-              {Goal::TonicMade, 1, "회복 영약 제작", Hint::Bench}},
-             {{{20, 15, ""}, {}, {}}}},
-            {QuestIds::Training,
-             "주술사의 첫 교전",
-             "배운 스킬을 두 번 사용하고 일반 적을 네 마리 처치하세요. 자동 공격 처치도 "
-             "인정합니다.",
-             QuestIds::Supplies,
-             Contact::Board,
-             true,
-             false,
-             {{Goal::KnownSkill, 1, "스킬 한 종 습득", Hint::Skills},
-              {Goal::SkillCast, 2, "스킬 사용 성공", Hint::Hunt},
-              {Goal::RegularKill, 4, "일반 적 처치", Hint::Hunt}},
-             {{{40, 25, ""}, {}, {}}}},
-            {QuestIds::BossReturn,
-             "숲의 세 위협과 귀환",
-             "보스 세 종류를 처치한 뒤 잿빛 마을 게시판으로 돌아오세요. 과거 보스 처치도 "
-             "인정합니다.",
-             QuestIds::Training,
-             Contact::Board,
-             true,
-             true,
-             {{Goal::BossKinds, 3, "보스 종류별 처치", Hint::Boss},
-              {Goal::Visit, 1, "처치 후 게시판 귀환", Hint::Board, 10, 13, 2.2}},
-             {{{100, 60, ""}, {}, {}}}}};
+        static const std::vector<Definition> definitions = []
+        {
+            std::vector<Definition> result{
+                {QuestIds::Erin,
+                 "에린의 치료 의뢰",
+                 "단 하나의 영혼핵을 치료약 또는 자신의 인장으로 만듭니다. 선택은 바꿀 수 "
+                 "없습니다.",
+                 "",
+                 Contact::Erin,
+                 false,
+                 false,
+                 {{Goal::ChoiceMade, 1, "치료약 또는 인장 제작", Hint::Bench}},
+                 {{{0, 0,
+                    "치료 전달: XP80·의뢰평가+10·제작법 / 인장 보고: XP40·의뢰평가-5·인장 유지"},
+                   {80, 0, "에린 의뢰평가 +10 / 흡혼 부적 제작법"},
+                   {40, 0, "에린 의뢰평가 -5 / 잿불 인장 보유"}}}},
+                {QuestIds::Orientation,
+                 "잿빛 마을의 첫 걸음",
+                 "장터를 둘러보고 주민과 이야기를 나누세요. 완료하면 게시판에 보고합니다.",
+                 "",
+                 Contact::Board,
+                 false,
+                 false,
+                 {{Goal::Visit, 1, "연금술 장터 방문", Hint::Market, 30, 9, 3.5},
+                  {Goal::NpcTalk, 1, "주민과 대화", Hint::Board}},
+                 {{{10, 10, ""}, {}, {}}}},
+                {QuestIds::Supplies,
+                 "사냥을 위한 물자",
+                 "의뢰 시작 후 약초와 정수를 모아 회복 영약을 직접 제작하세요. 재료를 제출할 "
+                 "필요는 "
+                 "없습니다.",
+                 QuestIds::Orientation,
+                 Contact::Board,
+                 true,
+                 false,
+                 {{Goal::Herb, 3, "약초 채집·습득", Hint::Garden},
+                  {Goal::Essence, 1, "정수 채집·습득", Hint::Hunt},
+                  {Goal::TonicMade, 1, "회복 영약 제작", Hint::Bench}},
+                 {{{20, 15, ""}, {}, {}}}},
+                {QuestIds::Training,
+                 "주술사의 첫 교전",
+                 "배운 스킬을 두 번 사용하고 일반 적을 네 마리 처치하세요. 자동 공격 처치도 "
+                 "인정합니다.",
+                 QuestIds::Supplies,
+                 Contact::Board,
+                 true,
+                 false,
+                 {{Goal::KnownSkill, 1, "스킬 한 종 습득", Hint::Skills},
+                  {Goal::SkillCast, 2, "스킬 사용 성공", Hint::Hunt},
+                  {Goal::RegularKill, 4, "일반 적 처치", Hint::Hunt}},
+                 {{{40, 25, ""}, {}, {}}}},
+                {QuestIds::BossReturn,
+                 "숲의 세 위협과 귀환",
+                 "보스 세 종류를 처치한 뒤 잿빛 마을 게시판으로 돌아오세요. 과거 보스 처치도 "
+                 "인정합니다.",
+                 QuestIds::Training,
+                 Contact::Board,
+                 true,
+                 true,
+                 {{Goal::BossKinds, 3, "보스 종류별 처치", Hint::Boss},
+                  {Goal::Visit, 1, "처치 후 게시판 귀환", Hint::Board, 10, 13, 2.2}},
+                 {{{100, 60, ""}, {}, {}}}}};
+            for (const auto& story : WorldStories::Catalog())
+            {
+                std::vector<Objective> objectives{
+                    {Goal::NamedTalk, 1, "의뢰인의 사정 듣기", Hint::Social, 0, 0, 0, story.giver},
+                    {Goal::NamedTalk, 1, "상대의 입장 듣기", Hint::Social, 0, 0, 0, story.partner}};
+                switch (story.village)
+                {
+                case 0:
+                    objectives.push_back({Goal::Visit, 1, "청동 상단 운송로 확인", Hint::Social,
+                                          WorldStories::PostX(1), WorldStories::StreetY - 3., 3});
+                    break;
+                case 1:
+                    objectives.push_back(
+                        {Goal::Essence, 2, "조사할 정수 새로 채집·습득", Hint::Hunt});
+                    break;
+                case 2:
+                    objectives.push_back(
+                        {Goal::KnownSkill, 1, "공명을 살필 스킬 한 종 습득", Hint::Skills});
+                    break;
+                case 3:
+                    objectives.push_back({Goal::TonicMade, 1, "회복 영약 직접 제작", Hint::Bench});
+                    break;
+                case 4:
+                    objectives.push_back({Goal::Herb, 3, "약초 새로 채집·습득", Hint::Garden});
+                    break;
+                case 5:
+                    objectives.push_back(
+                        {Goal::RegularKill, 4, "순찰을 위한 일반 적 처치", Hint::Hunt});
+                    break;
+                case 6:
+                    objectives.push_back({Goal::Visit, 1, "잿빛 마을 교류망 재방문", Hint::Social,
+                                          WorldStories::PostX(0), WorldStories::StreetY - 3., 3});
+                    break;
+                }
+                objectives.push_back({Goal::ReconcileBond, 1, "당사자에게 돌아가 협력 중재",
+                                      Hint::Social, 0, 0, 0, static_cast<unsigned>(story.village)});
+                result.push_back({story.id,
+                                  story.title,
+                                  story.description,
+                                  story.village == 0
+                                      ? QuestIds::Orientation
+                                      : WorldStories::Catalog()[story.village - 1].id,
+                                  Contact::Regional,
+                                  false,
+                                  true,
+                                  std::move(objectives),
+                                  {{{40u + static_cast<unsigned>(story.village) * 10u,
+                                     20u + static_cast<unsigned>(story.village) * 5u,
+                                     "두 인물의 협력 관계와 중재 기억은 저장됩니다."},
+                                    {},
+                                    {}}},
+                                  story.village});
+            }
+            return result;
+        }();
         return definitions;
     }
 
@@ -159,9 +228,16 @@ namespace Quests
         return nullptr;
     }
 
-    inline bool Allowed(Contact contact, const Access& access)
+    inline bool Allowed(const Definition& definition, const Access& access)
     {
-        return contact == Contact::Erin ? access.erin : access.board;
+        if (definition.contact == Contact::Regional)
+        {
+            const auto* story = WorldStories::At(definition.region);
+            return story && (access.regionalVillage == story->village ||
+                             access.resident == static_cast<int>(story->giver) ||
+                             access.resident == static_cast<int>(story->partner));
+        }
+        return definition.contact == Contact::Erin ? access.erin : access.board;
     }
 
     inline bool HasChoice(const Definition& definition)

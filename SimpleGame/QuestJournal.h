@@ -77,7 +77,7 @@ public:
     bool Accept(const std::string& id, const Quests::Access& access)
     {
         const auto* definition = Quests::Find(id);
-        if (!definition || !CanAccept(id) || !Quests::Allowed(definition->contact, access))
+        if (!definition || !CanAccept(id) || !Quests::Allowed(*definition, access))
         {
             return false;
         }
@@ -90,7 +90,7 @@ public:
     {
         const auto* definition = Quests::Find(id);
         return definition && Phase(id) == Quests::Phase::Ready &&
-               Quests::Allowed(definition->contact, access);
+               Quests::Allowed(*definition, access);
     }
 
     Quests::Reward Reward(const std::string& id) const
@@ -131,6 +131,12 @@ public:
         }
         if (m_Tracked == id)
         {
+            const auto* completed = Quests::Find(id);
+            if (next.empty() && completed && completed->region >= 0 &&
+                completed->region + 1 < WorldStories::VillageCount)
+            {
+                next = WorldStories::Catalog()[completed->region + 1].id;
+            }
             if (next.empty())
             {
                 for (const auto& definition : Quests::Catalog())
@@ -211,9 +217,25 @@ public:
         m_Dirty = false; // LegacyState will back up the old file before its first new snapshot.
     }
 
-    void Event(Quests::Goal kind, unsigned amount = 1)
+    bool CanReconcile(int village) const
     {
-        if (static_cast<unsigned>(kind) >= static_cast<unsigned>(Quests::Goal::Visit) || !amount)
+        const auto* story = WorldStories::At(village);
+        if (!story || Phase(story->id) != Quests::Phase::Active)
+        {
+            return false;
+        }
+        const auto* definition = Quests::Find(story->id);
+        const auto next = NextObjective(story->id);
+        return definition && next < definition->objectives.size() &&
+               definition->objectives[next].kind == Quests::Goal::ReconcileBond;
+    }
+
+    void Event(Quests::Goal kind, unsigned amount = 1, unsigned subject = 0)
+    {
+        if (!amount ||
+            static_cast<unsigned>(kind) > static_cast<unsigned>(Quests::Goal::ReconcileBond) ||
+            kind == Quests::Goal::Visit || kind == Quests::Goal::KnownSkill ||
+            kind == Quests::Goal::BossKinds || kind == Quests::Goal::ChoiceMade)
         {
             return;
         }
@@ -231,7 +253,9 @@ public:
                 {
                     continue;
                 }
-                if (objective.kind == kind)
+                if (objective.kind == kind &&
+                    ((kind != Quests::Goal::NamedTalk && kind != Quests::Goal::ReconcileBond) ||
+                     objective.subject == subject))
                 {
                     Add(entry.first, entry.second, i,
                         (std::min)(amount, objective.target - entry.second.counts[i]));

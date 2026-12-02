@@ -48,6 +48,8 @@
     <ClInclude Include="PlayerSkills.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="QuestCatalog.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="QuestJournal.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldStories.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="NpcBonds.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelRepository.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelRenderer.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SceneGraph.h"><Filter>헤더 파일</Filter></ClInclude>

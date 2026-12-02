@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LevelOneMap.h"
+#include "NpcBonds.h"
 
 #include <algorithm>
 #include <array>
@@ -20,8 +21,8 @@ class VillageSociety
 {
 public:
 
-    static constexpr int VillageCount = 7;
-    static constexpr int InitialPopulation = 50;
+    static constexpr int VillageCount = WorldStories::VillageCount;
+    static constexpr int InitialPopulation = WorldStories::InitialPopulation;
     static constexpr int LotsPerVillage = 60;
     static constexpr int BaseResidentCount = VillageCount * InitialPopulation;
     static constexpr int WardResidentCount = 24;
@@ -30,8 +31,8 @@ public:
     static constexpr int HalfSize = 24;
     static constexpr double WalkSpeed = 3.5;
     static constexpr double RunSpeed = 7.0;
-    static constexpr int StreetY = -30;
-    static constexpr int CenterSpacing = HalfSize * 2 + 70;
+    static constexpr int StreetY = WorldStories::StreetY;
+    static constexpr int CenterSpacing = WorldStories::CenterSpacing;
 
     struct Position
     {
@@ -64,6 +65,7 @@ public:
         int safety = 50, trade = 50, arcane = 50;
         int topic = 0;
         bool rumor = false;
+        unsigned questChoice = 0; // Confirmed history survives newer, possibly rumored headlines.
     };
 
     using Knowledge = std::array<News, VillageCount>;
@@ -93,6 +95,7 @@ public:
     bool initialized = false;
     std::vector<Resident> residents;
     std::array<Knowledge, VillageCount> boards;
+    NpcBonds bonds;
     unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
 
     const Resident* FindResident(unsigned id) const
@@ -131,7 +134,7 @@ public:
 
     static Position Center(int village)
     {
-        return {8.0 + village * CenterSpacing, static_cast<double>(StreetY)};
+        return {WorldStories::CenterX(village), static_cast<double>(StreetY)};
     }
 
     static const char* Name(int village)
@@ -154,9 +157,10 @@ public:
 
     static std::string ResidentName(const Resident& resident)
     {
-        if (resident.id == 2)
+        const auto* story = WorldStories::ForResident(resident.id);
+        if (story)
         {
-            return "약제사 에린";
+            return resident.id == story->giver ? story->giverName : story->partnerName;
         }
         return "주민 " + std::to_string(resident.id + 1);
     }
@@ -242,7 +246,7 @@ public:
 
     static Position PostOffice(int village)
     {
-        return {Center(village).x + 22, StreetY - 3.0};
+        return {WorldStories::PostX(village), StreetY - 3.0};
     }
 
     static int At(double x, double y)
@@ -261,23 +265,6 @@ public:
             }
         }
         return -1;
-    }
-
-    static int Nearest(double x, double y)
-    {
-        int best = 0;
-        double distance = 1e30;
-        for (int i = 0; i < VillageCount; ++i)
-        {
-            const auto center = Center(i);
-            const double d = std::hypot(x - center.x, y - center.y);
-            if (d < distance)
-            {
-                distance = d;
-                best = i;
-            }
-        }
-        return best;
     }
 
     static int LotAt(int village, double x, double y)
@@ -340,16 +327,6 @@ public:
         return Terrain::Natural;
     }
 
-    int Population(int village) const
-    {
-        int count = 0;
-        for (const auto& resident : residents)
-        {
-            count += resident.village == village;
-        }
-        return count;
-    }
-
     int Reserved(int village) const
     {
         int count = 0;
@@ -396,16 +373,6 @@ public:
         return -1;
     }
 
-    int PendingLetters() const
-    {
-        int count = 0;
-        for (const auto& resident : residents)
-        {
-            count += resident.state == State::CourierOut;
-        }
-        return count;
-    }
-
     static int KnownVillages(const Resident& resident)
     {
         int count = 0;
@@ -428,10 +395,11 @@ public:
             return std::string("여행자가 의뢰의 영혼핵으로 자신의 힘을 택했다는 소식") +
                    (news.rumor ? " (미확인 소문)" : " (확인된 소식)");
         }
-        const char* topic = news.topic == 0
-                                ? "길의 안전 소식"
-                                : (news.topic == 1 ? "시장과 일자리 소식" : "주술 연구 소식");
-        return std::string(topic) + (news.rumor ? " (미확인 소문)" : " (확인된 소식)");
+        const std::string topic =
+            news.topic == 0   ? "길의 안전 소식 / 안전 " + std::to_string(news.safety)
+            : news.topic == 1 ? "시장과 일자리 소식 / 교역 " + std::to_string(news.trade)
+                              : "주술 연구 소식 / 주술 " + std::to_string(news.arcane);
+        return topic + (news.rumor ? " (미확인 소문)" : " (확인된 소식)");
     }
 
     void Initialize()
@@ -472,6 +440,7 @@ public:
             }
         }
         AppendWardResidents();
+        bonds.Initialize();
         initialized = true;
     }
 
@@ -482,6 +451,7 @@ public:
         news.version = ++newsVersion;
         news.topic = helped ? 3 : 4;
         news.rumor = false;
+        news.questChoice = helped ? 1u : 2u;
         news.safety = (std::max)(0, (std::min)(100, news.safety + (helped ? 5 : -2)));
         news.arcane = (std::min)(100, news.arcane + (helped ? 2 : 4));
         for (auto& resident : residents)
@@ -496,12 +466,34 @@ public:
             {"village_news", std::string(Name(0)) + ": " + Headline(news), 0, -1, false});
     }
 
+    bool RestorePlayerQuestMemory(unsigned choice)
+    {
+        if (!initialized || choice < 1 || choice > 2 || boards[0][0].questChoice == choice)
+        {
+            return false;
+        }
+        // Migrate old saves at the source only. Distant NPCs still need a letter or conversation.
+        auto& news = boards[0][0];
+        news.questChoice = choice;
+        news.version = ++newsVersion;
+        for (auto& resident : residents)
+        {
+            if (resident.id == 2)
+            {
+                resident.known[0] = news;
+                break;
+            }
+        }
+        return true;
+    }
+
     void Update(float dt)
     {
         if (!initialized || !std::isfinite(dt) || dt <= 0)
         {
             return;
         }
+        bonds.Advance(dt);
         // Advance paths at frame cadence. Social decisions stay on their fixed clock.
         double remaining = dt;
         while (remaining > 0)
@@ -527,7 +519,7 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "VILLAGES_V3 " << newsVersion << ' ' << newsCursor << ' ' << accumulator << ' '
+        out << "VILLAGES_V5 " << newsVersion << ' ' << newsCursor << ' ' << accumulator << ' '
             << newsTimer << ' ' << gossipTimer << ' ' << lettersSent << ' ' << lettersDelivered
             << ' ' << conversations << ' ' << migrations << '\n';
         for (const auto& board : boards)
@@ -550,6 +542,7 @@ public:
             WriteKnowledge(out, resident.known);
             WriteKnowledge(out, resident.letter);
         }
+        bonds.Write(out);
     }
 
     bool Read(std::istream& in)
@@ -559,16 +552,18 @@ public:
         if (!(in >> marker >> loaded.newsVersion >> loaded.newsCursor >> loaded.accumulator >>
               loaded.newsTimer >> loaded.gossipTimer >> loaded.lettersSent >>
               loaded.lettersDelivered >> loaded.conversations >> loaded.migrations) ||
-            (marker != "VILLAGES_V1" && marker != "VILLAGES_V2" && marker != "VILLAGES_V3") ||
+            (marker != "VILLAGES_V1" && marker != "VILLAGES_V2" && marker != "VILLAGES_V3" &&
+             marker != "VILLAGES_V4" && marker != "VILLAGES_V5") ||
             loaded.newsVersion < VillageCount || !Timer(loaded.accumulator, .25) ||
             !Timer(loaded.newsTimer, 30) || !Timer(loaded.gossipTimer, 3) ||
             loaded.lettersDelivered > loaded.lettersSent)
         {
             return false;
         }
+        const bool hasQuestMemory = marker == "VILLAGES_V4" || marker == "VILLAGES_V5";
         for (int village = 0; village < VillageCount; ++village)
         {
-            if (!ReadKnowledge(in, loaded.boards[village], loaded.newsVersion) ||
+            if (!ReadKnowledge(in, loaded.boards[village], loaded.newsVersion, hasQuestMemory) ||
                 loaded.boards[village][village].version == 0)
             {
                 return false;
@@ -642,8 +637,8 @@ public:
                     return false;
                 }
             }
-            if (!ReadKnowledge(in, resident.known, loaded.newsVersion) ||
-                !ReadKnowledge(in, resident.letter, loaded.newsVersion))
+            if (!ReadKnowledge(in, resident.known, loaded.newsVersion, hasQuestMemory) ||
+                !ReadKnowledge(in, resident.letter, loaded.newsVersion, hasQuestMemory))
             {
                 return false;
             }
@@ -675,6 +670,17 @@ public:
         if (oldDistrict)
         {
             loaded.AppendWardResidents();
+        }
+        if (marker == "VILLAGES_V5")
+        {
+            if (!loaded.bonds.Read(in, loaded.residents.size()))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            loaded.bonds.Initialize();
         }
         *this = std::move(loaded);
         return true;
@@ -747,19 +753,39 @@ private:
         for (const auto& news : knowledge)
         {
             out << news.version << ' ' << news.safety << ' ' << news.trade << ' ' << news.arcane
-                << ' ' << news.topic << ' ' << news.rumor << '\n';
+                << ' ' << news.topic << ' ' << news.rumor << ' ' << news.questChoice << '\n';
         }
     }
 
-    static bool ReadKnowledge(std::istream& in, Knowledge& knowledge, unsigned version)
+    static bool ReadKnowledge(std::istream& in, Knowledge& knowledge, unsigned version,
+                              bool hasQuestMemory)
     {
-        for (auto& news : knowledge)
+        for (std::size_t i = 0; i < knowledge.size(); ++i)
         {
+            auto& news = knowledge[i];
             if (!(in >> news.version >> news.safety >> news.trade >> news.arcane >> news.topic >>
                   news.rumor) ||
                 news.version > version || news.safety < 0 || news.safety > 100 || news.trade < 0 ||
                 news.trade > 100 || news.arcane < 0 || news.arcane > 100 || news.topic < 0 ||
                 news.topic > 4)
+            {
+                return false;
+            }
+            if (hasQuestMemory)
+            {
+                if (!(in >> news.questChoice))
+                {
+                    return false;
+                }
+            }
+            else if (i == 0 && news.version && !news.rumor)
+            {
+                news.questChoice = news.topic == 3 ? 1u : news.topic == 4 ? 2u : 0u;
+            }
+            if (news.questChoice > 2 || (news.questChoice && (i != 0 || !news.version)) ||
+                (hasQuestMemory && news.topic >= 3 &&
+                 (i != 0 || news.rumor ||
+                  news.questChoice != static_cast<unsigned>(news.topic - 2))))
             {
                 return false;
             }
@@ -772,37 +798,59 @@ private:
         bool changed = false;
         for (int i = 0; i < VillageCount; ++i)
         {
+            const unsigned remembered =
+                target[i].questChoice ? target[i].questChoice : source[i].questChoice;
             if (source[i].version > target[i].version)
             {
                 target[i] = source[i];
+                changed = true;
+            }
+            if (remembered && !target[i].questChoice)
+            {
+                // History can arrive in an older sealed letter than the latest headline.
+                target[i].questChoice = remembered;
                 changed = true;
             }
         }
         return changed;
     }
 
-    int FreeLot(int village) const
+    struct MigrationCensus
     {
-        std::array<bool, LotsPerVillage> occupied = {};
+        std::array<int, VillageCount> population = {}, departing = {}, incoming = {};
+        std::array<std::array<bool, LotsPerVillage>, VillageCount> occupied = {};
+
+        int FreeLot(int village) const
+        {
+            for (int i = 0; i < LotsPerVillage; ++i)
+            {
+                if (!occupied[village][i])
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+    };
+
+    MigrationCensus CountMigration() const
+    {
+        MigrationCensus census;
         for (const auto& resident : residents)
         {
-            if (resident.village == village && resident.lot < LotsPerVillage)
+            if (resident.lot < LotsPerVillage)
             {
-                occupied[resident.lot] = true;
+                ++census.population[resident.village];
+                census.occupied[resident.village][resident.lot] = true;
             }
-            if (resident.state == State::Migrating && resident.destination == village)
+            if (resident.state == State::Migrating)
             {
-                occupied[resident.reservedLot] = true;
-            }
-        }
-        for (int i = 0; i < LotsPerVillage; ++i)
-        {
-            if (!occupied[i])
-            {
-                return i;
+                ++census.departing[resident.village];
+                ++census.incoming[resident.destination];
+                census.occupied[resident.destination][resident.reservedLot] = true;
             }
         }
-        return -1;
+        return census;
     }
 
     static void Route(Resident& resident, std::initializer_list<Position> points, State state)
@@ -870,22 +918,31 @@ private:
                values[(personality + 2) % 3] * .1;
     }
 
-    bool DecideMove(Resident& resident)
+    bool DecideMove(Resident& resident, MigrationCensus& census)
     {
         if (resident.courier || resident.lot >= LotsPerVillage || resident.decision > 0 ||
-            MigrationPopulation(resident.village) - Departing(resident.village) <= 45)
+            census.population[resident.village] - census.departing[resident.village] <= 45)
         {
             return false;
         }
         resident.decision = 30 + resident.id % 10;
         const double current = Score(resident.known[resident.village], resident.personality);
+        std::array<int, VillageCount> socialPull = {};
+        for (const auto& neighbor : bonds.Neighbors(resident.id))
+        {
+            const auto* other = FindResident(neighbor.first);
+            if (other)
+            {
+                socialPull[other->village] += neighbor.second;
+            }
+        }
         int best = -1;
         double improvement = 10;
         for (int village = 0; village < VillageCount; ++village)
         {
             const auto& news = resident.known[village];
             if (village == resident.village || news.version == 0 ||
-                MigrationPopulation(village) + Reserved(village) >= 55)
+                census.population[village] + census.incoming[village] >= 55)
             {
                 continue;
             }
@@ -894,13 +951,14 @@ private:
             {
                 gain *= .65;
             }
+            gain += (socialPull[village] - socialPull[resident.village]) * .6;
             if (gain > improvement)
             {
                 improvement = gain;
                 best = village;
             }
         }
-        const int lot = best >= 0 ? FreeLot(best) : -1;
+        const int lot = best >= 0 ? census.FreeLot(best) : -1;
         if (lot < 0)
         {
             return false;
@@ -908,6 +966,10 @@ private:
         resident.destination = best;
         resident.decision = 120 + resident.id % 60;
         resident.reservedLot = lot;
+        // Later decisions in this same step must see the newly reserved home and capacity.
+        ++census.departing[resident.village];
+        ++census.incoming[best];
+        census.occupied[best][lot] = true;
         const auto center = Center(best);
         const auto house = House(best, lot);
         const double lane = TravelLane(resident.village, best);
@@ -928,7 +990,8 @@ private:
                  " 성향과 전해 들은 소식을 바탕으로 " + Name(best) + "의 " +
                  std::to_string(lot + 1) +
                  "번 집으로 이사를 시작했습니다. 판단 근거: " + Headline(resident.known[best]) +
-                 " #" + std::to_string(resident.known[best].version),
+                 " #" + std::to_string(resident.known[best].version) + " / 이웃 관계 차이 " +
+                 std::to_string((socialPull[best] - socialPull[resident.village]) * .6),
              resident.village, static_cast<int>(resident.id), false});
         return true;
     }
@@ -1033,17 +1096,20 @@ private:
             news.version = ++newsVersion;
             news.topic = static_cast<int>((newsCursor / VillageCount) % 3);
             news.rumor = newsCursor % 2 != 0;
+            // Alternate decline/recovery instead of converging permanently on 20/100/100.
+            // Existing cursor/timers preserve the phase across saves without a second clock.
+            const bool recovery = (newsCursor / (VillageCount * 3)) % 2 != 0;
             if (news.topic == 0)
             {
-                news.safety = (std::max)(20, news.safety - 4);
+                news.safety = (std::max)(20, (std::min)(100, news.safety + (recovery ? 4 : -4)));
             }
             else if (news.topic == 1)
             {
-                news.trade = (std::min)(100, news.trade + 5);
+                news.trade = (std::max)(20, (std::min)(100, news.trade + (recovery ? -5 : 5)));
             }
             else
             {
-                news.arcane = (std::min)(100, news.arcane + 4);
+                news.arcane = (std::max)(20, (std::min)(100, news.arcane + (recovery ? -4 : 4)));
             }
             boards[origin][origin] = news;
             ++newsCursor;
@@ -1051,6 +1117,7 @@ private:
                               std::string(Name(origin)) + ": " + Headline(news), origin, -1,
                               news.rumor});
         }
+        auto census = CountMigration();
         for (auto& resident : residents)
         {
             if (InPlayerDialogue(resident.id))
@@ -1087,7 +1154,7 @@ private:
                          ResidentName(resident) + "이(가) 광장에 새로운 소식을 전했습니다.",
                          resident.village, static_cast<int>(resident.id), false});
                 }
-                if (Dispatch(resident) || DecideMove(resident))
+                if (Dispatch(resident) || DecideMove(resident, census))
                 {
                     continue;
                 }
@@ -1147,8 +1214,13 @@ private:
     {
         using Cell = std::pair<int, int>;
         std::map<Cell, std::vector<std::size_t>> cells;
+        std::vector<bool> spoke(residents.size(), false);
         for (std::size_t i = 0; i < residents.size(); ++i)
         {
+            if (residents[i].state == State::Home || InPlayerDialogue(residents[i].id))
+            {
+                continue;
+            }
             const auto p = residents[i].position;
             cells[{static_cast<int>(std::floor(p.x / 3)), static_cast<int>(std::floor(p.y / 3))}]
                 .push_back(i);
@@ -1156,11 +1228,15 @@ private:
         for (std::size_t i = 0; i < residents.size(); ++i)
         {
             auto& a = residents[i];
+            if (a.state == State::Home || InPlayerDialogue(a.id) || spoke[i])
+            {
+                continue;
+            }
             const int x = static_cast<int>(std::floor(a.position.x / 3));
             const int y = static_cast<int>(std::floor(a.position.y / 3));
-            for (int dy = -1; dy <= 1; ++dy)
+            for (int dy = -1; dy <= 1 && !spoke[i]; ++dy)
             {
-                for (int dx = -1; dx <= 1; ++dx)
+                for (int dx = -1; dx <= 1 && !spoke[i]; ++dx)
                 {
                     const auto found = cells.find({x + dx, y + dy});
                     if (found == cells.end())
@@ -1169,17 +1245,39 @@ private:
                     }
                     for (const auto j : found->second)
                     {
-                        if (j <= i)
+                        if (j <= i || spoke[j])
                         {
                             continue;
                         }
                         auto& b = residents[j];
-                        if (std::hypot(a.position.x - b.position.x, a.position.y - b.position.y) <=
-                            3)
+                        const double distanceX = a.position.x - b.position.x;
+                        const double distanceY = a.position.y - b.position.y;
+                        if (distanceX * distanceX + distanceY * distanceY <= 9)
                         {
+                            // Both participants stop after one successful exchange this round.
+                            // This prevents instant crowd-wide relays without copying all knowledge.
                             const bool changedA = Merge(a.known, b.known);
                             const bool changedB = Merge(b.known, a.known);
-                            conversations += changedA || changedB;
+                            const bool bondChanged =
+                                bonds.Meet(a.id, a.personality, b.id, b.personality);
+                            if (changedA || changedB || bondChanged)
+                            {
+                                spoke[i] = spoke[j] = true;
+                                ++conversations;
+                                const auto* bond = bonds.Find(a.id, b.id);
+                                const std::string relation =
+                                    bondChanged && bond ? std::string(" / 이웃 관계 ") +
+                                                              NpcBonds::Label(bond->affinity) +
+                                                              " " + std::to_string(bond->affinity)
+                                                        : "";
+                                events.push_back({"npc_conversation",
+                                                  ResidentName(a) + "과(와) " + ResidentName(b) +
+                                                      "이(가) 가까이에서 대화를 나눴습니다." +
+                                                      relation,
+                                                  At(a.position.x, a.position.y),
+                                                  static_cast<int>(a.id), false});
+                                break;
+                            }
                         }
                     }
                 }

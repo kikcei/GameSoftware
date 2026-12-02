@@ -225,6 +225,14 @@ class Prototype
         snapshot.lettersDelivered = society.lettersDelivered;
         snapshot.conversations = society.conversations;
         snapshot.migrations = society.migrations;
+        snapshot.npcBonds.reserve(society.bonds.All().size());
+        for (const auto& edge : society.bonds.All())
+        {
+            snapshot.npcBonds.push_back({VillageSociety::ResidentId(edge.first.first),
+                                         VillageSociety::ResidentId(edge.first.second),
+                                         edge.second.affinity, edge.second.meetings,
+                                         edge.second.reconciled});
+        }
         snapshot.villages.reserve(VillageSociety::VillageCount);
         const int lastVillage = VillageSociety::VillageCount - 1;
         snapshot.homes.reserve(VillageSociety::HomeOffset(lastVillage) +
@@ -1233,21 +1241,33 @@ class Prototype
         };
         text(84, "일곱 마을 / M 지도 전환", Color(.55f, .85f, .72f));
         const int current = VillageSociety::At(WorldX(), WorldY());
+        const auto target = QuestTarget(legacy.rpg.Journal().Tracked());
+        const int targetVillage = target.valid ? VillageSociety::At(target.x, target.y) : -1;
+        std::array<unsigned, VillageSociety::VillageCount> populations = {};
+        unsigned pendingLetters = 0;
+        for (const auto& resident : legacy.society.residents)
+        {
+            ++populations[resident.village];
+            pendingLetters += resident.state == VillageSociety::State::CourierOut;
+        }
         for (int i = 0; i < VillageSociety::VillageCount; ++i)
         {
             const auto center = VillageSociety::Center(i);
             const auto distance =
                 static_cast<std::int64_t>(std::hypot(WorldX() - center.x, WorldY() - center.y));
             const std::string line =
-                std::string(VillageSociety::Name(i)) + " " +
-                std::to_string(legacy.society.Population(i)) + "명 / " +
+                std::string(targetVillage == i ? "> " : "") + VillageSociety::Name(i) + " " +
+                std::to_string(populations[i]) + "명 / " +
                 (current == i ? "현재 위치" : std::to_string(distance) + "타일");
             text(112 + i * 25.f, line,
-                 current == i ? Color(.96f, .79f, .46f) : Color(.76f, .80f, .73f));
+                 targetVillage == i ? Color(.78f, .53f, 1)
+                 : current == i     ? Color(.96f, .79f, .46f)
+                                    : Color(.76f, .80f, .73f));
         }
-        text(294, "이웃 마을 경계까지 걷기 약 20초", Color(.58f, .69f, .66f));
+        text(294, target.valid ? "> " + target.name : "이웃 마을 경계까지 걷기 약 20초",
+             Color(.58f, .69f, .66f));
         text(320,
-             "배달 중 " + std::to_string(legacy.society.PendingLetters()) + " / 이사 완료 " +
+             "배달 중 " + std::to_string(pendingLetters) + " / 이사 완료 " +
                  std::to_string(legacy.society.migrations),
              Color(.58f, .69f, .66f));
     }
@@ -1506,7 +1526,7 @@ class Prototype
         {
             if (ShopVillage() >= 0)
             {
-                hint = "E / B 상점 거래 · ←→ 수량 선택 / 장터에서 C 연금술 제작";
+                hint = "E / B 상점 · 우체국 L 지역 의뢰 · 장터 C 제작";
             }
             else if (NearAlchemyBench())
             {
@@ -1566,6 +1586,23 @@ class Prototype
                std::hypot(WorldX() - resident->position.x, WorldY() - resident->position.y) <= 2.4;
     }
 
+    int RegionalQuestVillage() const
+    {
+        if (NearQuestStation())
+        {
+            return 0;
+        }
+        for (int village = 0; village < VillageSociety::VillageCount; ++village)
+        {
+            const auto post = VillageSociety::PostOffice(village);
+            if (std::hypot(WorldX() - post.x, WorldY() - post.y) <= 2.4)
+            {
+                return village;
+            }
+        }
+        return -1;
+    }
+
     RpgMenu::Context MenuContext() const
     {
         RpgMenu::Context context;
@@ -1576,6 +1613,8 @@ class Prototype
         context.relations = &legacy.relationships;
         context.skills = &legacy.skills;
         context.questDestination = QuestDirection(rpgMenu.SelectedQuest());
+        context.society = &legacy.society;
+        context.regionalVillage = RegionalQuestVillage();
         if (legacy.society.InPlayerDialogue(dialogueResident))
         {
             context.speaker = legacy.society.FindResident(dialogueResident);
@@ -1595,6 +1634,51 @@ class Prototype
         }
         const auto* definition = Quests::Find(id);
         const auto next = journal.NextObjective(id);
+        if (definition && definition->region >= 0)
+        {
+            const auto& story = *WorldStories::At(definition->region);
+            if (journal.Phase(id) != Quests::Phase::Active)
+            {
+                return {true, WorldStories::PostX(story.village), WorldStories::StreetY - 3.,
+                        std::string(VillageSociety::Name(story.village)) +
+                            " 우체국 / 당사자에게 수락·보고"};
+            }
+            if (next < definition->objectives.size())
+            {
+                const auto& objective = definition->objectives[next];
+                if (objective.kind == Quests::Goal::NamedTalk ||
+                    objective.kind == Quests::Goal::ReconcileBond)
+                {
+                    const auto* resident = legacy.society.FindResident(
+                        objective.kind == Quests::Goal::NamedTalk ? objective.subject
+                                                                  : story.giver);
+                    if (resident)
+                    {
+                        return {true, resident->position.x, resident->position.y,
+                                VillageSociety::ResidentName(*resident) +
+                                    (objective.kind == Quests::Goal::ReconcileBond
+                                         ? " / E 협력 중재"
+                                         : " / E 대화")};
+                    }
+                }
+                if (objective.kind == Quests::Goal::Visit)
+                {
+                    return {true, objective.x, objective.y, objective.text};
+                }
+                if (objective.hint == Quests::Hint::Hunt || objective.kind == Quests::Goal::Herb)
+                {
+                    if (legacy.journey.Away())
+                    {
+                        return {false, 0, 0, "현재 원정에서 목표 처치·재료 전리품 습득"};
+                    }
+                    // The north expedition's existing road reaches the southern edge at local x=40.
+                    const int regionX =
+                        static_cast<int>(WorldStories::CenterX(story.village)) / LevelOneMap::Size;
+                    return {true, regionX * LevelOneMap::Size + 40., -81,
+                            "마을 북쪽 원정 / 사냥·재료 전리품"};
+                }
+            }
+        }
         if (definition && journal.Phase(id) == Quests::Phase::Active &&
             next < definition->objectives.size() &&
             definition->objectives[next].kind == Quests::Goal::NpcTalk)
@@ -2367,6 +2451,11 @@ public:
         legacy.Open();
         legacy.journey.Initialize(legacy.combat.seed);
         legacy.society.Initialize();
+        const auto quest = legacy.rpg.QuestState();
+        const unsigned choice = quest == RpgProgress::Quest::Helped ? 1u
+                                : quest == RpgProgress::Quest::Kept ? 2u
+                                                                    : 0u;
+        savePending = legacy.society.RestorePlayerQuestMemory(choice) || savePending;
         if (modelAssets && modelAssets->Ready())
         {
             const auto preserve = [this](const std::string& identity)
@@ -2463,7 +2552,12 @@ public:
         rpgMenu.Toggle(page);
         if (page == RpgMenu::Page::Journal && rpgMenu.Open())
         {
-            rpgMenu.SelectQuest(legacy.rpg.Journal().Tracked());
+            const auto& journal = legacy.rpg.Journal();
+            const auto* story = WorldStories::At(RegionalQuestVillage());
+            const bool localQuest = story && (journal.CanAccept(story->id) ||
+                                              journal.Phase(story->id) == Quests::Phase::Active ||
+                                              journal.Phase(story->id) == Quests::Phase::Ready);
+            rpgMenu.SelectQuest(localQuest ? story->id : journal.Tracked());
         }
     }
 
@@ -2530,6 +2624,26 @@ public:
         case Action::NpcNews:
             message = "상대가 전해 들은 소식을 확인했습니다.";
             break;
+        case Action::NpcSocial:
+            message = NpcDialogue::Social(resident, legacy.society);
+            break;
+        case Action::NpcReconcile:
+        {
+            const auto* story = WorldStories::ForResident(resident.id);
+            if (!story || !legacy.rpg.Journal().CanReconcile(story->village) ||
+                !legacy.society.bonds.Reconcile(story->village))
+            {
+                rpgMenu.Notify("먼저 두 사람의 대화와 지역 의뢰 목표를 마치세요.");
+                return;
+            }
+            legacy.rpg.Journal().Event(Quests::Goal::ReconcileBond, 1,
+                                       static_cast<unsigned>(story->village));
+            changed = true;
+            message = std::string(story->resolution) + " L에서 보고하면 보상을 받습니다.";
+            monitoring.Record("npc_bond_reconciled", message, VillageSociety::Id(story->village),
+                              story->id);
+            break;
+        }
         case Action::NpcDuty:
         case Action::NpcPower:
         {
@@ -2544,10 +2658,20 @@ public:
                               : "이미 선물을 받았거나 재료가 부족합니다.";
             break;
         case Action::NpcQuest:
+        case Action::NpcRegionalQuest:
+        {
             legacy.rpg.Journal().Event(Quests::Goal::NpcTalk);
-            rpgMenu.Toggle(RpgMenu::Page::Journal); // Keep Erin held until this journal closes.
-            rpgMenu.SelectQuest(QuestIds::Erin);
+            legacy.rpg.Journal().Event(Quests::Goal::NamedTalk, 1, resident.id);
+            ObserveQuests();
+            const bool questDirty = legacy.rpg.Journal().TakeDirty();
+            savePending = savePending || questDirty;
+            const auto* story = WorldStories::ForResident(resident.id);
+            rpgMenu.Toggle(
+                RpgMenu::Page::Journal); // Keep the speaker held until this journal closes.
+            rpgMenu.SelectQuest(
+                option.action == Action::NpcRegionalQuest && story ? story->id : QuestIds::Erin);
             return;
+        }
         default:
             return;
         }
@@ -2555,12 +2679,19 @@ public:
         rpgMenu.Navigate(0, options.size());
         rpgMenu.Notify(message);
         legacy.rpg.Journal().Event(Quests::Goal::NpcTalk);
+        legacy.rpg.Journal().Event(Quests::Goal::NamedTalk, 1, resident.id);
+        ObserveQuests();
+        const bool questDirty = legacy.rpg.Journal().TakeDirty();
+        savePending = savePending || questDirty;
         monitoring.Record(
             "npc_dialogue", VillageSociety::ResidentName(resident) + ": " + option.label,
             VillageSociety::Id(resident.village), VillageSociety::ResidentId(resident.id));
         if (changed)
         {
-            RecordRelationship(resident, before, option.label);
+            if (before != legacy.relationships.Score(resident, legacy.rpg))
+            {
+                RecordRelationship(resident, before, option.label);
+            }
             Save();
         }
     }
@@ -2612,14 +2743,18 @@ public:
         switch (option.action)
         {
         case Action::Accept:
-            changed =
-                legacy.rpg.AcceptQuest(option.questId, {context.questBoard, context.questContact});
+            changed = legacy.rpg.AcceptQuest(option.questId, context.QuestAccess());
             message = option.questId == QuestIds::Erin
                           ? "영혼핵을 맡았습니다. 약초 3·정수 1을 모아 장터에서 용도를 고르세요."
                           : std::string(Quests::Find(option.questId)->title) +
                                 " 수락. L 수첩과 HUD에서 목표를 확인하세요.";
             if (changed)
             {
+                if (context.nearSpeaker && context.speaker)
+                {
+                    legacy.rpg.Journal().Event(Quests::Goal::NamedTalk, 1, context.speaker->id);
+                }
+                ObserveQuests();
                 monitoring.Record("quest_accepted", message, VillageId(chunkX, chunkY),
                                   option.questId);
             }
@@ -2629,8 +2764,7 @@ public:
             const auto* giver = legacy.society.FindResident(RpgProgress::GiverId);
             const int before = giver ? legacy.relationships.Score(*giver, legacy.rpg) : 0;
             Quests::Reward reward;
-            changed = legacy.rpg.ClaimQuest(option.questId,
-                                            {context.questBoard, context.questContact}, reward);
+            changed = legacy.rpg.ClaimQuest(option.questId, context.QuestAccess(), reward);
             if (changed)
             {
                 legacy.combat.GrantExperience(reward.experience);
@@ -2654,7 +2788,10 @@ public:
                 {
                     message = std::string(Quests::Find(option.questId)->title) + " 완료 / " +
                               legacy.rpg.Journal().RewardText(option.questId);
-                    monitoring.Record("quest_completed", message, VillageSociety::Id(0),
+                    monitoring.Record("quest_completed", message,
+                                      VillageSociety::Id(Quests::Find(option.questId)->region >= 0
+                                                             ? Quests::Find(option.questId)->region
+                                                             : 0),
                                       option.questId);
                 }
                 rpgMenu.SelectQuest(legacy.rpg.Journal().Tracked());
@@ -3048,9 +3185,16 @@ public:
         }
         const bool relationshipsDirty = legacy.relationships.TakeDirty();
         savePending = savePending || relationshipsDirty;
+        const int playerVillage = VillageSociety::At(WorldX(), WorldY());
         std::ostringstream audit;
         for (const auto& event : legacy.society.TakeEvents())
         {
+            savePending = true;
+            if (event.village >= 0 && event.village == playerVillage && noticeTimer <= 0 &&
+                !rpgMenu.Open())
+            {
+                Notice(event.message);
+            }
             monitoring.Record(event.type, event.message, VillageSociety::Id(event.village),
                               event.resident >= 0 ? VillageSociety::ResidentId(event.resident) : "",
                               event.rumor ? "unverified" : "confirmed");

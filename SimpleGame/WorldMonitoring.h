@@ -115,6 +115,14 @@ namespace Monitoring
         std::vector<unsigned> counts, targets;
     };
 
+    struct NpcBond
+    {
+        std::string firstId, secondId;
+        int affinity = 0;
+        unsigned meetings = 0;
+        bool reconciled = false;
+    };
+
     struct Snapshot
     {
         std::uint64_t sequence = 0, timestamp = 0;
@@ -135,6 +143,7 @@ namespace Monitoring
         std::vector<News> news;
         std::vector<Letter> letters;
         std::vector<Quest> quests;
+        std::vector<NpcBond> npcBonds;
         unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
     };
 
@@ -380,6 +389,22 @@ namespace Monitoring
                 out << letter.reportVersions[i];
             }
             out << "]}";
+        }
+        out << "],\"npcBonds\":[";
+        first = true;
+        for (const auto& bond : state.npcBonds)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"firstId\":";
+            String(out, bond.firstId);
+            out << ",\"secondId\":";
+            String(out, bond.secondId);
+            out << ",\"affinity\":" << bond.affinity << ",\"meetings\":" << bond.meetings
+                << ",\"reconciled\":" << (bond.reconciled ? "true" : "false") << '}';
         }
         out << "]}";
         return out.str();

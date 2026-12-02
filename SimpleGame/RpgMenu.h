@@ -47,7 +47,10 @@ public:
         LearnBolt,
         LearnWard,
         LearnReclaim,
-        TrackQuest
+        TrackQuest,
+        NpcSocial,
+        NpcRegionalQuest,
+        NpcReconcile
     };
 
     struct Option
@@ -68,6 +71,14 @@ public:
         const PlayerSkills* skills = nullptr;
         bool questBoard = false;
         std::string questDestination;
+        const VillageSociety* society = nullptr;
+        int regionalVillage = -1;
+
+        Quests::Access QuestAccess() const
+        {
+            return {questBoard, questContact, regionalVillage,
+                    nearSpeaker && speaker ? static_cast<int>(speaker->id) : -1};
+        }
     };
 
     bool Open() const
@@ -180,7 +191,7 @@ public:
     std::vector<Option> Options(const RpgProgress& rpg, int level, const Context& context) const
     {
         using Recipe = RpgProgress::Recipe;
-        const bool contact = context.questContact, bench = context.bench, shop = context.shop;
+        const bool bench = context.bench, shop = context.shop;
         if (m_Page == Page::Skills)
         {
             if (!context.skills)
@@ -267,6 +278,35 @@ public:
                 result.push_back({Action::NpcQuest, "에린의 치료 의뢰 확인",
                                   prefix + rpg.Objective(), speakerInRange});
             }
+            if (context.society)
+            {
+                result.push_back({Action::NpcSocial, "이웃과의 관계 묻기",
+                                  prefix + NpcDialogue::Social(resident, *context.society),
+                                  speakerInRange});
+                const auto* story = WorldStories::ForResident(resident.id);
+                if (story)
+                {
+                    result.push_back(
+                        {Action::NpcRegionalQuest, story->title,
+                         prefix + story->description + " / " + rpg.Journal().Status(story->id),
+                         speakerInRange});
+                    const auto* bond = context.society->bonds.Find(story->giver, story->partner);
+                    const bool canReconcile =
+                        rpg.Journal().CanReconcile(story->village) && bond && !bond->reconciled;
+                    result.push_back(
+                        {Action::NpcReconcile, "두 사람의 협력 중재하기",
+                         prefix +
+                             std::string(bond && bond->reconciled
+                                             ? "이미 협력을 중재했습니다. 의뢰에서 한 번만 보상을 "
+                                               "보고할 수 있습니다. "
+                                         : canReconcile ? "두 사람의 입장과 조사 결과를 전합니다. "
+                                                          "NPC 간 관계 +12, 최소 협력 6. "
+                                                        : "지역 의뢰를 수락하고 두 사람의 대화와 "
+                                                          "고유 목표를 먼저 마치세요. ") +
+                             (bond && bond->reconciled ? story->resolution : story->dispute),
+                         speakerInRange && canReconcile, true});
+                }
+            }
             return result;
         }
         if (m_Page == Page::Shop)
@@ -301,7 +341,7 @@ public:
             const std::string id = SelectedQuest();
             const auto& journal = rpg.Journal();
             const auto& definition = *Quests::Find(id);
-            const Quests::Access access{context.questBoard, contact};
+            const auto access = context.QuestAccess();
             const bool ready = journal.Phase(id) == Quests::Phase::Ready;
             std::string detail = context.questDestination;
             if (journal.Phase(id) == Quests::Phase::Dormant && !journal.CanAccept(id))
@@ -314,8 +354,7 @@ public:
                 detail = "동전 보유 한도를 넘습니다. 상점에서 공간을 확보한 뒤 보고하세요. 보상은 "
                          "남아 있습니다.";
             }
-            const bool accept =
-                journal.CanAccept(id) && Quests::Allowed(definition.contact, access);
+            const bool accept = journal.CanAccept(id) && Quests::Allowed(definition, access);
             return {{ready ? Action::Complete : Action::Accept,
                      ready                                         ? "보고하고 보상 받기"
                      : journal.Phase(id) == Quests::Phase::Dormant ? "의뢰 수락"

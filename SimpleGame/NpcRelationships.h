@@ -126,18 +126,18 @@ public:
             return false;
         }
         const auto& news = resident.known[0];
-        if (!news.version || news.rumor)
+        if (!news.version)
         {
             return false;
         }
-        const int choice = news.topic == 3 && rpg.QuestState() == RpgProgress::Quest::Helped ? 1
-                           : news.topic == 4 && rpg.QuestState() == RpgProgress::Quest::Kept ? 2
-                                                                                             : 0;
-        if (!choice)
+        // questChoice is confirmed history even when the current headline is a rumor.
+        const auto quest = rpg.QuestState();
+        if ((news.questChoice != 1 || quest != RpgProgress::Quest::Helped) &&
+            (news.questChoice != 2 || quest != RpgProgress::Quest::Kept))
         {
             return false;
         }
-        m_Memories[resident.id].heardChoice = choice;
+        m_Memories[resident.id].heardChoice = static_cast<int>(news.questChoice);
         m_Dirty = true;
         return true;
     }

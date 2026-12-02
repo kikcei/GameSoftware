@@ -105,4 +105,31 @@ namespace NpcDialogue
                : effect < 0 ? "저는 생각이 달라요. 당신의 생각은 기억해 둘게요."
                             : "그럴 수도 있겠네요. 당신의 입장을 기억할게요.";
     }
+
+    inline std::string Social(const VillageSociety::Resident& resident,
+                              const VillageSociety& society)
+    {
+        std::string result;
+        const auto* story = WorldStories::ForResident(resident.id);
+        if (story)
+        {
+            const auto* bond = society.bonds.Find(story->giver, story->partner);
+            result =
+                std::string(bond && bond->reconciled ? story->resolution : story->dispute) + " ";
+        }
+        for (const auto& neighbor : society.bonds.Neighbors(resident.id))
+        {
+            const auto* other = society.FindResident(neighbor.first);
+            const auto* bond = society.bonds.Find(resident.id, neighbor.first);
+            if (other && bond)
+            {
+                result += VillageSociety::ResidentName(*other) + ": " +
+                          NpcBonds::Label(bond->affinity) + " " + std::to_string(bond->affinity) +
+                          ", 만남 " + std::to_string(bond->meetings) + "회. ";
+            }
+        }
+        return result.empty()
+                   ? "아직 깊이 알고 지내는 이웃은 없어요. 길에서 만나는 이들과 이야기를 나눠요."
+                   : result + "관계와 만남은 이사하거나 다시 시작해도 기억합니다.";
+    }
 } // namespace NpcDialogue
