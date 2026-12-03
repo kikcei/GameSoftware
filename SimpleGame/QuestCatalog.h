@@ -13,6 +13,8 @@ namespace QuestIds
     constexpr const char Supplies[] = "level1.supplies";
     constexpr const char Training[] = "level1.training";
     constexpr const char BossReturn[] = "level1.boss_return";
+    constexpr const char RuinsSurvey[] = "stage2.sealed_archive";
+    constexpr const char RuinsRestoration[] = "stage2.living_runes";
 } // namespace QuestIds
 
 namespace Quests
@@ -30,7 +32,11 @@ namespace Quests
         BossKinds,
         ChoiceMade,
         NamedTalk,
-        ReconcileBond
+        ReconcileBond,
+        RuinsEntered,
+        RuinsSeals,
+        RuinsCaptain,
+        RuinsAttune
     };
     enum class Hint
     {
@@ -41,7 +47,8 @@ namespace Quests
         Bench,
         Skills,
         Boss,
-        Social
+        Social,
+        Ruins
     };
     enum class Contact
     {
@@ -67,6 +74,14 @@ namespace Quests
     {
         unsigned experience = 0, coins = 0;
         const char* note = "";
+    };
+
+    // Derived from the existing live/preserved stage-two combat, never a second save owner.
+    struct RuinsEvidence
+    {
+        bool visited = false;
+        unsigned seals = 0;
+        bool captainDefeated = false;
     };
 
     struct Objective
@@ -211,6 +226,40 @@ namespace Quests
                                     {}}},
                                   story.village});
             }
+            // Append content: existing IDs, objective order and reward promises stay intact.
+            result.push_back(
+                {QuestIds::RuinsSurvey,
+                 "봉인된 연금원: 끊어진 기록",
+                 "숲의 위협을 보고한 뒤 잿빛 마을 게시판에서 수락하세요. 포털 너머 연금원에 "
+                 "진입해 두 봉인을 해제하고 기사대장을 처치한 뒤 게시판으로 돌아오세요. "
+                 "이전에 남긴 연금원 방문·봉인·기사대장 처치 기록도 인정합니다.",
+                 QuestIds::BossReturn,
+                 Contact::Board,
+                 false,
+                 true,
+                 {{Goal::RuinsEntered, 1, "연금원 진입", Hint::Ruins},
+                  {Goal::RuinsSeals, 2, "수비대장의 봉인 해제", Hint::Ruins},
+                  {Goal::RuinsCaptain, 1, "기사대장 처치", Hint::Ruins},
+                  {Goal::Visit, 1, "잿빛 게시판으로 기록 전달", Hint::Board, 10, 13, 2.2}},
+                 {{{120, 70, "에린과 로웬의 연금원 복원 의뢰가 이어집니다."}, {}, {}}}});
+            result.push_back(
+                {QuestIds::RuinsRestoration,
+                 "봉인된 연금원: 다시 켜는 불씨",
+                 "에린과 로웬에게 차례로 조사 결과를 이야기하세요. 연금원을 재방문해 동쪽 "
+                 "수비대장, 중앙 수비대장, 기사대장의 터에 남은 문양을 순서대로 E로 "
+                 "안정화하고 잿빛 게시판에 보고하세요. 안정화에는 재료가 들지 않으며 "
+                 "주변 6타일의 적을 먼저 정리해야 합니다.",
+                 QuestIds::RuinsSurvey,
+                 Contact::Board,
+                 true,
+                 true,
+                 {{Goal::NamedTalk, 1, "에린에게 조사 결과 상담", Hint::Social, 0, 0, 0, 2},
+                  {Goal::NamedTalk, 1, "로웬에게 복원 동선 상담", Hint::Social, 0, 0, 0, 3},
+                  {Goal::RuinsAttune, 1, "동쪽 수비대장 터의 문양 안정화", Hint::Ruins, 0, 0, 0, 0},
+                  {Goal::RuinsAttune, 1, "중앙 수비대장 터의 문양 안정화", Hint::Ruins, 0, 0, 0, 1},
+                  {Goal::RuinsAttune, 1, "기사대장 터의 문양 안정화", Hint::Ruins, 0, 0, 0, 2},
+                  {Goal::Visit, 1, "잿빛 게시판에 복원 보고", Hint::Board, 10, 13, 2.2}},
+                 {{{80, 50, "문양의 불빛과 두 사람의 후일담이 남습니다."}, {}, {}}}});
             return result;
         }();
         return definitions;
@@ -238,6 +287,11 @@ namespace Quests
                              access.resident == static_cast<int>(story->partner));
         }
         return definition.contact == Contact::Erin ? access.erin : access.board;
+    }
+
+    inline bool RuinsQuest(const std::string& id)
+    {
+        return id == QuestIds::RuinsSurvey || id == QuestIds::RuinsRestoration;
     }
 
     inline bool HasChoice(const Definition& definition)

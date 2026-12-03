@@ -35,7 +35,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 18;
+    static constexpr int CurrentVersion = 19;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -258,6 +258,11 @@ public:
         if (ok && version >= 9)
         {
             ok = loadedRpg.Read(in, loadedCombat.level);
+            if (ok)
+            {
+                ok = loadedRpg.Journal().ValidRuinsEvidence(
+                    loadedJourney.RuinsEvidence(loadedCombat));
+            }
         }
 
         if (ok && version >= 12)

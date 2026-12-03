@@ -1375,6 +1375,23 @@ class Prototype
                         : combat.FinalSealOpen() ? "남동쪽 기사대장 구역으로 이동"
                                                  : "수비대장 격파 후 E로 봉인 해제";
             direction = "입구 (8, 11)  /  E 귀환  ·  R 마을";
+            const auto& journal = legacy.rpg.Journal();
+            if (journal.Phase(QuestIds::RuinsRestoration) != Quests::Phase::Dormant)
+            {
+                heading = "연금원에 다시 켜는 불씨";
+                completed =
+                    journal.RuinsAttuned(0) + journal.RuinsAttuned(1) + journal.RuinsAttuned(2);
+                total = 3;
+                glyph = Glyph::Crystal;
+                const auto next = journal.NextObjective(QuestIds::RuinsRestoration);
+                objective = next < Quests::Find(QuestIds::RuinsRestoration)->objectives.size()
+                                ? journal.ObjectiveText(QuestIds::RuinsRestoration, next)
+                                : "세 불빛이 남았습니다. 에린·로웬의 후일담을 들어보세요.";
+            }
+            else if (combat.bossDefeated)
+            {
+                objective = "잿빛 게시판에서 연금원 조사 수락·보고";
+            }
         }
         else if (const auto* record = memories.Tracked())
         {
@@ -1570,7 +1587,11 @@ class Prototype
         std::string hint = noticeTimer > 0 ? notice : "";
         if (hint.empty())
         {
-            hint = NearPortal()
+            const int rune = NearRuinsRune();
+            hint = rune >= 0 ? (legacy.rpg.Journal().RuinsAttuned(static_cast<unsigned>(rune))
+                                    ? "이 문양에는 복원의 불씨가 남아 있습니다."
+                                    : "E  연금원의 문양 확인·안정화  /  L 복원 의뢰")
+                   : NearPortal()
                        ? (legacy.journey.StageTwo() ? "E  마을로 귀환"
                                                     : "E  봉인된 연금원으로 · 권장 Lv.6~10")
                    : NearCamp()         ? "E  신호대와 방문객"
@@ -1855,12 +1876,74 @@ class Prototype
                "타일";
     }
 
+    QuestDestination RuinsQuestTarget(const std::string& id) const
+    {
+        const auto& journal = legacy.rpg.Journal();
+        const auto* definition = Quests::Find(id);
+        const auto next = journal.NextObjective(id);
+        const bool active = journal.Phase(id) == Quests::Phase::Active;
+        const auto* objective = active && definition && next < definition->objectives.size()
+                                    ? &definition->objectives[next]
+                                    : nullptr;
+        const bool stage = legacy.journey.StageTwo();
+        const auto entry = [&]() -> QuestDestination
+        {
+            return {true, legacy.journey.OriginX() + 8, legacy.journey.OriginY() + 11,
+                    "연금원 입구 포털 / E 마을 귀환"};
+        };
+        if (objective && objective->hint == Quests::Hint::Ruins)
+        {
+            if (!stage)
+            {
+                return legacy.journey.Away()
+                           ? QuestDestination{false, 0, 0, "R로 잿빛 마을 귀환 후 동쪽 포털 E"}
+                           : QuestDestination{true, 12, 11, "광장 동쪽 연금원 포털 / E 진입"};
+            }
+            if (objective->kind == Quests::Goal::RuinsEntered)
+            {
+                return {false, 0, 0, "연금원 방문 기록 확인 중"};
+            }
+            unsigned index = objective->kind == Quests::Goal::RuinsAttune    ? objective->subject
+                             : objective->kind == Quests::Goal::RuinsCaptain ? 2u
+                             : legacy.combat.SealActive(0)                   ? 1u
+                                                                             : 0u;
+            const auto arena = LevelOneMap::BossArena(static_cast<int>(index));
+            return {true, legacy.journey.OriginX() + arena.x, legacy.journey.OriginY() + arena.y,
+                    std::string(farmingMap.ArenaName(static_cast<int>(index))) +
+                        (objective->kind == Quests::Goal::RuinsAttune  ? " / E 문양 안정화"
+                         : objective->kind == Quests::Goal::RuinsSeals ? " / 처치 후 E 봉인 해제"
+                                                                       : " / 기사대장 격파")};
+        }
+        if (stage)
+        {
+            return entry();
+        }
+        if (legacy.journey.Away())
+        {
+            return {false, 0, 0, "R로 잿빛 마을 귀환 후 의뢰 상담·보고"};
+        }
+        if (objective && objective->kind == Quests::Goal::NamedTalk)
+        {
+            const auto* resident = legacy.society.FindResident(objective->subject);
+            if (resident)
+            {
+                return {true, resident->position.x, resident->position.y,
+                        VillageSociety::ResidentName(*resident) + " / E 연금원 복원 상담"};
+            }
+        }
+        return {true, 10, 13, "잿빛 마을 게시판 / L 수락·보고"};
+    }
+
     QuestDestination QuestTarget(const std::string& id) const
     {
         const auto& journal = legacy.rpg.Journal();
         if (journal.Phase(id) == Quests::Phase::Completed)
         {
             return {false, 0, 0, "의뢰 완료"};
+        }
+        if (Quests::RuinsQuest(id))
+        {
+            return RuinsQuestTarget(id);
         }
         const auto* definition = Quests::Find(id);
         const auto next = journal.NextObjective(id);
@@ -1973,6 +2056,7 @@ class Prototype
             return;
         }
         auto& journal = legacy.rpg.Journal();
+        journal.ObserveRuins(legacy.journey.RuinsEvidence(legacy.combat));
         journal.Event(Quests::Goal::RegularKill, legacy.combat.TakeRegularDefeats());
         unsigned bosses = 0;
         for (int i = 0; i < LevelOneMap::BossArenaCount; ++i)
@@ -2321,6 +2405,49 @@ class Prototype
                center.y + halfHeight >= 0 && center.y - halfHeight <= height;
     }
 
+    void PlaceRuinsRunes()
+    {
+        if (!legacy.journey.StageTwo() || !legacy.combat.bossDefeated)
+        {
+            return;
+        }
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            const auto arena = LevelOneMap::BossArena(static_cast<int>(i));
+            const double x = arena.x + CombatOffsetX(), y = arena.y + CombatOffsetY();
+            if (!OnScreen(x, y, 300))
+            {
+                continue;
+            }
+            const auto& journal = legacy.rpg.Journal();
+            const bool done = journal.RuinsAttuned(i), ready = journal.CanAttuneRuins(i);
+            const Color tint = done ? GameUi::Sage() : ready ? GameUi::Gold() : GameUi::Muted();
+            const std::string id = "ruins/rune/" + std::to_string(i);
+            PlaceRing(id + "/ring", "effects", x, y, 1.65f, tint, !done);
+            if (done)
+            {
+                PlaceSprite(id + "/lantern", "effects", x + .9, y - .6, {Lantern, false});
+            }
+            Actor& mark = Place(id, "effects", x, y, ActorLayer::Object);
+            mark.onDraw = [done, ready, tint, this](Renderer& r, const Actor& actor)
+            {
+                const auto& pose = actor.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                GameUi::Ring(r, p.x, p.y - 36 * zoom, 18 * zoom, tint, 6);
+                GameUi::Icon(r, done ? GameUi::Glyph::Check : GameUi::Glyph::Crystal, p.x,
+                             p.y - 36 * zoom, 10 * zoom, tint);
+                if (std::hypot(pose.x - localX, pose.y - localY) <= 5)
+                {
+                    GameUi::Text(r, p.x - 64, p.y - 64 * zoom,
+                                 done    ? "불씨 보존"
+                                 : ready ? "E  문양 안정화"
+                                         : "봉인의 잔향",
+                                 tint, 170);
+                }
+            };
+        }
+    }
+
     void SyncScene()
     {
         if (resetRegionScene)
@@ -2595,6 +2722,7 @@ class Prototype
         }
         if (legacy.journey.StageTwo())
         {
+            PlaceRuinsRunes();
             for (int i = 0; i < 2; ++i)
             {
                 const auto point = LevelOneMap::BossArena(i);
@@ -2816,6 +2944,21 @@ public:
                                               journal.Phase(story->id) == Quests::Phase::Active ||
                                               journal.Phase(story->id) == Quests::Phase::Ready);
             rpgMenu.SelectQuest(localQuest ? story->id : journal.Tracked());
+            // At the starting board, surface the new continuation without changing HUD tracking.
+            if (RegionalQuestVillage() == 0)
+            {
+                if (journal.Phase(QuestIds::RuinsSurvey) == Quests::Phase::Active ||
+                    journal.Phase(QuestIds::RuinsSurvey) == Quests::Phase::Ready ||
+                    journal.CanAccept(QuestIds::RuinsSurvey))
+                {
+                    rpgMenu.SelectQuest(QuestIds::RuinsSurvey);
+                }
+                else if (journal.Phase(QuestIds::RuinsRestoration) == Quests::Phase::Active ||
+                         journal.Phase(QuestIds::RuinsRestoration) == Quests::Phase::Ready)
+                {
+                    rpgMenu.SelectQuest(QuestIds::RuinsRestoration);
+                }
+            }
         }
         if (page == RpgMenu::Page::Exploration && rpgMenu.Open())
         {
@@ -2949,6 +3092,7 @@ public:
             break;
         case Action::NpcQuest:
         case Action::NpcRegionalQuest:
+        case Action::NpcRuinsQuest:
         {
             legacy.rpg.Journal().Event(Quests::Goal::NpcTalk);
             legacy.rpg.Journal().Event(Quests::Goal::NamedTalk, 1, resident.id);
@@ -2959,7 +3103,12 @@ public:
             rpgMenu.Toggle(
                 RpgMenu::Page::Journal); // Keep the speaker held until this journal closes.
             rpgMenu.SelectQuest(
-                option.action == Action::NpcRegionalQuest && story ? story->id : QuestIds::Erin);
+                option.action == Action::NpcRuinsQuest
+                    ? (legacy.rpg.Journal().Phase(QuestIds::RuinsSurvey) == Quests::Phase::Completed
+                           ? QuestIds::RuinsRestoration
+                           : QuestIds::RuinsSurvey)
+                : option.action == Action::NpcRegionalQuest && story ? story->id
+                                                                     : QuestIds::Erin);
             return;
         }
         default:
@@ -3242,8 +3391,74 @@ public:
         resetRegionScene = true;
         legacy.skills.CancelEffects();
         monitoring.Record("stage_entered", "포털로 봉인된 연금원에 진입했습니다.");
-        Notice("2단계: 봉인된 연금원. 수비대장 두 명을 처치하고 봉인석에 접근해 E를 누르세요.");
+        Notice(
+            legacy.combat.bossDefeated
+                ? "연금원의 처치 기록이 남아 있습니다. 복원 의뢰는 L, 세 문양 가까이에서는 E로 "
+                  "확인하세요."
+                : "2단계: 봉인된 연금원. 수비대장 두 명을 처치하고 봉인석에 접근해 E를 누르세요.");
+        ObserveQuests();
         Save();
+    }
+
+    int NearRuinsRune() const
+    {
+        if (!legacy.journey.StageTwo() || !legacy.combat.bossDefeated)
+        {
+            return -1;
+        }
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto arena = LevelOneMap::BossArena(i);
+            if (std::hypot(CombatX() - arena.x, CombatY() - arena.y) < 2.5)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    void InteractRuinsRune(unsigned index)
+    {
+        if (index >= 3 || NearRuinsRune() != static_cast<int>(index) || !legacy.CanSave() ||
+            legacy.combat.PlayerDead() || RpgOpen())
+        {
+            return;
+        }
+        auto& journal = legacy.rpg.Journal();
+        if (journal.RuinsAttuned(index))
+        {
+            Notice("이미 안정된 문양입니다. L에서 다음 복원 목표를 확인하세요.");
+            return;
+        }
+        if (!journal.CanAttuneRuins(index))
+        {
+            Notice(journal.Phase(QuestIds::RuinsRestoration) == Quests::Phase::Dormant
+                       ? "잿빛 게시판에서 연금원 조사를 보고한 뒤 에린·로웬과 상담하세요."
+                       : "복원 순서가 아직 아닙니다. " +
+                             QuestDirection(QuestIds::RuinsRestoration));
+            return;
+        }
+        for (const auto& enemy : legacy.combat.enemies)
+        {
+            if (enemy.health > 0 && (!enemy.boss || legacy.combat.bossAwakened) &&
+                std::hypot(enemy.x - CombatX(), enemy.y - CombatY()) <= 6)
+            {
+                Notice("문양을 안정화하려면 주변 6타일의 적을 먼저 정리하세요.");
+                return;
+            }
+        }
+        if (journal.AttuneRuins(index))
+        {
+            journal.Track(QuestIds::RuinsRestoration);
+            ObserveQuests();
+            const std::string message =
+                index == 2
+                    ? "세 문양에 불씨를 이었습니다. 잿빛 게시판에 돌아가 L로 복원을 보고하세요."
+                    : "문양을 안정화했습니다. " + QuestDirection(QuestIds::RuinsRestoration);
+            monitoring.Record("ruins_rune_attuned", message, "", QuestIds::RuinsRestoration);
+            Notice(message);
+            Save();
+        }
     }
 
     bool NearCamp() const
@@ -3338,6 +3553,17 @@ public:
         }
         if (legacy.journey.StageTwo())
         {
+            if (!legacy.CanSave() || legacy.combat.PlayerDead())
+            {
+                Notice("저장 상태와 생존 상태를 확인한 뒤 봉인·문양을 조작하세요.");
+                return;
+            }
+            const int rune = NearRuinsRune();
+            if (rune >= 0)
+            {
+                InteractRuinsRune(static_cast<unsigned>(rune));
+                return;
+            }
             for (int i = 0; i < 2; ++i)
             {
                 const auto seal = LevelOneMap::BossArena(i);
@@ -3349,6 +3575,7 @@ public:
                         Notice(legacy.combat.FinalSealOpen()
                                    ? "봉인 해제! 남동쪽 기사대장 구역이 열렸습니다."
                                    : "첫 봉인을 해제했습니다. 남은 수비대장을 찾으세요.");
+                        ObserveQuests();
                         Save();
                     }
                     else
@@ -3360,7 +3587,10 @@ public:
                     return;
                 }
             }
-            Notice("E: 입구 포털에서 귀환 / 수비대장 자리에서 봉인 해제. R: 마을 귀환.");
+            Notice(
+                legacy.combat.bossDefeated
+                    ? "L 연금원 복원 의뢰 / 수비대장·기사대장의 세 터에서 E 문양 확인 / R 마을 귀환"
+                    : "E: 입구 포털에서 귀환 / 수비대장 자리에서 봉인 해제. R: 마을 귀환.");
             return;
         }
         if (NearCamp())

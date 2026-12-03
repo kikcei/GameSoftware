@@ -59,7 +59,8 @@ public:
         NpcReconcile,
         TrackRegion,
         ReportRegion,
-        CampInteract
+        CampInteract,
+        NpcRuinsQuest
     };
 
     struct Option
@@ -375,6 +376,13 @@ public:
                 result.push_back({Action::NpcQuest, "에린의 치료 의뢰 확인",
                                   prefix + rpg.Objective(), speakerInRange});
             }
+            if ((resident.id == 2 || resident.id == 3) &&
+                !NpcDialogue::Ruins(resident, rpg).empty() &&
+                rpg.Journal().Phase(QuestIds::RuinsRestoration) != Quests::Phase::Completed)
+            {
+                result.push_back({Action::NpcRuinsQuest, "연금원의 기록과 복원 상담",
+                                  prefix + NpcDialogue::Ruins(resident, rpg), speakerInRange});
+            }
             if (context.society)
             {
                 result.push_back({Action::NpcSocial, "이웃과의 관계 묻기",
@@ -570,6 +578,7 @@ public:
         case Action::Accept:
         case Action::NpcQuest:
         case Action::NpcRegionalQuest:
+        case Action::NpcRuinsQuest:
             return G::Book;
         default:
             return G::Talk;

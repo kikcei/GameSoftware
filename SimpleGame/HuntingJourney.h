@@ -2,6 +2,7 @@
 
 #include "LevelOneCombat.h"
 #include "RegionMemories.h"
+#include "QuestCatalog.h"
 #include <iomanip>
 #include <map>
 #include <limits>
@@ -44,6 +45,21 @@ public:
     bool StageTwo() const
     {
         return m_Active == StageTwoRegion();
+    }
+
+    static Quests::RuinsEvidence EvidenceFrom(const LevelOneCombat& combat)
+    {
+        if (!combat.initialized || !combat.StageTwo())
+        {
+            return {};
+        }
+        return {true, static_cast<unsigned>(combat.SealActive(0)) + combat.SealActive(1),
+                combat.bossDefeated};
+    }
+
+    Quests::RuinsEvidence RuinsEvidence(const LevelOneCombat& combat) const
+    {
+        return StageTwo() ? EvidenceFrom(combat) : m_RuinsEvidence;
     }
 
     bool StageTwoUnlocked(const LevelOneCombat& combat) const
@@ -264,6 +280,7 @@ private:
             archive << std::setprecision(17);
             combat.Write(archive);
             m_StageTwoArchive = archive.str();
+            m_RuinsEvidence = EvidenceFrom(combat);
         }
         else
         {
@@ -354,6 +371,7 @@ public:
         snapshot.m_Intro = m_Intro;
         snapshot.m_StageTwoArchive = m_StageTwoArchive;
         snapshot.m_StageTwoCounted = m_StageTwoCounted;
+        snapshot.m_RuinsEvidence = m_RuinsEvidence;
         snapshot.m_Memories = m_Memories.SnapshotForSave();
         // Generated navigation/terrain maps are disposable and are not written by Write().
         return snapshot;
@@ -437,6 +455,7 @@ public:
                 {
                     return false;
                 }
+                loaded.m_RuinsEvidence = EvidenceFrom(stage);
             }
         }
         if (!loaded.m_Intro.empty())
@@ -488,6 +507,7 @@ private:
     std::uint64_t m_Completed = 0, m_Stamp = 0;
     std::array<double, 5> m_Pending{{0, 0, 0, 0, 0}};
     std::string m_Intro, m_StageTwoArchive;
+    Quests::RuinsEvidence m_RuinsEvidence;
     std::map<Key, CachedMap> m_Maps;
     RegionMemories m_Memories;
     bool m_LegacyMemory = false;

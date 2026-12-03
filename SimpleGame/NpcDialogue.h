@@ -5,15 +5,54 @@
 // Dialogue reads the speaker's own knowledge; it never consults distant village boards.
 namespace NpcDialogue
 {
+    inline std::string Ruins(const VillageSociety::Resident& resident, const RpgProgress& rpg)
+    {
+        if (resident.id != 2 && resident.id != 3)
+        {
+            return "";
+        }
+        const auto& journal = rpg.Journal();
+        if (journal.Phase(QuestIds::RuinsRestoration) == Quests::Phase::Completed)
+        {
+            return resident.id == 2
+                       ? "연금원의 세 불빛을 보았어요. 끊어진 기록을 다시 이웃의 이야기로 "
+                         "만들어 주었군요. 영혼핵에 관한 예전 선택도 그대로 기억하고 있어요. "
+                       : "세 문양과 귀환로를 지도에 남겼어요. 이제 연금원에 가면 당신이 켠 "
+                         "불빛이 길을 알려 줄 거예요. ";
+        }
+        if (journal.Phase(QuestIds::RuinsSurvey) == Quests::Phase::Completed)
+        {
+            return resident.id == 2
+                       ? "기사대장의 기록은 파괴보다 복원에 쓸 수 있어요. 제 이야기를 듣고 "
+                         "로웬에게 길을 물어보세요. 새 재료를 바칠 필요는 없어요. "
+                       : "동쪽 수비대장 터, 중앙 수비대장 터, 기사대장 터 순서예요. 다시 "
+                         "찾아가 주변 적을 정리하고 문양 가까이에서 E로 불씨를 이어 주세요. ";
+        }
+        if (journal.Phase(QuestIds::RuinsSurvey) == Quests::Phase::Ready)
+        {
+            return "조사 기록이 모였군요. 먼저 잿빛 마을 게시판에서 L로 보고해 주세요. "
+                   "그 뒤 복원 방법을 함께 이야기해요. ";
+        }
+        if (journal.CanAccept(QuestIds::RuinsSurvey) ||
+            journal.Phase(QuestIds::RuinsSurvey) == Quests::Phase::Active)
+        {
+            return "광장 동쪽 포털 너머 연금원에는 아직 끊어진 기록이 있어요. 잿빛 게시판의 "
+                   "연금원 조사 의뢰를 확인하세요. 전에 해제한 봉인과 기사대장 처치도 "
+                   "기록으로 인정해요. ";
+        }
+        return "";
+    }
+
     inline std::string Opening(const VillageSociety::Resident& resident,
                                const NpcRelationships& relations, const RpgProgress& rpg)
     {
         const int score = relations.Score(resident, rpg);
         const int belief = relations.Get(resident.id).belief;
-        const std::string memory = belief == 1 ? "이웃을 위해 힘을 쓰겠다는 말은 기억하고 있어요. "
-                                   : belief == 2
-                                       ? "힘의 쓰임은 스스로 정한다는 말을 기억하고 있어요. "
-                                       : "";
+        const std::string memory =
+            Ruins(resident, rpg) + (belief == 1 ? "이웃을 위해 힘을 쓰겠다는 말은 기억하고 있어요. "
+                                    : belief == 2
+                                        ? "힘의 쓰임은 스스로 정한다는 말을 기억하고 있어요. "
+                                        : "");
         if (score <= -5)
         {
             return memory + "당신의 선택은 기억하고 있어요. 용건만 말해 주세요.";

@@ -131,6 +131,10 @@ public:
         }
         if (m_Tracked == id)
         {
+            if (next.empty() && id == QuestIds::BossReturn && CanAccept(QuestIds::RuinsSurvey))
+            {
+                next = QuestIds::RuinsSurvey;
+            }
             const auto* completed = Quests::Find(id);
             if (next.empty() && completed && completed->region >= 0 &&
                 completed->region + 1 < WorldStories::VillageCount)
@@ -233,9 +237,11 @@ public:
     void Event(Quests::Goal kind, unsigned amount = 1, unsigned subject = 0)
     {
         if (!amount ||
-            static_cast<unsigned>(kind) > static_cast<unsigned>(Quests::Goal::ReconcileBond) ||
+            static_cast<unsigned>(kind) > static_cast<unsigned>(Quests::Goal::RuinsAttune) ||
             kind == Quests::Goal::Visit || kind == Quests::Goal::KnownSkill ||
-            kind == Quests::Goal::BossKinds || kind == Quests::Goal::ChoiceMade)
+            kind == Quests::Goal::BossKinds || kind == Quests::Goal::ChoiceMade ||
+            kind == Quests::Goal::RuinsEntered || kind == Quests::Goal::RuinsSeals ||
+            kind == Quests::Goal::RuinsCaptain)
         {
             return;
         }
@@ -254,7 +260,8 @@ public:
                     continue;
                 }
                 if (objective.kind == kind &&
-                    ((kind != Quests::Goal::NamedTalk && kind != Quests::Goal::ReconcileBond) ||
+                    ((kind != Quests::Goal::NamedTalk && kind != Quests::Goal::ReconcileBond &&
+                      kind != Quests::Goal::RuinsAttune) ||
                      objective.subject == subject))
                 {
                     Add(entry.first, entry.second, i,
@@ -266,6 +273,60 @@ public:
                 }
             }
         }
+    }
+
+    void ObserveRuins(const Quests::RuinsEvidence& evidence)
+    {
+        const auto found = m_Progress.find(QuestIds::RuinsSurvey);
+        if (found == m_Progress.end() || found->second.phase != Quests::Phase::Active)
+        {
+            return;
+        }
+        const unsigned values[] = {evidence.visited ? 1u : 0u, evidence.seals,
+                                   evidence.captainDefeated ? 1u : 0u};
+        const auto& definition = *Quests::Find(QuestIds::RuinsSurvey);
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            const unsigned value = (std::min)(values[i], definition.objectives[i].target);
+            if (value > found->second.counts[i])
+            {
+                Add(found->first, found->second, i, value - found->second.counts[i]);
+            }
+            if (found->second.counts[i] < definition.objectives[i].target)
+            {
+                break;
+            }
+        }
+    }
+
+    bool RuinsAttuned(unsigned index) const
+    {
+        return index < 3 && Count(QuestIds::RuinsRestoration, index + 2) != 0;
+    }
+
+    bool CanAttuneRuins(unsigned index) const
+    {
+        return index < 3 && Phase(QuestIds::RuinsRestoration) == Quests::Phase::Active &&
+               NextObjective(QuestIds::RuinsRestoration) == index + 2;
+    }
+
+    bool AttuneRuins(unsigned index)
+    {
+        if (!CanAttuneRuins(index))
+        {
+            return false;
+        }
+        Event(Quests::Goal::RuinsAttune, 1, index);
+        return RuinsAttuned(index);
+    }
+
+    bool ValidRuinsEvidence(const Quests::RuinsEvidence& evidence) const
+    {
+        return Count(QuestIds::RuinsSurvey, 0) <= (evidence.visited ? 1u : 0u) &&
+               Count(QuestIds::RuinsSurvey, 1) <= evidence.seals &&
+               Count(QuestIds::RuinsSurvey, 2) <= (evidence.captainDefeated ? 1u : 0u) &&
+               (!(RuinsAttuned(0) || RuinsAttuned(1) || RuinsAttuned(2)) ||
+                evidence.captainDefeated);
     }
 
     void Observe(double x, double y, unsigned knownSkills, unsigned bossMask)
