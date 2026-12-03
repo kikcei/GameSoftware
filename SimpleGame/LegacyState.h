@@ -35,7 +35,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 17;
+    static constexpr int CurrentVersion = 18;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -251,7 +251,8 @@ public:
         if (ok && version >= 8)
         {
             ok = loadedJourney.Read(in) && loadedCombat.Wilderness() == loadedJourney.Away() &&
-                 loadedCombat.seed == loadedJourney.RegionSeed(loadedJourney.ActiveRegion());
+                 loadedCombat.seed == loadedJourney.RegionSeed(loadedJourney.ActiveRegion()) &&
+                 loadedJourney.BindCombat(loadedCombat);
         }
 
         if (ok && version >= 9)

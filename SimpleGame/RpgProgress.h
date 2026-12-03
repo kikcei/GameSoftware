@@ -104,6 +104,39 @@ public:
         return 9999999;
     }
 
+    bool CanGrantCoins(unsigned amount) const
+    {
+        return amount <= CoinLimit() - Coins();
+    }
+
+    bool GrantCoins(unsigned amount)
+    {
+        if (!CanGrantCoins(amount))
+        {
+            return false;
+        }
+        m_Coins += amount;
+        m_Dirty = m_Dirty || amount != 0;
+        return true;
+    }
+
+    bool CanSpendMaterials(unsigned herbs, unsigned essence) const
+    {
+        return herbs <= Herbs() && essence <= Essence();
+    }
+
+    bool SpendMaterials(unsigned herbs, unsigned essence)
+    {
+        if (!CanSpendMaterials(herbs, essence))
+        {
+            return false;
+        }
+        m_Materials[0] -= herbs;
+        m_Materials[1] -= essence;
+        m_Dirty = m_Dirty || herbs != 0 || essence != 0;
+        return true;
+    }
+
     unsigned ItemCount(VillageTrade::Item item) const
     {
         switch (item)

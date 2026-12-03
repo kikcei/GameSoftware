@@ -1,14 +1,15 @@
 #pragma once
 
 #include "LevelOneCombat.h"
+#include "RegionMemories.h"
 #include <iomanip>
 #include <map>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
 
-// One live expedition, one preserved introductory region, and bounded terrain cache.
-// Leaving an expedition starts a new encounter on the next visit. Loot follows the player.
+// One live encounter plus compact persistent region facts. Loot follows the player on departure.
 class HuntingJourney
 {
 public:
@@ -20,6 +21,7 @@ public:
         if (!m_Initialized)
         {
             m_WorldSeed = worldSeed;
+            m_Memories.Initialize(worldSeed);
             m_Initialized = true;
         }
     }
@@ -111,12 +113,97 @@ public:
         {
             return m_WorldSeed;
         }
-        std::uint64_t bits = static_cast<std::uint64_t>(key.first) * 0x9e3779b97f4a7c15ULL ^
-                             static_cast<std::uint64_t>(key.second) * 0xbf58476d1ce4e5b9ULL ^
-                             m_WorldSeed;
-        bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebULL;
-        return static_cast<unsigned>(bits ^ (bits >> 31));
+        return RegionMemories::Seed(key, m_WorldSeed);
+    }
+
+    RegionMemories& Memories()
+    {
+        return m_Memories;
+    }
+
+    const RegionMemories& Memories() const
+    {
+        return m_Memories;
+    }
+
+    bool CanEnter(const Key& key) const
+    {
+        return m_Memories.CanEnter(key);
+    }
+
+    void RememberCombat(const LevelOneCombat& combat)
+    {
+        if (!RegionMemories::External(m_Active) || !combat.initialized)
+        {
+            return;
+        }
+        unsigned mask = 0;
+        for (int arena = 0; arena < LevelOneMap::BossArenaCount; ++arena)
+        {
+            if (combat.BossArenaDefeated(arena))
+            {
+                mask |= 1u << arena;
+            }
+        }
+        m_Dirty = m_Memories.Remember(m_Active, mask) || m_Dirty;
+        if (m_Memories.CountClear(m_Active))
+        {
+            if (m_Completed < (std::numeric_limits<std::uint64_t>::max)())
+            {
+                ++m_Completed;
+            }
+            m_Dirty = true;
+        }
+        const auto* record = m_Memories.Find(m_Active);
+        m_Counted = record && record->counted;
+    }
+
+    void ApplyMemory(LevelOneCombat& combat) const
+    {
+        const auto* record = m_Memories.Find(m_Active);
+        if (record)
+        {
+            combat.RestoreRegionBosses(record->bosses);
+        }
+    }
+
+    bool BindCombat(const LevelOneCombat& combat)
+    {
+        if (!RegionMemories::External(m_Active))
+        {
+            return true;
+        }
+        if (!m_Memories.Find(m_Active))
+        {
+            if (!m_LegacyMemory || !m_Memories.Visit(m_Active) ||
+                (m_Counted && (!combat.bossDefeated || m_Completed == 0)))
+            {
+                return false;
+            }
+            unsigned mask = 0;
+            for (int arena = 0; arena < LevelOneMap::BossArenaCount; ++arena)
+            {
+                if (combat.BossArenaDefeated(arena))
+                {
+                    mask |= 1u << arena;
+                }
+            }
+            m_Memories.Remember(m_Active, mask);
+            if (combat.bossDefeated && m_Counted)
+            {
+                m_Memories.CountClear(m_Active);
+            }
+            RememberCombat(combat);
+        }
+        const auto& record = *m_Memories.Find(m_Active);
+        for (int arena = 0; arena < LevelOneMap::BossArenaCount; ++arena)
+        {
+            if (combat.BossArenaDefeated(arena) != ((record.bosses & (1u << arena)) != 0))
+            {
+                return false;
+            }
+        }
+        return record.counted == m_Counted;
     }
 
     LevelOneMap::Terrain Terrain(std::int64_t x, std::int64_t y)
@@ -158,6 +245,11 @@ private:
         {
             return false;
         }
+        if (!CanEnter(next))
+        {
+            return false;
+        }
+        RememberCombat(combat);
         LevelOneCombat replacement;
         if (!Away())
         {
@@ -201,6 +293,11 @@ private:
         combat = std::move(replacement);
         m_Active = next;
         m_Counted = StageTwo() && m_StageTwoCounted;
+        if (RegionMemories::External(next))
+        {
+            m_Memories.Visit(next);
+            m_Counted = m_Memories.Find(next)->counted;
+        }
         m_Dirty = true;
         return true;
     }
@@ -209,15 +306,16 @@ public:
 
     void CollectProgress(LevelOneCombat& combat, const LevelOneMap& map, double x, double y)
     {
-        if (Away() && combat.bossDefeated && !m_Counted)
+        RememberCombat(combat);
+        if (StageTwo() && combat.bossDefeated && !m_Counted)
         {
-            if (!StageTwo() || !m_StageTwoCounted)
+            if (!m_StageTwoCounted)
             {
-                ++m_Completed;
-                if (StageTwo())
+                if (m_Completed < (std::numeric_limits<std::uint64_t>::max)())
                 {
-                    m_StageTwoCounted = true;
+                    ++m_Completed;
                 }
+                m_StageTwoCounted = true;
             }
             m_Counted = true;
             m_Dirty = true;
@@ -256,13 +354,14 @@ public:
         snapshot.m_Intro = m_Intro;
         snapshot.m_StageTwoArchive = m_StageTwoArchive;
         snapshot.m_StageTwoCounted = m_StageTwoCounted;
+        snapshot.m_Memories = m_Memories.SnapshotForSave();
         // Generated navigation/terrain maps are disposable and are not written by Write().
         return snapshot;
     }
 
     void Write(std::ostream& out) const
     {
-        out << "HUNTING_JOURNEY_V3 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first
+        out << "HUNTING_JOURNEY_V4 " << m_Initialized << ' ' << m_WorldSeed << ' ' << m_Active.first
             << ' ' << m_Active.second << ' ' << m_Completed << ' ' << m_Counted;
         for (const double value : m_Pending)
         {
@@ -272,6 +371,7 @@ public:
         out << m_StageTwoArchive.size() << '\n'
             << m_StageTwoArchive << '\n'
             << m_StageTwoCounted << '\n';
+        m_Memories.Write(out);
     }
 
     bool Read(std::istream& in)
@@ -281,7 +381,7 @@ public:
         if (!(in >> marker >> loaded.m_Initialized >> loaded.m_WorldSeed >> loaded.m_Active.first >>
               loaded.m_Active.second >> loaded.m_Completed >> loaded.m_Counted) ||
             (marker != "HUNTING_JOURNEY_V1" && marker != "HUNTING_JOURNEY_V2" &&
-             marker != "HUNTING_JOURNEY_V3") ||
+             marker != "HUNTING_JOURNEY_V3" && marker != "HUNTING_JOURNEY_V4") ||
             !loaded.m_Initialized || loaded.m_Active.first < -200000000000LL ||
             loaded.m_Active.first > 200000000000LL || loaded.m_Active.second < -200000000000LL ||
             loaded.m_Active.second > 200000000000LL ||
@@ -289,6 +389,8 @@ public:
         {
             return false;
         }
+        loaded.m_Memories.Initialize(loaded.m_WorldSeed);
+        loaded.m_LegacyMemory = marker != "HUNTING_JOURNEY_V4";
         for (std::size_t i = 0; i < (marker == "HUNTING_JOURNEY_V1" ? 3u : 5u); ++i)
         {
             double& value = loaded.m_Pending[i];
@@ -309,7 +411,7 @@ public:
         {
             return false;
         }
-        if (marker == "HUNTING_JOURNEY_V3")
+        if (marker == "HUNTING_JOURNEY_V3" || marker == "HUNTING_JOURNEY_V4")
         {
             std::size_t length = 0;
             if (!(in >> length) || length > 262144 || in.get() != '\n')
@@ -351,6 +453,23 @@ public:
         {
             return false;
         }
+        if (marker == "HUNTING_JOURNEY_V4")
+        {
+            if (!loaded.m_Memories.Read(in, loaded.m_WorldSeed))
+            {
+                return false;
+            }
+            std::uint64_t counted = loaded.m_StageTwoCounted ? 1u : 0u;
+            for (std::size_t i = 0; i < loaded.m_Memories.Count(); ++i)
+            {
+                counted += loaded.m_Memories.At(i)->counted;
+            }
+            if (counted > loaded.m_Completed || (RegionMemories::External(loaded.m_Active) &&
+                                                 !loaded.m_Memories.Find(loaded.m_Active)))
+            {
+                return false;
+            }
+        }
         *this = std::move(loaded);
         return true;
     }
@@ -370,4 +489,6 @@ private:
     std::array<double, 5> m_Pending{{0, 0, 0, 0, 0}};
     std::string m_Intro, m_StageTwoArchive;
     std::map<Key, CachedMap> m_Maps;
+    RegionMemories m_Memories;
+    bool m_LegacyMemory = false;
 };

@@ -96,12 +96,11 @@ namespace
             if (timer)
             {
                 LARGE_INTEGER due;
-                due.QuadPart =
-                    -(std::max)(LONGLONG(1),
-                                std::chrono::duration_cast<
-                                    std::chrono::duration<LONGLONG, std::ratio<1, 10000000>>>(
-                                    remaining)
-                                    .count());
+                due.QuadPart = -(std::max)(
+                    LONGLONG(1),
+                    std::chrono::duration_cast<
+                        std::chrono::duration<LONGLONG, std::ratio<1, 10000000>>>(remaining)
+                        .count());
                 if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) &&
                     MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT,
                                                 MWMO_INPUTAVAILABLE) != WAIT_FAILED)
@@ -316,13 +315,29 @@ namespace
             }
 
             if (key == GLFW_KEY_I || key == GLFW_KEY_L || key == GLFW_KEY_C || key == GLFW_KEY_B ||
-                key == GLFW_KEY_K)
+                key == GLFW_KEY_K || key == GLFW_KEY_O)
             {
                 world.ToggleRpg(key == GLFW_KEY_I   ? RpgMenu::Page::Inventory
                                 : key == GLFW_KEY_L ? RpgMenu::Page::Journal
                                 : key == GLFW_KEY_C ? RpgMenu::Page::Crafting
                                 : key == GLFW_KEY_B ? RpgMenu::Page::Shop
+                                : key == GLFW_KEY_O ? RpgMenu::Page::Exploration
                                                     : RpgMenu::Page::Skills);
+                return;
+            }
+
+            if (key == GLFW_KEY_F9)
+            {
+                world.ToggleDiagnostics();
+                return;
+            }
+            if (key == GLFW_KEY_H)
+            {
+                world.ToggleHelp();
+                return;
+            }
+            if (world.HelpOpen())
+            {
                 return;
             }
 
@@ -335,6 +350,10 @@ namespace
                 else if (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT)
                 {
                     world.AdjustTradeQuantity(key == GLFW_KEY_LEFT ? -1 : 1);
+                }
+                else if (key == GLFW_KEY_PAGE_UP || key == GLFW_KEY_PAGE_DOWN)
+                {
+                    world.ScrollRpgDetails(key == GLFW_KEY_PAGE_UP ? -1 : 1);
                 }
                 else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
                 {

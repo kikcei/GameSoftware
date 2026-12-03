@@ -132,6 +132,14 @@ namespace Monitoring
         bool cooperating = false;
     };
 
+    struct Region
+    {
+        std::int64_t x = 0, y = 0;
+        unsigned visits = 0, bosses = 0, phase = 0, eventKind = 0;
+        int destination = 0;
+        bool counted = false;
+    };
+
     struct Snapshot
     {
         std::uint64_t sequence = 0, timestamp = 0;
@@ -154,6 +162,9 @@ namespace Monitoring
         std::vector<Quest> quests;
         std::vector<NpcBond> npcBonds;
         std::vector<Market> markets;
+        std::vector<Region> regions;
+        std::int64_t activeRegionX = 0, activeRegionY = 0;
+        std::size_t trackedRegion = 0;
         unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
     };
 
@@ -444,7 +455,24 @@ namespace Monitoring
             values("consumed", market.consumed);
             out << '}';
         }
-        out << "]}";
+        out << "],\"exploration\":{\"activeX\":" << state.activeRegionX
+            << ",\"activeY\":" << state.activeRegionY << ",\"tracked\":" << state.trackedRegion
+            << ",\"regions\":[";
+        first = true;
+        for (const auto& region : state.regions)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"x\":" << region.x << ",\"y\":" << region.y << ",\"visits\":" << region.visits
+                << ",\"bosses\":" << region.bosses << ",\"phase\":" << region.phase
+                << ",\"eventKind\":" << region.eventKind
+                << ",\"destination\":" << region.destination
+                << ",\"counted\":" << (region.counted ? "true" : "false") << '}';
+        }
+        out << "]}}";
         return out.str();
     }
 

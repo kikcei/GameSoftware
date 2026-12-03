@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Renderer.h"
+#include "GameUi.h"
 #include "RpgProgress.h"
 #include "NpcDialogue.h"
 #include "PlayerSkills.h"
 #include "VillageEconomy.h"
+#include "RegionMemories.h"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -22,7 +24,8 @@ public:
         Crafting,
         Shop,
         Dialogue,
-        Skills
+        Skills,
+        Exploration
     };
     enum class Action
     {
@@ -53,7 +56,10 @@ public:
         TrackQuest,
         NpcSocial,
         NpcRegionalQuest,
-        NpcReconcile
+        NpcReconcile,
+        TrackRegion,
+        ReportRegion,
+        CampInteract
     };
 
     struct Option
@@ -79,6 +85,11 @@ public:
         int regionalVillage = -1;
         const VillageEconomy* economy = nullptr;
         int marketVillage = 0;
+        const RegionMemories* regions = nullptr;
+        std::string regionDestination;
+        RegionMemories::Key activeRegion{0, 0};
+        bool campSafe = false;
+        std::string playerStats;
 
         Quests::Access QuestAccess() const
         {
@@ -114,6 +125,8 @@ public:
 
     void Toggle(Page page)
     {
+        m_DetailScroll = 0;
+        m_DetailSelection.clear();
         m_Page = m_Page == page ? Page::Closed : page;
         m_Selected = 0;
         m_Confirm = false;
@@ -142,6 +155,7 @@ public:
 
     void Navigate(int direction, std::size_t count)
     {
+        m_DetailScroll = 0;
         m_TradeQuotesReady = false;
         if (count)
         {
@@ -193,14 +207,37 @@ public:
         }
     }
 
+    std::size_t SelectedRegion(std::size_t count) const
+    {
+        return count ? m_RegionIndex % count : 0;
+    }
+
+    void SelectRegion(std::size_t index)
+    {
+        m_RegionIndex = index;
+        m_Selected = 0;
+    }
+
+    void AdjustRegion(int direction, std::size_t count)
+    {
+        if (count)
+        {
+            m_RegionIndex = (m_RegionIndex + count + direction) % count;
+        }
+        m_Selected = 0;
+        m_Confirm = false;
+        m_Feedback.clear();
+    }
+
     void Notify(const std::string& message)
     {
         m_Feedback = message;
+        m_DetailScroll = 0;
     }
 
     VillageTrade::Quote DisplayedTrade(unsigned offer, unsigned quantity, int village) const
     {
-        if (m_TradeQuotesReady && offer < m_TradeQuotes.size())
+        if (m_TradeQuotesReady && offer < m_TradeQuotes.size() && m_TradeQuoteShown[offer])
         {
             const auto& quote = m_TradeQuotes[offer];
             if (quote.offer == offer && quote.quantity == quantity && quote.village == village)
@@ -219,6 +256,39 @@ public:
     {
         using Recipe = RpgProgress::Recipe;
         const bool bench = context.bench, shop = context.shop;
+        if (m_Page == Page::Exploration)
+        {
+            if (!context.regions || !context.regions->Count())
+            {
+                return {{Action::TrackRegion, "아직 외부 원정 기록이 없습니다.",
+                         "마을 지대 북쪽(-81 이하) 또는 남쪽(80 이상)을 탐험하세요.", false}};
+            }
+            const auto index = SelectedRegion(context.regions->Count());
+            const auto& record = *context.regions->At(index);
+            const auto destination = context.regions->Destination(record.region);
+            const auto check = context.regions->CheckInteraction(record.region, rpg);
+            const bool campAction = check == RegionMemories::Result::Restored ||
+                                    check == RegionMemories::Result::Helped;
+            return {{Action::TrackRegion, "이 지역의 흔적 추적",
+                     context.regionDestination + " / " + context.regions->Objective(record) +
+                         " / " + context.regions->BossSummary(record),
+                     index != context.regions->TrackedIndex()},
+                    {Action::CampInteract,
+                     record.phase == RegionMemories::Phase::Unrestored ? "신호대 복구 (약초3·정수1)"
+                                                                       : "방문객의 후속 요청 돕기",
+                     context.regions->Objective(record) +
+                         " / 해당 신호대 2.6타일 이내, 주변 적 6타일 밖에서 확정할 수 있습니다.",
+                     context.campSafe && record.region == context.activeRegion && campAction, true},
+                    {Action::ReportRegion, "마을에 결과 전달하고 보상 받기",
+                     std::string(VillageSociety::Name(destination)) + " 우체국/게시판 / 경험치 " +
+                         std::to_string(context.regions->Experience(record.region)) + " / 동전 " +
+                         std::to_string(context.regions->Coins(record.region)) +
+                         (record.phase == RegionMemories::Phase::Delivery &&
+                                  !rpg.CanGrantCoins(context.regions->Coins(record.region))
+                              ? " / 지갑 한도: 동전을 먼저 사용하세요."
+                              : " / 지역당 한 번"),
+                     context.regions->CanReport(index, context.regionalVillage, rpg)}};
+        }
         if (m_Page == Page::Skills)
         {
             if (!context.skills)
@@ -457,226 +527,465 @@ public:
         return result;
     }
 
+    void ScrollDetails(int direction)
+    {
+        m_DetailScroll = (std::max)(0, m_DetailScroll + direction * m_DetailPageLines);
+    }
+
+    static GameUi::Glyph ActionIcon(Action action)
+    {
+        using G = GameUi::Glyph;
+        switch (action)
+        {
+        case Action::Tonic:
+        case Action::Elixir:
+        case Action::CraftTonic:
+            return G::Flask;
+        case Action::LearnBolt:
+        case Action::Power:
+            return G::Bolt;
+        case Action::LearnWard:
+        case Action::Vitality:
+            return G::Shield;
+        case Action::LearnReclaim:
+        case Action::Spirit:
+            return G::Reclaim;
+        case Action::EquipSimple:
+            return G::Blade;
+        case Action::EquipAsh:
+        case Action::EquipSpirit:
+        case Action::AshFocus:
+        case Action::SpiritFocus:
+            return G::Crystal;
+        case Action::TrackQuest:
+        case Action::TrackRegion:
+            return G::Compass;
+        case Action::ReportRegion:
+        case Action::Complete:
+            return G::Check;
+        case Action::CampInteract:
+            return G::Home;
+        case Action::Trade:
+            return G::Coin;
+        case Action::Accept:
+        case Action::NpcQuest:
+        case Action::NpcRegionalQuest:
+            return G::Book;
+        default:
+            return G::Talk;
+        }
+    }
+
+    static std::string ShortLabel(const Option& option)
+    {
+        switch (option.action)
+        {
+        case Action::Tonic:
+            return "회복 영약";
+        case Action::Power:
+            return "위력 투자";
+        case Action::Vitality:
+            return "보호 투자";
+        case Action::Spirit:
+            return "영성 투자";
+        case Action::LearnBolt:
+            return "공명탄";
+        case Action::LearnWard:
+            return "연금 보호막";
+        case Action::LearnReclaim:
+            return "생명 환원";
+        case Action::Trade:
+        {
+            const auto* offer = VillageTrade::Find(option.tradeOffer);
+            return offer ? std::string(offer->buying ? "구매  " : "판매  ") +
+                               VillageTrade::Name(offer->item)
+                         : option.label;
+        }
+        default:
+            return option.label;
+        }
+    }
+
     void Draw(Renderer& r, int width, int height, const RpgProgress& rpg, int level,
               const Context& context)
     {
+        using namespace GameUi;
         m_TradeQuotesReady = false;
+        m_TradeQuoteShown.fill(false);
         if (!Open())
         {
             return;
         }
-        const Color ink(.90f, .90f, .80f), muted(.57f, .63f, .62f), accent(.60f, .88f, .74f);
-        r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height), Color(0, 0, 0, .65f));
+        r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height),
+               Color(.025f, .02f, .04f, .83f));
         if (width < 480 || height < 480)
         {
-            r.Text(12, 32, "RPG 메뉴 / 창을 480x480 이상으로 늘려 주세요. Esc 닫기", ink);
+            Text(r, 16, 32, "창을 480 × 480 이상으로 늘려 주세요. Esc 닫기", Paper(), width - 32.f);
             return;
         }
-        const float w = (std::min)(660.f, width - 24.f), h = (std::min)(650.f, height - 24.f);
+        const float w = (std::min)(1040.f, width - 32.f), h = (std::min)(760.f, height - 32.f);
         const float x = (width - w) / 2, y = (height - h) / 2;
-        r.Rect(x, y, w, h, Color(.045f, .065f, .08f, .99f));
-        const auto text = [&](float row, const std::string& value, Color tint)
+        const bool wide = w >= 800;
+        const Color accent = m_Page == Page::Skills ? Violet()
+                             : m_Page == Page::Shop ? Gold()
+                                                    : Sage();
+        Panel(r, x, y, w, h, accent);
+        const Page pages[] = {Page::Inventory,   Page::Skills,   Page::Journal,
+                              Page::Exploration, Page::Crafting, Page::Shop};
+        const char* tabs[] = {"I  소지품", "K  주술", "L  의뢰", "O  탐험", "C  연금", "B  교역"};
+        const float tabW = (w - 32) / 6;
+        for (int i = 0; i < 6; ++i)
         {
-            const auto fitted = r.FitText(value, w - 32);
-            r.Text(x + 16, y + row, fitted.c_str(), tint);
-        };
-        const std::string title =
+            const float tx = x + 16 + i * tabW;
+            if (m_Page == pages[i])
+            {
+                r.Rect(tx, y + 12, tabW - 4, 30, Color(.23f, .20f, .23f));
+                r.Rect(tx, y + 40, tabW - 4, 2, accent);
+            }
+            Text(r, tx + 6, y + 32, tabs[i], m_Page == pages[i] ? Paper() : Muted(), tabW - 10,
+                 wide ? 1.f : .8f);
+        }
+        std::string title =
             m_Page == Page::Dialogue
-                ? (context.speaker ? VillageSociety::ResidentName(*context.speaker) + " / 대화"
-                                   : "NPC 대화")
-            : m_Page == Page::Journal  ? "의뢰 수첩 / L"
-            : m_Page == Page::Crafting ? "연금술 제작 / C"
-            : m_Page == Page::Shop     ? "마을 상점 / B"
-            : m_Page == Page::Skills   ? "주술 스킬 / K"
-                                       : "소지품·장비·성장 / I";
-        text(26, title + " / 동전 " + std::to_string(rpg.Coins()), accent);
+                ? (context.speaker ? VillageSociety::ResidentName(*context.speaker) : "낯선 주민")
+            : m_Page == Page::Journal     ? "남겨진 부탁"
+            : m_Page == Page::Crafting    ? "연금술 작업대"
+            : m_Page == Page::Shop        ? "길 위의 교역소"
+            : m_Page == Page::Skills      ? "공명의 주술"
+            : m_Page == Page::Exploration ? "세계에 남긴 흔적"
+                                          : "여행자의 소지품";
+        Text(r, x + 22, y + 78, title, Paper(), w - 190, 1.25f);
+        Chip(r, Glyph::Coin, x + w - 156, y + 53, 140, std::to_string(rpg.Coins()));
+        r.Line({x + 20, y + 92}, {x + w - 20, y + 92}, 1, Gold());
+        const Glyph resources[] = {Glyph::Herb, Glyph::Crystal, Glyph::Flask, Glyph::Star};
+        const std::string counts[] = {std::to_string(rpg.Herbs()), std::to_string(rpg.Essence()),
+                                      std::to_string(rpg.Tonics()), std::to_string(rpg.Core())};
+        const char* names[] = {"약초 ", "정수 ", "영약 ", "영혼핵 "};
+        for (int i = 0; i < 4; ++i)
+        {
+            Chip(r, resources[i], x + 20 + i * (w - 40) / 4, y + 100, (w - 40) / 4,
+                 (wide ? std::string(names[i]) : std::string()) + counts[i],
+                 i == 0   ? Sage()
+                 : i == 1 ? Violet()
+                          : Gold());
+        }
+        std::string contextLine;
         if (m_Page == Page::Journal)
         {
-            const auto& definition = *Quests::Find(SelectedQuest());
-            text(49,
-                 std::to_string(m_QuestIndex + 1) + "/" + std::to_string(Quests::Catalog().size()) +
-                     " ←→ 의뢰 선택 / " + definition.title,
-                 ink);
+            contextLine = std::string("← →  ") + Quests::Find(SelectedQuest())->title + "  /  " +
+                          rpg.Journal().Status(SelectedQuest());
         }
-        else if (m_Page == Page::Skills && context.skills)
+        else if (m_Page == Page::Exploration && context.regions)
         {
-            text(49,
-                 "남은 스킬 " + std::to_string(context.skills->FreePoints(level)) +
-                     "점 / 1·6·11…41레벨에 1점 / 총 9점",
-                 ink);
-        }
-        else
-        {
-            text(49,
-                 "약초 " + std::to_string(rpg.Herbs()) + " / 정수 " +
-                     std::to_string(rpg.Essence()) + " / 의뢰 영혼핵 " +
-                     std::to_string(rpg.Core()) + " / 영약 " + std::to_string(rpg.Tonics()),
-                 ink);
-        }
-        if (m_Page == Page::Journal)
-        {
-            text(72,
-                 std::string(rpg.Journal().Status(SelectedQuest())) +
-                     (rpg.Journal().Tracked() == SelectedQuest() ? " / HUD 추적 중"
-                                                                 : " / 추적 변경 가능"),
-                 accent);
+            const auto* record = context.regions->At(SelectedRegion(context.regions->Count()));
+            contextLine = record
+                              ? std::string("← →  ") + context.regions->EventName(record->region) +
+                                    "  /  " +
+                                    std::to_string(SelectedRegion(context.regions->Count()) + 1) +
+                                    "/" + std::to_string(context.regions->Count()) + "  /  방문 " +
+                                    std::to_string(record->visits)
+                              : "먼 길을 걸으면 새로운 흔적이 남습니다.";
         }
         else if (m_Page == Page::Shop)
         {
-            text(72,
-                 std::string(VillageSociety::Name(context.marketVillage)) + " / ←→ " +
-                     std::to_string(TradeQuantity()) + "개 / " +
-                     (context.shop ? "거래 가능" : "열람 중") +
-                     (context.economy ? " / 생산·소비 " +
-                                            std::to_string(static_cast<int>(
-                                                std::ceil(context.economy->NextCycle()))) +
-                                            "초 후"
-                                      : ""),
-                 accent);
-        }
-        else if (m_Page == Page::Skills && context.skills)
-        {
-            text(72,
-                 "마력 " + std::to_string(static_cast<int>(context.skills->Mana())) +
-                     "/100 / 초당 6 회복 / Z 공명탄 · X 보호막 · V 생명 환원",
-                 accent);
+            contextLine = std::string(VillageSociety::Name(context.marketVillage)) +
+                          "  /  ← →  수량 " + std::to_string(TradeQuantity()) +
+                          (context.shop ? "  /  거래 가능" : "  /  창구에 접근하세요");
         }
         else if (m_Page == Page::Dialogue && context.speaker && context.relations)
         {
             const int score = context.relations->Score(*context.speaker, rpg);
-            text(72,
-                 std::string(VillageSociety::Personality(context.speaker->personality)) +
-                     " / 관계 " + std::to_string(score) + " " + NpcRelationships::Label(score) +
-                     (context.nearSpeaker ? " / 대화 중" : " / 거리 초과"),
-                 accent);
+            contextLine = std::string(VillageSociety::Personality(context.speaker->personality)) +
+                          "  /  " + NpcRelationships::Label(score) + " " + std::to_string(score) +
+                          (context.nearSpeaker ? "" : "  /  거리 초과");
+        }
+        else if (m_Page == Page::Skills && context.skills)
+        {
+            contextLine = "남은 주술 " + std::to_string(context.skills->FreePoints(level)) +
+                          "점  /  1·6·11…41레벨에 1점";
         }
         else
         {
-            text(72,
-                 std::string(RpgProgress::FocusName(rpg.Build().focus)) + " / 남은 능력 " +
-                     std::to_string(rpg.FreePoints(level)) + " / 에린 의뢰평가 " +
-                     std::to_string(rpg.Trust()),
-                 accent);
+            contextLine = std::string(RpgProgress::FocusName(rpg.Build().focus)) + "  /  능력 " +
+                          std::to_string(rpg.FreePoints(level)) + "점  /  의뢰평가 " +
+                          std::to_string(rpg.Trust());
         }
+        Text(r, x + 22, y + 151, contextLine, accent, w - 44);
         const auto options = Options(rpg, level, context);
-        if (m_Page == Page::Shop && options.size() == m_TradeQuotes.size())
+        if (options.empty())
         {
-            for (const auto& option : options)
+            return;
+        }
+        const auto selected = Selected(options.size());
+        const auto& option = options[selected];
+        const float bodyY = y + 166, bottom = y + h - 64;
+        const float listW = wide ? 310.f : w - 40;
+        const float listH = wide ? bottom - bodyY : (std::max)(84.f, (bottom - bodyY) * .42f);
+        const float rowH = wide ? 55.f : 28.f;
+        const std::size_t visible =
+            (std::max)(std::size_t(1), static_cast<std::size_t>((listH - 18) / rowH));
+        const std::size_t first = selected < visible ? 0 : selected - visible + 1;
+        for (std::size_t i = first; i < options.size() && i < first + visible; ++i)
+        {
+            const auto& item = options[i];
+            const float rowY = bodyY + (i - first) * rowH;
+            if (i == selected)
             {
-                m_TradeQuotes[option.tradeOffer] = option.tradeQuote;
+                r.Rect(x + 20, rowY, listW, rowH - 3, Color(.22f, .20f, .24f));
+                r.Rect(x + 20, rowY, 3, rowH - 3, accent);
+                Diamond(r, x + 14, rowY + (rowH - 3) / 2, 3, accent);
             }
-            m_TradeQuotesReady = true;
-        }
-        const std::size_t selected = Selected(options.size());
-        const float rowHeight = (std::min)(m_Page == Page::Dialogue ? 27.f : 34.f,
-                                           (h - 190) / static_cast<float>(options.size()));
-        for (std::size_t i = 0; i < options.size(); ++i)
-        {
-            text(105 + i * rowHeight, (i == selected ? "> " : "  ") + options[i].label,
-                 options[i].enabled ? (i == selected ? accent : ink) : muted);
-        }
-        float row = 116 + options.size() * rowHeight;
-        if (!m_Feedback.empty() && m_Page != Page::Dialogue)
-        {
-            text(row, m_Feedback, accent);
-            row += 24;
-        }
-        const auto paragraph = [&](const std::string& value)
-        {
-            std::istringstream words(value);
-            std::string word, line;
-            const auto emit = [&]
+            const Color tint = item.enabled ? (i == selected ? Paper() : Gold()) : Muted();
+            Glyph glyph = ActionIcon(item.action);
+            if (item.action == Action::Trade)
             {
-                if (row < h - 32)
+                const auto* offer = VillageTrade::Find(item.tradeOffer);
+                if (offer)
                 {
-                    text(row, line, ink);
-                    row += 19;
+                    glyph = offer->item == VillageTrade::Item::Herb      ? Glyph::Herb
+                            : offer->item == VillageTrade::Item::Essence ? Glyph::Crystal
+                                                                         : Glyph::Flask;
                 }
-            };
-            while (words >> word)
-            {
-                const std::string candidate = line.empty() ? word : line + " " + word;
-                if (!line.empty() && r.FitText(candidate, w - 32) != candidate)
+                // Only the selected product's total is guaranteed visible in compact layouts.
+                if (i == selected && options.size() == m_TradeQuotes.size() &&
+                    item.tradeOffer < m_TradeQuotes.size())
                 {
-                    emit();
-                    line = word;
-                }
-                else
-                {
-                    line = candidate;
+                    m_TradeQuotes[item.tradeOffer] = item.tradeQuote;
+                    m_TradeQuoteShown[item.tradeOffer] = true;
+                    m_TradeQuotesReady = true;
                 }
             }
-            if (!line.empty())
+            Icon(r, glyph, x + 39, rowY + (wide ? 24 : 13), wide ? 14.f : 9.f, tint);
+            Text(r, x + 63, rowY + (wide ? 24 : 19), ShortLabel(item), tint, listW - 105);
+            if (!item.enabled)
             {
-                emit();
+                Icon(r, Glyph::Lock, x + listW + 4, rowY + (wide ? 25 : 13), 8, Muted());
             }
-            row += 8;
-        };
-        if (m_Confirm)
-        {
-            paragraph("확정한 선택은 바꿀 수 없습니다. Enter를 한 번 더 눌러 "
-                      "확정하세요.");
+            if (wide)
+            {
+                std::string state = item.enabled ? "선택 가능" : "조건 확인";
+                if (item.action == Action::Trade)
+                {
+                    state = std::to_string(item.tradeQuote.total) + " 동전 / " +
+                            std::to_string(TradeQuantity()) + "개";
+                }
+                Text(r, x + 63, rowY + 44, state, item.enabled ? accent : Muted(), listW - 75,
+                     .85f);
+            }
         }
-        if (!m_Feedback.empty() && m_Page == Page::Dialogue)
+        Text(r, x + 24, bodyY + listH - 2,
+             "↑ ↓  " + std::to_string(selected + 1) + " / " + std::to_string(options.size()),
+             Muted(), listW, .8f);
+        const float dx = wide ? x + 354 : x + 22;
+        const float dy = wide ? bodyY : bodyY + listH + 8;
+        const float dw = wide ? w - 376 : w - 44;
+        const float heroH = wide ? 114.f : m_Page == Page::Shop ? 58.f : 42.f;
+        if (wide)
         {
-            paragraph(m_Feedback);
+            r.Line({dx - 16, dy}, {dx - 16, bottom}, 1, Gold());
         }
-        paragraph(options[selected].detail);
+        Glyph hero = ActionIcon(option.action);
+        if (m_Page == Page::Dialogue)
+        {
+            hero = Glyph::Talk;
+        }
+        if (m_Page == Page::Shop)
+        {
+            const auto* offer = VillageTrade::Find(option.tradeOffer);
+            if (offer)
+            {
+                hero = offer->item == VillageTrade::Item::Herb      ? Glyph::Herb
+                       : offer->item == VillageTrade::Item::Essence ? Glyph::Crystal
+                                                                    : Glyph::Flask;
+            }
+        }
+        const float radius = wide ? 34.f : 15.f;
+        Ring(r, dx + radius + 2, dy + radius + 4, radius, accent, 12);
+        if (m_Page == Page::Dialogue)
+        {
+            const float cx = dx + radius + 2, cy = dy + radius + 4;
+            r.Ellipse(cx, cy - radius * .25f, radius * .24f, radius * .3f, Paper());
+            r.Triangle({cx - radius * .6f, cy + radius * .6f}, {cx, cy},
+                       {cx + radius * .6f, cy + radius * .6f}, accent);
+        }
+        else
+        {
+            Icon(r, hero, dx + radius + 2, dy + radius + 4, radius * .68f, accent);
+        }
+        const float infoX = dx + radius * 2 + 18;
+        Text(r, infoX, dy + 24, ShortLabel(option), Paper(), dw - (infoX - dx), wide ? 1.15f : 1.f);
+        if (!wide && m_Page == Page::Shop)
+        {
+            Text(r, infoX, dy + 47,
+                 std::to_string(TradeQuantity()) + "개  /  총 " +
+                     std::to_string(option.tradeQuote.total) + " 동전",
+                 Gold(), dw - (infoX - dx));
+        }
+        if (wide)
+        {
+            Text(r, infoX, dy + 50,
+                 option.enabled ? "조건 충족 · Enter 실행" : "조건 미충족 · 아래 설명 확인",
+                 option.enabled ? Sage() : Muted(), dw - (infoX - dx));
+            if (m_Page == Page::Skills && context.skills)
+            {
+                const auto id = static_cast<PlayerSkills::Id>(selected);
+                Pips(r, infoX + 4, dy + 71, context.skills->Rank(id), 3, Violet());
+                Text(r, dx, dy + 101,
+                     "마력 " + std::to_string(static_cast<int>(PlayerSkills::Cost(id))) +
+                         "  /  대기 " +
+                         std::to_string(static_cast<int>(PlayerSkills::Cooldown(id))) + "초",
+                     Muted(), dw);
+            }
+            else if (m_Page == Page::Shop)
+            {
+                Text(r, infoX, dy + 74, std::to_string(option.tradeQuote.total) + " 동전", Gold(),
+                     dw - (infoX - dx));
+                Bar(r, dx + 4, dy + 88, dw - 8, 5,
+                    option.tradeQuote.capacity
+                        ? static_cast<float>(option.tradeQuote.stock) / option.tradeQuote.capacity
+                        : 0,
+                    Sage());
+                Text(r, dx, dy + 108,
+                     "창고 " + std::to_string(option.tradeQuote.stock) + " / " +
+                         std::to_string(option.tradeQuote.capacity),
+                     Muted(), dw);
+            }
+            else if (m_Page == Page::Exploration && context.regions)
+            {
+                const auto* record = context.regions->At(SelectedRegion(context.regions->Count()));
+                if (record)
+                {
+                    Pips(r, infoX + 4, dy + 72, static_cast<int>(record->phase) + 1, 5, Sage());
+                    Text(r, dx, dy + 104, RegionMemories::PhaseName(record->phase), Sage(), dw);
+                }
+            }
+            else if (m_Page == Page::Journal)
+            {
+                const auto* definition = Quests::Find(SelectedQuest());
+                const auto goal = rpg.Journal().NextObjective(SelectedQuest());
+                const float progress =
+                    definition->objectives.empty()
+                        ? 1.f
+                        : static_cast<float>(goal) / definition->objectives.size();
+                Bar(r, dx + 4, dy + 89, dw - 8, 5, progress, Sage());
+                Text(r, dx, dy + 108, rpg.Journal().Status(SelectedQuest()), Sage(), dw);
+            }
+            else
+            {
+                Text(r, dx, dy + 101,
+                     m_Page == Page::Crafting   ? "재료 → 연성 → 완성"
+                     : m_Page == Page::Dialogue ? "말과 선택은 관계에 남습니다."
+                                                : RpgProgress::FocusName(rpg.Build().focus),
+                     accent, dw);
+            }
+        }
+        std::string detail = option.label + "\n" + option.detail;
+        if (m_Page == Page::Inventory)
+        {
+            detail +=
+                "\n" + context.playerStats + "\n" + RpgProgress::FocusEffect(rpg.Build().focus);
+            detail += "\n위력 " + std::to_string(rpg.Build().power) + " · 보호 " +
+                      std::to_string(rpg.Build().vitality) + " · 영성 " +
+                      std::to_string(rpg.Build().spirit);
+            detail += "\n약초 " + std::to_string(rpg.Herbs()) + " · 정수 " +
+                      std::to_string(rpg.Essence()) + " · 회복 영약 " +
+                      std::to_string(rpg.Tonics()) + " · 영혼핵 " + std::to_string(rpg.Core());
+        }
+        if (!m_Feedback.empty())
+        {
+            detail = m_Feedback + "\n\n" + detail;
+        }
         if (m_Page == Page::Shop && context.economy)
         {
-            paragraph(std::string("지역 산업: ") +
-                      VillageEconomy::Industry(context.marketVillage).specialty +
-                      ". 주민 소비와 30초 생산에 따라 재고·시세가 바뀝니다. 중재한 이웃의 협력은 "
-                      "생산을 돕습니다.");
+            detail += "\n지역 산업: " +
+                      std::string(VillageEconomy::Industry(context.marketVillage).specialty) +
+                      "\n주민 소비와 30초 생산에 따라 재고·시세가 바뀝니다. 이웃의 협력이 생산을 "
+                      "돕습니다.";
+            detail += "\n다음 생산·소비 " +
+                      std::to_string(static_cast<int>(std::ceil(context.economy->NextCycle()))) +
+                      "초";
             const auto* market = context.economy->At(context.marketVillage);
             if (market)
             {
-                paragraph("직전 생산/소비: 약초 " + std::to_string(market->produced[0]) + "/" +
+                detail += "\n직전 생산/소비: 약초 " + std::to_string(market->produced[0]) + "/" +
                           std::to_string(market->consumed[0]) + " · 정수 " +
                           std::to_string(market->produced[1]) + "/" +
                           std::to_string(market->consumed[1]) + " · 영약 " +
                           std::to_string(market->produced[2]) + "/" +
-                          std::to_string(market->consumed[2]));
+                          std::to_string(market->consumed[2]);
             }
         }
         if (m_Page == Page::Journal)
         {
             const std::string id = SelectedQuest();
             const auto& definition = *Quests::Find(id);
-            paragraph("보상: " + rpg.Journal().RewardText(id));
-            if (h >= 560)
-            {
-                paragraph(definition.description);
-            }
+            detail += "\n보상: " + rpg.Journal().RewardText(id) + "\n" + definition.description;
             for (std::size_t i = 0; i < definition.objectives.size(); ++i)
             {
-                if (row < h - 32)
-                {
-                    text(row, rpg.Journal().ObjectiveText(id, i), ink);
-                    row += 20;
-                }
+                detail += "\n" + rpg.Journal().ObjectiveText(id, i);
             }
             if (id == QuestIds::Erin)
             {
-                paragraph(rpg.Objective());
+                detail += "\n" + rpg.Objective();
             }
         }
-        text(h - 12,
-             m_Page == Page::Journal    ? "←→ 의뢰 / ↑↓ 항목 / Enter 실행 / Esc 닫기 / L 전환"
-             : m_Page == Page::Dialogue ? "↑↓ 대화 / Enter 답변 / Esc 닫기 / L 의뢰 / I 장비"
-             : m_Page == Page::Shop
-                 ? "↑↓ 상품 / ←→ 수량 1·5·10 / Enter 거래 / B·Esc 닫기"
-                 : "↑↓ 선택 / Enter 실행 / Esc 닫기 / I 장비 / K 스킬 / L 의뢰 / C 제작 / B 상점",
-             muted);
+        const std::string selectionKey =
+            std::to_string(static_cast<int>(m_Page)) + ":" + std::to_string(selected) + ":" +
+            std::to_string(m_QuestIndex) + ":" + std::to_string(m_RegionIndex) + ":" +
+            std::to_string(m_QuantityIndex);
+        if (selectionKey != m_DetailSelection)
+        {
+            m_DetailSelection = selectionKey;
+            m_DetailScroll = 0;
+        }
+        if (m_DetailText != detail || m_DetailWidth != dw)
+        {
+            m_DetailText = detail;
+            m_DetailWidth = dw;
+            m_DetailLines = Wrap(r, detail, dw - 12);
+        }
+        const float textY = dy + heroH + 10;
+        const int lineCount = (std::max)(1, static_cast<int>((bottom - 24 - textY) / 20));
+        m_DetailPageLines = lineCount;
+        m_DetailScroll = (std::max)(
+            0, (std::min)(m_DetailScroll, static_cast<int>(m_DetailLines.size()) - lineCount));
+        for (int i = 0;
+             i < lineCount && m_DetailScroll + i < static_cast<int>(m_DetailLines.size()); ++i)
+        {
+            Text(r, dx, textY + i * 20, m_DetailLines[m_DetailScroll + i], Paper(), dw - 12);
+        }
+        if (static_cast<int>(m_DetailLines.size()) > lineCount)
+        {
+            Text(r, dx, bottom - 4,
+                 "PgUp / PgDn  자세히  " + std::to_string(m_DetailScroll + 1) + "/" +
+                     std::to_string(m_DetailLines.size()),
+                 Muted(), dw, .8f);
+        }
+        r.Line({x + 20, y + h - 56}, {x + w - 20, y + h - 56}, 1, Gold());
+        Text(r, x + 22, y + h - 32,
+             m_Confirm             ? "확정 후 되돌릴 수 없습니다. Enter 다시 눌러 확정 / Esc 취소"
+             : option.irreversible ? "영구 선택 · 실행 전 한 번 더 확인합니다. Enter 선택"
+             : option.enabled      ? "Enter  실행"
+                                   : "조건 미충족 · 상세 설명을 확인하세요",
+             m_Confirm ? Danger() : Gold(), w - 44);
+        Text(r, x + 22, y + h - 12, "↑↓ 선택   ←→ 의뢰·지역·수량   PgUp/PgDn 설명   Esc 닫기",
+             Muted(), w - 44, .85f);
     }
 
 private:
 
+    int m_DetailScroll = 0;
+    int m_DetailPageLines = 1;
+    float m_DetailWidth = 0;
+    std::string m_DetailText, m_DetailSelection;
+    std::vector<std::string> m_DetailLines;
+    std::array<bool, 6> m_TradeQuoteShown{};
     Page m_Page = Page::Closed;
     std::size_t m_Selected = 0;
     bool m_Confirm = false;
     std::size_t m_QuantityIndex = 0;
     std::size_t m_QuestIndex = 1;
+    std::size_t m_RegionIndex = 0;
     std::string m_Feedback;
     bool m_TradeQuotesReady = false;
     std::array<VillageTrade::Quote, 6> m_TradeQuotes;

@@ -215,6 +215,23 @@ public:
         return count;
     }
 
+    void RestoreRegionBosses(unsigned mask)
+    {
+        if (!initialized || StageTwo() || mask > 7)
+        {
+            return;
+        }
+        m_DefeatedBosses |= mask;
+        bossDefeated = m_DefeatedBosses == AllBosses;
+        enemies.erase(std::remove_if(enemies.begin(), enemies.end(),
+                                     [this](const Enemy& enemy)
+                                     {
+                                         return enemy.boss && BossArenaDefeated(enemy.bossArena);
+                                     }),
+                      enemies.end());
+        // These were rewarded when originally defeated. Restoration never calls the reward path.
+    }
+
     std::vector<Enemy> enemies;
     std::vector<Projectile> projectiles;
     std::vector<Drop> drops;

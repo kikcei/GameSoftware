@@ -166,8 +166,10 @@
     <ClInclude Include="BossAttackTiming.h" />
     <ClInclude Include="SaveWriter.h" />
     <ClInclude Include="HuntingJourney.h" />
+    <ClInclude Include="RegionMemories.h" />
     <ClInclude Include="RpgProgress.h" />
     <ClInclude Include="RpgMenu.h" />
+    <ClInclude Include="GameUi.h" />
     <ClInclude Include="VillageTrade.h" />
     <ClInclude Include="VillageEconomy.h" />
     <ClInclude Include="NpcRelationships.h" />
