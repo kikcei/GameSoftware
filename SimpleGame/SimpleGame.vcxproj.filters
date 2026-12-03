@@ -44,6 +44,8 @@
     <ClInclude Include="RpgProgress.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="RpgMenu.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="GameUi.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldServices.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldHud.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="VillageTrade.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="VillageEconomy.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="NpcRelationships.h"><Filter>헤더 파일</Filter></ClInclude>

@@ -1,0 +1,76 @@
+월드 서비스 조회와 HUD 분리 — 2026-12-03
+
+1. 작업 범위와 기준
+연금원 의뢰·복원 작업을 release의 42a95ed로 커밋한 뒤, 최초 분석의 구조 개선 항목을 진행했다.
+후속 변경은 미커밋이며 푸시하지 않았다. 빌드·테스트·게임 실행은 사용자 담당이다.
+Prototype에서 서비스 접근/목표 조회와 HUD 표현을 분리하여, 후속 콘텐츠가 같은 규칙을 사용하도록 한다.
+전투·경제·의뢰 조건·보상·입력과 저장 형식/진행도를 유지한다.
+
+2. WorldServices.h — 현재 상태의 읽기 전용 조회
+생성 인자:
+  const LegacyState&, const LevelOneMap&, worldX, worldY, combatX, combatY
+좌표는 Prototype의 기존 좌표 함수로 구한 값을 그대로 전달한다.
+전역 월드 좌표와 활성 전투 지역의 로컬 좌표를 따로 유지한다.
+
+이동한 조회:
+  NearAlchemyBench / ShopVillage / NearQuestStation / NearQuestContact /
+  RegionalQuestVillage / RegionTarget / RegionDirection / RuinsQuestTarget /
+  QuestTarget / QuestDirection / NearPortal / NearRuinsRune / NearCamp / CampSafe
+InHunting과 좌표 getter, 값으로 반환하는 QuestDestination도 제공한다.
+
+원래의 거리·경계 부등호·마을 우선순위·미해제 봉인·실제 NPC 위치·귀환 포털 안내를 유지한다.
+게임 상태/재고/보상/퀘스트를 수정하거나 새 저장 필드를 소유하지 않는다.
+화면과 실제 실행 조건은 같은 조회 본문을 사용하며 Prototype의 기존 메서드는 이 조회로 위임한다.
+
+수명 계약:
+- 상태와 지도는 const 참조로 빌린다. 월드 객체보다 오래 보관하지 않는다.
+- 좌표는 생성 순간의 값이다. 이동·포털·귀환·행동 뒤에는 Services()로 다시 만든다.
+- 목적지나 안전 판정 결과를 저장하지 않는다. 행동 실행 시 기존 코드가 현재 상태에서 재검사한다.
+- 서비스 참조나 HUD 뷰를 저장 스레드/비동기 작업에 캡처하지 않는다.
+
+3. WorldHud.h — 읽기 전용 화면 표현
+DrawLevelMap / DrawVillageGuide / DrawFarmingGuide / DrawQuestTracker /
+DrawInterface / DrawSaveWarning과 공통 BossArenaColor를 옮겼다.
+WorldHudFrame은 화면 크기·토글·선택 주민·타이머·청크 수를 값으로 받고,
+알림/FPS 문자열과 미니맵 span 배열만 const 참조로 빌린다.
+큰 월드/주민/지역 기록/미니맵 배열을 프레임마다 복사하지 않는다.
+
+WorldHud는 WorldServices를 값으로 갖지만 그 내부 상태/지도 참조는 읽기 전용이다.
+Prototype이나 씬 그래프를 참조하지 않으며 저장·보상·입력 처리를 호출하지 않는다.
+WorldMinimapSpan은 원래 MinimapSpan의 column/row/length/Color 필드를 그대로 옮긴 타입이다.
+Prototype의 BuildMinimap과 캐시 생성·무효화 시점은 유지한다.
+
+그리기 순서:
+  일반 HUD → 생존술/지역/연금원 안내 → 지도 → 의뢰 추적
+  메뉴가 열리면 기존 RpgMenu.Draw 사용
+  저장 경고는 양쪽 경우 모두 마지막
+H 안내의 가림, J 주민 카드, F9 진단, 작은 창 조건과 기존 색상·배치·표시 문구를 유지한다.
+RpgMenu의 거래 견적 표시는 기존 클래스가 계속 소유하며 표시/실행 검증을 바꾸지 않는다.
+
+4. Prototype의 역할과 남은 분리 후보
+Services()는 현재 상태의 조회 뷰, Hud()는 해당 화면 프레임의 표현 뷰를 만든다.
+HUD actor 콜백은 뷰 하나를 만들고 기존 순서로 화면과 저장 경고를 그린다.
+기존 외부 호출과 게임 내부 접근 메서드는 위임 어댑터로 유지한다.
+서비스 실행, 실제 비용/보상 확정, 저장, 씬/월드 소유권과 입력 연결은 Prototype에 유지한다.
+추가 분리 시 이 실행 경로의 원자성·저장 스냅샷 소유권과 모니터링 순서를 먼저 보존한다.
+지형 생성/모델 배치와 상호작용 실행부는 이후 분리 후보다.
+
+5. 정적 확인
+- HEAD(42a95ed)와 비교: 서비스 조회 본문 14개가 공백 제외 동일하다.
+- HUD 6개 본문은 menuOpen/loadedChunks와 services 조회 이름 치환을 제외하고 동일하다.
+- 보스 색상 본문과 나머지 Prototype 함수 본문 78개가 공백 제외 동일하다.
+- 저장/전투/성장/스킬/사회/경제/원정/의뢰/메뉴/입력 파일은 변경하지 않았다.
+- 신규 두 헤더와 기존 헤더의 프로젝트·필터 단일 등록, 로컬 41개 헤더의 include 비순환을 확인했다.
+- Prototype은 4006줄에서 3263줄로 줄었다. 이는 코드 분리 규모이며 성능 측정치가 아니다.
+- C++14/Allman, clang-format19 임시 호환 설정과 git diff --check를 확인한다.
+  저장소 .clang-format과 실제 플레이어 저장은 변경하지 않았다.
+
+6. 사용자가 실행 후 확인할 항목
+1) 프로젝트 빌드와 신규 헤더 등록, 기존 V19/구버전 저장 열기 및 진행도 유지.
+2) 마을/원정/연금원에서 HUD·미니맵·H/J/M/N/F9, 작은 창과 메뉴 가림 순서.
+3) 상점/게시판/제작대의 실제 거리 경계와 메뉴 접근 조건, 품절·지갑 한도·재검사.
+4) 이동 중 NPC의 의뢰 목적지, 외부 신호대와 보고 장소, 연금원 포털 경유 안내.
+5) 포털·R 귀환·원정 이동 직후 좌표/목적지가 새 상태를 사용하는지.
+6) 주술·기존 의뢰·외부 사건·연금원 복원·중복 보고와 저장/재시작 유지.
+7) 저장 오류·잠김 경고가 일반 화면/H/메뉴 위에 표시되는지.
+8) 실제 프레임·UI 비용은 같은 조건의 새 로그로 비교한다. FPS 향상 수치는 측정하지 않았다.

@@ -1,0 +1,580 @@
+#pragma once
+
+#include "GameUi.h"
+#include "WorldServices.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct WorldMinimapSpan
+{
+    int column, row, length;
+    Color tint;
+};
+
+// Borrow only stable strings and minimap spans for this draw call; large world data is not copied.
+struct WorldHudFrame
+{
+    const std::string& notice;
+    const std::string& fpsLabel;
+    const std::vector<WorldMinimapSpan>& minimapSpans;
+    int width = 1280, height = 800;
+    std::int64_t chunkX = 0, chunkY = 0;
+    std::size_t loadedChunks = 0;
+    bool showVillageMap = false, showMinimap = true;
+    bool showHelp = false, showDiagnostics = false, showJournal = false, menuOpen = false;
+    int selectedResident = -1;
+    float noticeTimer = 0;
+};
+
+// Presentation has no access to the owning Prototype or to mutable gameplay state.
+class WorldHud : private WorldHudFrame
+{
+public:
+
+    WorldHud(WorldServices queries, const WorldHudFrame& frame)
+        : WorldHudFrame(frame), services(queries), legacy(queries.State())
+    {
+    }
+
+    void DrawWorld(Renderer& r) const
+    {
+        DrawInterface(r);
+        DrawFarmingGuide(r);
+        if (showMinimap || showVillageMap)
+        {
+            DrawLevelMap(r);
+        }
+        DrawQuestTracker(r);
+    }
+
+    static Color BossArenaColor(const LegacyState& legacy, int index)
+    {
+        if (legacy.journey.StageTwo() && index == 2 && !legacy.combat.FinalSealOpen())
+        {
+            return Color(.55f, .35f, .8f);
+        }
+        if (legacy.combat.BossArenaDefeated(index))
+        {
+            return Color(.58f, .74f, .55f);
+        }
+        return legacy.combat.bossAwakened ? Color(.95f, .36f, .28f) : Color(.67f, .53f, .78f);
+    }
+
+    void DrawSaveWarning(Renderer& r) const
+    {
+        if (legacy.CanSave() && legacy.saveStatus.find("오류") == std::string::npos &&
+            legacy.saveStatus.find("실패") == std::string::npos)
+        {
+            return;
+        }
+        const float w = (std::min)(720.f, width - 24.f), x = (width - w) / 2;
+        GameUi::Panel(r, x, 8, w, 42, GameUi::Danger());
+        GameUi::Icon(r, GameUi::Glyph::Lock, x + 18, 29, 10, GameUi::Danger());
+        GameUi::Text(r, x + 38, 35, legacy.saveStatus, GameUi::Danger(), w - 50);
+    }
+
+private:
+
+    void DrawLevelMap(Renderer& r) const
+    {
+        if (menuOpen || showHelp)
+        {
+            return;
+        }
+        if (showVillageMap || !LevelOneMap::Contains(services.CombatX(), services.CombatY()))
+        {
+            DrawVillageGuide(r);
+            return;
+        }
+        if (!showMinimap || width < 580 || height < 400 || showJournal)
+        {
+            return;
+        }
+
+        float x = static_cast<float>(width) - 176;
+        float y = 20;
+        GameUi::Panel(r, x - 24, y, 180, 206);
+        r.Text(x, y + 21, legacy.journey.Away() ? "원정 사냥터" : "잿빛 마을과 숲",
+               Color(.76f, .79f, .64f));
+
+        constexpr float scale = 128.f / LevelOneMap::Size;
+        for (const auto& span : minimapSpans)
+        {
+            r.Rect(x + span.column * scale, y + 32 + span.row * scale, span.length * scale, scale,
+                   span.tint);
+        }
+
+        const auto marker = [&](double tileX, double tileY, float radius, Color tint)
+        {
+            r.Ellipse(x + static_cast<float>(tileX + .5) * scale,
+                      y + 32 + static_cast<float>(tileY + .5) * scale, radius, radius, tint);
+        };
+        if (!legacy.journey.Away())
+        {
+            marker(LevelOneMap::VillageEast, LevelOneMap::EastGateY, 4, Color(.98f, .78f, .32f));
+            marker(LevelOneMap::SouthGateX, LevelOneMap::VillageSouth, 4, Color(.98f, .78f, .32f));
+        }
+        for (int i = 0; i < LevelOneMap::BossArenaCount; ++i)
+        {
+            const auto arena = LevelOneMap::BossArena(i);
+            marker(arena.x, arena.y, 4, BossArenaColor(i));
+        }
+        marker(services.CombatX(), services.CombatY(), 3, Color(1, .97f, .85f));
+        if (RegionMemories::External(legacy.journey.ActiveRegion()))
+        {
+            marker(40, 40, 5, Color(.3f, .85f, .9f));
+        }
+        const auto target = services.QuestTarget(legacy.rpg.Journal().Tracked());
+        const double tx = target.x - legacy.journey.OriginX(),
+                     ty = target.y - legacy.journey.OriginY();
+        if (target.valid && LevelOneMap::Contains(tx, ty))
+        {
+            marker(tx, ty, 5, Color(.78f, .53f, 1));
+        }
+
+        const auto legend = r.FitText("보라 의뢰 / 청록 신호대", 148);
+        r.Text(x - 10, y + 181, legend.c_str(), GameUi::Muted());
+        GameUi::Text(r, x - 10, y + 199, "N 접기  ·  M 마을 경로", GameUi::Gold(), 158, .8f);
+    }
+
+    void DrawVillageGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || width < 580 || showJournal || height < 480)
+        {
+            return;
+        }
+        const bool expanded = showVillageMap && width >= 850;
+        const float w = expanded ? 298.f : 180.f, x = width - w - 20.f, y = 20;
+        Panel(r, x, y, w, expanded ? 298.f : 206.f);
+        Icon(r, Glyph::Compass, x + 20, y + 22, 12, Gold());
+        Text(r, x + 40, y + 28, expanded ? "일곱 마을의 길" : "여행자의 나침반", Paper(), w - 52);
+        const int current = VillageSociety::At(services.WorldX(), services.WorldY());
+        const auto target = services.QuestTarget(legacy.rpg.Journal().Tracked());
+        const int destination = target.valid ? VillageSociety::At(target.x, target.y) : -1;
+        if (!expanded)
+        {
+            Ring(r, x + 90, y + 92, 39, Gold(), 24);
+            Text(r, x + 84, y + 47, "N", Muted(), 20, .8f);
+            Icon(r, Glyph::Compass, x + 90, y + 92, 30, Sage());
+            for (int i = 0; i < VillageSociety::VillageCount; ++i)
+            {
+                Diamond(r, x + 24 + i * 22, y + 151, i == current ? 4.f : 2.f,
+                        i == destination ? Violet()
+                        : i == current   ? Sage()
+                                         : Gold());
+            }
+            Text(r, x + 12, y + 178, VillageSociety::Name(current), Paper(), w - 24);
+            Text(r, x + 12, y + 197, "M  마을 경로 펼치기", Muted(), w - 24, .85f);
+            return;
+        }
+        std::array<unsigned, VillageSociety::VillageCount> populations{};
+        unsigned letters = 0;
+        for (const auto& resident : legacy.society.residents)
+        {
+            ++populations[resident.village];
+            letters += resident.state == VillageSociety::State::CourierOut;
+        }
+        r.Line({x + 24, y + 57}, {x + 24, y + 237}, 2, Gold());
+        for (int i = 0; i < VillageSociety::VillageCount; ++i)
+        {
+            const float row = y + 60 + i * 30.f;
+            const auto center = VillageSociety::Center(i);
+            const auto distance = static_cast<std::int64_t>(
+                std::hypot(services.WorldX() - center.x, services.WorldY() - center.y));
+            const Color tint = i == current ? Sage() : i == destination ? Violet() : Paper();
+            Diamond(r, x + 24, row, i == current ? 6.f : 3.f, tint);
+            Text(r, x + 42, row + 5, VillageSociety::Name(i), tint, 126);
+            Text(r, x + 172, row + 5,
+                 i == current ? "머무는 곳" : std::to_string(distance) + " 타일", Muted(), 112,
+                 .85f);
+            Text(r, x + 42, row + 18, std::to_string(populations[i]) + "명의 주민", Muted(), 130,
+                 .7f);
+        }
+        Text(r, x + 16, y + 271,
+             "배달 " + std::to_string(letters) + "  ·  이주 " +
+                 std::to_string(legacy.society.migrations),
+             Muted(), w - 32, .85f);
+        Text(r, x + 16, y + 290, "M 접기  /  보라 표식: 의뢰 목적지", Gold(), w - 32, .8f);
+    }
+
+    void DrawFarmingGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showDiagnostics || (showJournal && width < 850) ||
+            height < 620 || width < 580)
+        {
+            return;
+        }
+        const float x = 20, y = 194, w = 304;
+        const auto& combat = legacy.combat;
+        const auto& memories = legacy.journey.Memories();
+        std::string heading, objective, direction;
+        int completed = 0, total = 0;
+        Glyph glyph = Glyph::Compass;
+        if (legacy.journey.StageTwo())
+        {
+            heading = "봉인된 연금원";
+            completed = combat.SealActive(0) + combat.SealActive(1);
+            total = 2;
+            glyph = Glyph::Lock;
+            objective = combat.bossDefeated      ? "기사대장 격파 · 입구 포털로 귀환"
+                        : combat.FinalSealOpen() ? "남동쪽 기사대장 구역으로 이동"
+                                                 : "수비대장 격파 후 E로 봉인 해제";
+            direction = "입구 (8, 11)  /  E 귀환  ·  R 마을";
+            const auto& journal = legacy.rpg.Journal();
+            if (journal.Phase(QuestIds::RuinsRestoration) != Quests::Phase::Dormant)
+            {
+                heading = "연금원에 다시 켜는 불씨";
+                completed =
+                    journal.RuinsAttuned(0) + journal.RuinsAttuned(1) + journal.RuinsAttuned(2);
+                total = 3;
+                glyph = Glyph::Crystal;
+                const auto next = journal.NextObjective(QuestIds::RuinsRestoration);
+                objective = next < Quests::Find(QuestIds::RuinsRestoration)->objectives.size()
+                                ? journal.ObjectiveText(QuestIds::RuinsRestoration, next)
+                                : "세 불빛이 남았습니다. 에린·로웬의 후일담을 들어보세요.";
+            }
+            else if (combat.bossDefeated)
+            {
+                objective = "잿빛 게시판에서 연금원 조사 수락·보고";
+            }
+        }
+        else if (const auto* record = memories.Tracked())
+        {
+            heading = memories.EventName(record->region);
+            completed = static_cast<int>(record->phase) + 1;
+            total = 5;
+            objective = memories.Objective(*record);
+            direction = services.RegionDirection(memories.TrackedIndex());
+        }
+        else
+        {
+            heading = "숲의 생존술";
+            total = static_cast<int>(LevelOneCombat::Lesson::Count);
+            for (int i = 0; i < total; ++i)
+            {
+                const auto lesson = static_cast<LevelOneCombat::Lesson>(i);
+                if (combat.HasLearned(lesson))
+                {
+                    ++completed;
+                }
+                else if (objective.empty())
+                {
+                    objective = LevelOneCombat::LessonTitle(lesson);
+                }
+            }
+            if (completed == total)
+            {
+                heading = "숲의 수호자";
+                objective = combat.FarmingObjective();
+                completed = combat.BossesDefeated();
+                total = LevelOneMap::BossArenaCount;
+            }
+            direction = combat.bossAwakened
+                            ? "수호자 " + std::to_string(combat.BossesDefeated()) + " / " +
+                                  std::to_string(LevelOneMap::BossArenaCount)
+                            : "각성까지 " + std::to_string(combat.kills) + " / " +
+                                  std::to_string(combat.BossKillsRequired());
+        }
+        Panel(r, x, y, w, 124, Sage());
+        Icon(r, glyph, x + 21, y + 24, 12, Sage());
+        Text(r, x + 44, y + 29, heading, Paper(), w - 60);
+        Pips(r, x + 22, y + 48, completed, total, Sage());
+        Text(r, x + 18, y + 77, objective, Paper(), w - 36);
+        Text(r, x + 18, y + 101, direction, Muted(), w - 36, .85f);
+        Text(r, x + w - 80, y + 118, "O 탐험", Gold(), 70, .75f);
+    }
+
+    void DrawQuestTracker(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showJournal || showVillageMap || width < 900 || height < 620)
+        {
+            return;
+        }
+        const auto& journal = legacy.rpg.Journal();
+        const std::string id = journal.Tracked();
+        const auto* definition = Quests::Find(id);
+        if (!definition)
+        {
+            return;
+        }
+        const float x = width - 314.f, y = 246, w = 294;
+        Panel(r, x, y, w, 138, Violet());
+        Icon(r, Glyph::Book, x + 22, y + 26, 12, Violet());
+        Text(r, x + 44, y + 31, definition->title, Paper(), w - 62);
+        const auto next = journal.NextObjective(id);
+        const bool active = journal.Phase(id) == Quests::Phase::Active;
+        Text(r, x + 18, y + 61,
+             active && next < definition->objectives.size() ? journal.ObjectiveText(id, next)
+                                                            : journal.Status(id),
+             Sage(), w - 36);
+        const float fraction = active && next < definition->objectives.size()
+                                   ? static_cast<float>(journal.Count(id, next)) /
+                                         (std::max)(1u, definition->objectives[next].target)
+                               : journal.Phase(id) == Quests::Phase::Ready ||
+                                       journal.Phase(id) == Quests::Phase::Completed
+                                   ? 1.f
+                                   : 0.f;
+        Bar(r, x + 20, y + 73, w - 40, 4, fraction, Violet());
+        Text(r, x + 18, y + 101, services.QuestDirection(id), Muted(), w - 36, .85f);
+        Text(r, x + 18, y + 126, "L  의뢰와 보상 확인", Gold(), w - 36, .85f);
+    }
+
+    void DrawInterface(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen)
+        {
+            return;
+        }
+        if (width < 480 || height < 480)
+        {
+            Text(r, 12, 28, "창을 480 × 480 이상으로 늘려 주세요.", Paper(), width - 24.f);
+            return;
+        }
+        const auto& combat = legacy.combat;
+        const float x = 20, y = 20, w = 304;
+        Panel(r, x, y, w, 130);
+        Ring(r, x + 32, y + 35, 21, Gold(), 12);
+        Icon(r, Glyph::Crystal, x + 32, y + 32, 14, Violet());
+        Text(r, x + 20, y + 65, std::to_string(combat.level), Paper(), 37, 1.1f);
+        std::string district = legacy.journey.StageTwo() ? "봉인된 연금원"
+                               : services.InHunting()    ? "잿빛 숲"
+                                                         : "마을 사이의 길";
+        const int village = VillageSociety::At(services.WorldX(), services.WorldY());
+        if (legacy.journey.Away())
+        {
+            const auto region = legacy.journey.ActiveRegion();
+            district =
+                "먼 땅  " + std::to_string(region.first) + " : " + std::to_string(region.second);
+        }
+        if (village >= 0)
+        {
+            district = VillageSociety::Name(village);
+        }
+        Text(r, x + 66, y + 26, district, Gold(), w - 82);
+        const std::string health = std::to_string(static_cast<int>(combat.health)) + " / " +
+                                   std::to_string(static_cast<int>(combat.MaxHealth()));
+        Text(r, x + 66, y + 49, "체력  " + health, Paper(), w - 82, .85f);
+        Bar(r, x + 68, y + 56, w - 86, 11, combat.health / combat.MaxHealth(),
+            Color(.66f, .24f, .29f));
+        Text(r, x + 66, y + 86,
+             "마력  " + std::to_string(static_cast<int>(legacy.skills.Mana())) + " / 100", Muted(),
+             w - 82, .85f);
+        Bar(r, x + 68, y + 92, w - 86, 5, legacy.skills.Mana() / 100, Color(.41f, .57f, .77f));
+        const float xp = combat.level == 50
+                             ? 1.f
+                             : static_cast<float>(combat.experience) / combat.ExperienceNeeded();
+        Bar(r, x + 18, y + 115, w - 36, 3, xp, Gold());
+        Text(r, x + 18, y + 103, "Lv", Muted(), 30, .75f);
+        Panel(r, x, y + 140, w, 33);
+        Chip(r, Glyph::Coin, x + 9, y + 143, 104, std::to_string(legacy.rpg.Coins()));
+        Chip(r, Glyph::Herb, x + 112, y + 143, 88, std::to_string(legacy.rpg.Herbs()), Sage());
+        Chip(r, Glyph::Flask, x + 208, y + 143, 84, std::to_string(legacy.rpg.Tonics()), Violet());
+
+        const float slotW = width >= 700 ? 92.f : 78.f, gap = 10;
+        const float hotW = slotW * 3 + gap * 2, hotX = (width - hotW) / 2, hotY = height - 112.f;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            const auto id = static_cast<PlayerSkills::Id>(i);
+            const int rank = legacy.skills.Rank(id);
+            const float cooldown = legacy.skills.Remaining(id), sx = hotX + i * (slotW + gap);
+            const bool enough = legacy.skills.Mana() >= PlayerSkills::Cost(id);
+            const bool available = rank > 0 && cooldown <= 0 && enough && services.InHunting() &&
+                                   !combat.PlayerDead() && legacy.CanSave();
+            const Color tint = rank == 0 ? Muted() : i == 0 ? Gold() : i == 1 ? Sage() : Violet();
+            Panel(r, sx, hotY, slotW, 86, available ? tint : Color(.32f, .29f, .31f));
+            Icon(r,
+                 i == 0   ? Glyph::Bolt
+                 : i == 1 ? Glyph::Shield
+                          : Glyph::Reclaim,
+                 sx + slotW / 2, hotY + 28, 19, tint);
+            if (cooldown > 0)
+            {
+                const float fraction = (std::min)(1.f, cooldown / PlayerSkills::Cooldown(id));
+                r.Rect(sx + 5, hotY + 5, slotW - 10, 45 * fraction, Color(.04f, .03f, .06f, .8f));
+                Text(r, sx + slotW / 2 - 10, hotY + 35,
+                     std::to_string(static_cast<int>(std::ceil(cooldown))), Paper(), 42, 1.15f);
+            }
+            Key(r, sx + 5, hotY + 6, PlayerSkills::Key(id), tint);
+            Pips(r, sx + slotW / 2 - 13, hotY + 53, rank, 3, tint);
+            const std::string state = rank == 0               ? "미습득"
+                                      : !legacy.CanSave()     ? "잠김"
+                                      : combat.PlayerDead()   ? "행동 불가"
+                                      : cooldown > 0          ? "재충전"
+                                      : !enough               ? "마력 부족"
+                                      : !services.InHunting() ? "안전 지역"
+                                                              : "준비";
+            Text(r, sx + 9, hotY + 77, state, available ? Paper() : Muted(), slotW - 18, .85f);
+        }
+        if (legacy.skills.WardRemaining() > 0)
+        {
+            Text(r, hotX, hotY - 10,
+                 "보호막  " +
+                     std::to_string(static_cast<int>(std::ceil(legacy.skills.WardRemaining()))) +
+                     "초",
+                 Sage(), hotW);
+        }
+        if (width >= 1100)
+        {
+            const char* keys[] = {"I", "K", "L", "O", "C", "B"};
+            const Glyph icons[] = {Glyph::Crystal, Glyph::Bolt,  Glyph::Book,
+                                   Glyph::Compass, Glyph::Flask, Glyph::Coin};
+            for (int i = 0; i < 6; ++i)
+            {
+                const float sx = 20 + i * 44.f;
+                Icon(r, icons[i], sx + 14, height - 67.f, 12, Gold());
+                Key(r, sx + 2, height - 49.f, keys[i]);
+            }
+        }
+        Text(r, width - 148.f, height - 17.f, "H 조작  ·  F9 정보", Muted(), 140, .8f);
+        std::string hint = noticeTimer > 0 ? notice : "";
+        if (hint.empty())
+        {
+            const int rune = services.NearRuinsRune();
+            hint = rune >= 0 ? (legacy.rpg.Journal().RuinsAttuned(static_cast<unsigned>(rune))
+                                    ? "이 문양에는 복원의 불씨가 남아 있습니다."
+                                    : "E  연금원의 문양 확인·안정화  /  L 복원 의뢰")
+                   : services.NearPortal()
+                       ? (legacy.journey.StageTwo() ? "E  마을로 귀환"
+                                                    : "E  봉인된 연금원으로 · 권장 Lv.6~10")
+                   : services.NearCamp()         ? "E  신호대와 방문객"
+                   : services.ShopVillage() >= 0 ? "E / B  교역소  ·  L 의뢰  ·  C 연금술"
+                   : services.NearAlchemyBench() ? "E / C  연금술 작업대"
+                   : services.NearQuestContact() ? "E  에린과 대화  ·  L 치료 의뢰"
+                                                 : "";
+        }
+        if (!hint.empty())
+        {
+            const float toastW = (std::min)(660.f, width - 40.f);
+            const auto lines = Wrap(r, hint, toastW - 48);
+            const auto count = (std::min)(std::size_t(2), lines.size());
+            const float toastH = 20.f + count * 20.f, tx = (width - toastW) / 2,
+                        ty = hotY - toastH - 26;
+            Panel(r, tx, ty, toastW, toastH, Sage());
+            Icon(r, Glyph::Talk, tx + 18, ty + 20, 10, Sage());
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                Text(r, tx + 36, ty + 24 + i * 20, lines[i], Paper(), toastW - 48);
+            }
+        }
+        if (showJournal)
+        {
+            const float dw = 308;
+            const float dx = width >= 850 ? width - 328.f : (width - dw) / 2;
+            const float dy = width >= 850 ? (height >= 700 ? 244.f : 20.f) : (height - 234.f) / 2;
+            Panel(r, dx, dy, dw, 234, Sage());
+            if (selectedResident >= 0 &&
+                selectedResident < static_cast<int>(legacy.society.residents.size()))
+            {
+                const auto& resident = legacy.society.residents[selectedResident];
+                Ring(r, dx + 38, dy + 43, 25, Gold(), 12);
+                r.Ellipse(dx + 38, dy + 35, 8, 10, Muted());
+                r.Triangle({dx + 22, dy + 59}, {dx + 38, dy + 43}, {dx + 54, dy + 59}, Muted());
+                Text(r, dx + 78, dy + 35, VillageSociety::ResidentName(resident), Paper(), dw - 96,
+                     1.1f);
+                Text(r, dx + 78, dy + 58,
+                     resident.courier ? "우편 배달부"
+                                      : VillageSociety::Personality(resident.personality),
+                     Gold(), dw - 96);
+                const int relation = legacy.relationships.Score(resident, legacy.rpg);
+                Text(r, dx + 18, dy + 92,
+                     std::string(NpcRelationships::Label(relation)) + "  " +
+                         std::to_string(relation),
+                     Sage(), dw - 36);
+                Text(r, dx + 18, dy + 118, VillageSociety::StateLabel(resident.state), Paper(),
+                     dw - 36);
+                Text(r, dx + 18, dy + 144,
+                     std::string(VillageSociety::Name(resident.village)) + "  " +
+                         std::to_string(resident.lot + 1) + "번 집",
+                     Muted(), dw - 36);
+                Text(r, dx + 18, dy + 168,
+                     "소식을 아는 마을  " +
+                         std::to_string(VillageSociety::KnownVillages(resident)) + " / 7",
+                     Muted(), dw - 36);
+                Text(r, dx + 18, dy + 192,
+                     resident.destination >= 0
+                         ? std::string("가는 곳  ") + VillageSociety::Name(resident.destination)
+                         : "이웃과 소식을 나누는 중",
+                     Muted(), dw - 36);
+                Text(r, dx + 18, dy + 221, "J 접기  ·  가까이 다가가 E 대화", Gold(), dw - 36,
+                     .85f);
+            }
+            else
+            {
+                Icon(r, Glyph::Talk, dx + dw / 2, dy + 64, 30, Sage());
+                Text(r, dx + 24, dy + 122, "아직 만난 주민이 없습니다.", Paper(), dw - 48);
+                Text(r, dx + 24, dy + 154, "가까운 주민에게 E로 말을 걸어 보세요.", Muted(),
+                     dw - 48);
+                Text(r, dx + 24, dy + 216, "J  접기", Gold(), dw - 48);
+            }
+        }
+        if (showDiagnostics && !showHelp && !(showJournal && width < 850))
+        {
+            const float dx = 20, dy = height >= 760 ? 334.f : 194.f, dw = 304;
+            Panel(r, dx, dy, dw, 164, Muted());
+            Text(r, dx + 16, dy + 25, fpsLabel + "  /  F9 닫기", Sage(), dw - 32);
+            Text(r, dx + 16, dy + 48,
+                 "청크 " + std::to_string(chunkX) + "," + std::to_string(chunkY) + "  /  로딩 " +
+                     std::to_string(loadedChunks),
+                 Muted(), dw - 32);
+            Text(r, dx + 16, dy + 71,
+                 "공격 " + std::to_string(static_cast<int>(combat.Damage())) + "  /  무기 +" +
+                     std::to_string(combat.weaponRank),
+                 Paper(), dw - 32);
+            Text(r, dx + 16, dy + 94,
+                 "사거리 " + std::to_string(combat.AttackRange()).substr(0, 4) + "  /  습득 " +
+                     std::to_string(combat.MagnetRadius()).substr(0, 4),
+                 Muted(), dw - 32);
+            const auto& fx = r.Effects().settings;
+            Text(r, dx + 16, dy + 117,
+                 std::string("후처리 ") +
+                     (r.Effects().IsReady() ? (fx.enabled ? "켜짐" : "꺼짐") : "사용 불가") +
+                     "  /  F1~8 효과",
+                 Muted(), dw - 32);
+            Text(r, dx + 16, dy + 141, legacy.saveStatus, Sage(), dw - 32, .85f);
+        }
+        if (showHelp)
+        {
+            r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height),
+                   Color(.025f, .02f, .04f, .85f));
+            const float hw = (std::min)(720.f, width - 40.f), hh = 408, hx = (width - hw) / 2,
+                        hy = (height - hh) / 2;
+            Panel(r, hx, hy, hw, hh, Gold());
+            Icon(r, Glyph::Compass, hx + 32, hy + 34, 18, Gold());
+            Text(r, hx + 66, hy + 40, "여행자의 길잡이", Paper(), hw - 90, 1.3f);
+            const char* instructions[] = {"W A S D  이동   /   Shift 달리기   /   + - 확대·축소",
+                                          "자동 공격·습득   /   Z 공명탄   X 보호막   V 생명 환원",
+                                          "E  주민·사물과 상호작용, 채집, 신호대, 포털",
+                                          "I 소지품·장비·성장   /   K 주술 습득·강화",
+                                          "L 의뢰와 보상   /   O 외부 지역의 기록",
+                                          "C 연금술 제작   /   B 마을 교역소",
+                                          "J 주민 정보   /   M 마을 경로   /   N 미니맵",
+                                          "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",
+                                          "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
+                                          "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·저장 종료",
+                                          "F9 진단 정보   /   F1~8 효과 설정   /   G 격자"};
+            for (int i = 0; i < 11; ++i)
+            {
+                Text(r, hx + 24, hy + 86 + i * 26, instructions[i], i % 2 ? Muted() : Paper(),
+                     hw - 48, hw < 600 ? .85f : 1.f);
+            }
+            Text(r, hx + 24, hy + 390, "H 또는 Esc  길잡이 접기", Gold(), hw - 48);
+        }
+    }
+
+    Color BossArenaColor(int index) const
+    {
+        return BossArenaColor(legacy, index);
+    }
+
+    const WorldServices services;
+    const LegacyState& legacy;
+};
