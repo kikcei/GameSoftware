@@ -356,7 +356,11 @@ public:
                      NpcDialogue::Opening(resident, relations, rpg) + " " +
                      NpcDialogue::ChoiceMemory(resident, relations, rpg),
                  speakerInRange},
-                {Action::NpcWork, "일과 성향 묻기", prefix + NpcDialogue::Work(resident),
+                {Action::NpcWork, "일과 성향 묻기",
+                 prefix + NpcDialogue::Work(resident) +
+                     (resident.courier && context.economy
+                          ? " " + context.economy->CargoDescription(resident.id)
+                          : ""),
                  speakerInRange},
                 {Action::NpcNews, "전해 들은 마을 소식 묻기",
                  prefix + NpcDialogue::News(resident, relations, rpg),
@@ -906,6 +910,8 @@ public:
         }
         if (m_Page == Page::Shop && context.economy)
         {
+            detail += "\n공동 물자 운송:\n" +
+                      context.economy->TransportSummary(context.marketVillage, context.society);
             detail += "\n지역 산업: " +
                       std::string(VillageEconomy::Industry(context.marketVillage).specialty) +
                       "\n주민 소비와 30초 생산에 따라 재고·시세가 바뀝니다. 이웃의 협력이 생산을 "

@@ -140,6 +140,13 @@ namespace Monitoring
         bool counted = false;
     };
 
+    struct Shipment
+    {
+        std::string courierId, fromVillageId, toVillageId, item;
+        unsigned quantity = 0;
+        bool returning = false;
+    };
+
     struct Snapshot
     {
         std::uint64_t sequence = 0, timestamp = 0;
@@ -162,6 +169,7 @@ namespace Monitoring
         std::vector<Quest> quests;
         std::vector<NpcBond> npcBonds;
         std::vector<Market> markets;
+        std::vector<Shipment> shipments;
         std::vector<Region> regions;
         std::int64_t activeRegionX = 0, activeRegionY = 0;
         std::size_t trackedRegion = 0;
@@ -454,6 +462,26 @@ namespace Monitoring
             values("produced", market.produced);
             values("consumed", market.consumed);
             out << '}';
+        }
+        out << "],\"shipments\":[";
+        first = true;
+        for (const auto& cargo : state.shipments)
+        {
+            if (!first)
+            {
+                out << ',';
+            }
+            first = false;
+            out << "{\"courierId\":";
+            String(out, cargo.courierId);
+            out << ",\"fromVillageId\":";
+            String(out, cargo.fromVillageId);
+            out << ",\"toVillageId\":";
+            String(out, cargo.toVillageId);
+            out << ",\"item\":";
+            String(out, cargo.item);
+            out << ",\"quantity\":" << cargo.quantity
+                << ",\"returning\":" << (cargo.returning ? "true" : "false") << '}';
         }
         out << "],\"exploration\":{\"activeX\":" << state.activeRegionX
             << ",\"activeY\":" << state.activeRegionY << ",\"tracked\":" << state.trackedRegion

@@ -291,6 +291,20 @@ class Prototype
             }
             snapshot.markets.push_back(std::move(record));
         }
+        for (std::size_t slot = 0; slot < legacy.economy.Shipments().size(); ++slot)
+        {
+            const auto& cargo = legacy.economy.Shipments()[slot];
+            if (!cargo.quantity)
+            {
+                continue;
+            }
+            snapshot.shipments.push_back(
+                {VillageSociety::ResidentId(VillageEconomy::CourierId(slot)),
+                 VillageSociety::Id(VillageEconomy::CargoSource(slot)),
+                 VillageSociety::Id(VillageEconomy::CargoDestination(slot)),
+                 VillageTrade::Name(cargo.item), cargo.quantity,
+                 cargo.state == VillageEconomy::CargoState::Returning});
+        }
         snapshot.npcBonds.reserve(society.bonds.All().size());
         for (const auto& edge : society.bonds.All())
         {
@@ -1843,6 +1857,33 @@ class Prototype
             {
                 PlaceSprite(VillageSociety::ResidentId(resident.id), "residents", x, y,
                             {Ground, false, -1, static_cast<int>(i)});
+                const auto* cargo =
+                    resident.courier ? legacy.economy.CargoFor(resident.id) : nullptr;
+                if (cargo)
+                {
+                    Actor& badge = Place("cargo/" + std::to_string(resident.id), "residents", x, y,
+                                         ActorLayer::Object);
+                    const auto item = cargo->item;
+                    const auto quantity = cargo->quantity;
+                    const bool returning = cargo->state == VillageEconomy::CargoState::Returning;
+                    badge.onDraw =
+                        [this, item, quantity, returning](Renderer& r, const Actor& actor)
+                    {
+                        const auto& pose = actor.WorldTransform();
+                        const auto p = Project(pose.x, pose.y);
+                        const Color tint = returning ? GameUi::Violet() : GameUi::Gold();
+                        GameUi::Icon(r,
+                                     item == VillageTrade::Item::Herb      ? GameUi::Glyph::Herb
+                                     : item == VillageTrade::Item::Essence ? GameUi::Glyph::Crystal
+                                                                           : GameUi::Glyph::Flask,
+                                     p.x + 16 * zoom, p.y - 48 * zoom, 9 * zoom, tint);
+                        if (zoom >= .7f)
+                        {
+                            GameUi::Text(r, p.x + 28 * zoom, p.y - 43 * zoom,
+                                         std::to_string(quantity), tint, 36, .8f);
+                        }
+                    };
+                }
             }
         }
         for (std::size_t i = 0; i < legacy.combat.enemies.size(); ++i)
@@ -3072,8 +3113,25 @@ public:
         monitorMs = FrameMilliseconds(monitorStart, FrameClock::now());
     }
 
+    void RecordTransport(const VillageEconomy::TransportEvent& event)
+    {
+        savePending = true;
+        monitoring.Record(event.type, event.message, VillageSociety::Id(event.village),
+                          VillageSociety::ResidentId(event.courier));
+        if (VillageSociety::At(WorldX(), WorldY()) == event.village && noticeTimer <= 0 &&
+            !rpgMenu.Open())
+        {
+            Notice(event.message);
+        }
+    }
+
     void UpdateSociety(float dt)
     {
+        // Unload a returning courier before the next social step can dispatch another letter.
+        for (const auto& event : legacy.economy.RecoverReturnedCargo(legacy.society))
+        {
+            RecordTransport(event);
+        }
         legacy.society.Update(dt);
         if (legacy.economy.Update(dt, legacy.society))
         {
@@ -3109,6 +3167,11 @@ public:
         for (const auto& event : legacy.society.TakeEvents())
         {
             savePending = true;
+            VillageEconomy::TransportEvent transport;
+            if (legacy.economy.HandleCourierEvent(event, legacy.society, transport))
+            {
+                RecordTransport(transport);
+            }
             if (event.village >= 0 && event.village == playerVillage && noticeTimer <= 0 &&
                 !rpgMenu.Open())
             {

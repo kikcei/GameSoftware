@@ -35,7 +35,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 19;
+    static constexpr int CurrentVersion = 20;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -298,7 +298,7 @@ public:
 
         if (ok && version >= 17)
         {
-            ok = loadedEconomy.Read(in);
+            ok = loadedEconomy.Read(in) && loadedEconomy.ValidateCargo(loadedSociety);
         }
         else if (ok)
         {

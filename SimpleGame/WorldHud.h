@@ -500,7 +500,8 @@ private:
                          std::to_string(VillageSociety::KnownVillages(resident)) + " / 7",
                      Muted(), dw - 36);
                 Text(r, dx + 18, dy + 192,
-                     resident.destination >= 0
+                     resident.courier ? legacy.economy.CargoDescription(resident.id)
+                     : resident.destination >= 0
                          ? std::string("가는 곳  ") + VillageSociety::Name(resident.destination)
                          : "이웃과 소식을 나누는 중",
                      Muted(), dw - 36);

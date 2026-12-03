@@ -136,7 +136,7 @@ private:
     {
         if (m_Backup)
         {
-            if (!CopyFileW(m_Path.c_str(), (m_Path + L".pre-v19.bak").c_str(), TRUE) &&
+            if (!CopyFileW(m_Path.c_str(), (m_Path + L".pre-v20.bak").c_str(), TRUE) &&
                 GetLastError() != ERROR_FILE_EXISTS)
             {
                 return false;

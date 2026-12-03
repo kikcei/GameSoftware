@@ -10,6 +10,7 @@
 #include <ostream>
 #include <string>
 #include <utility>
+#include <vector>
 
 // Seven bounded markets. Simulation, displayed quotes and atomic trades share these rules.
 class VillageEconomy
@@ -28,6 +29,271 @@ public:
     {
         std::array<unsigned, 3> stock = {}, produced = {}, consumed = {};
     };
+
+    enum class CargoState
+    {
+        Empty,
+        Outbound,
+        Returning
+    };
+
+    struct Cargo
+    {
+        VillageTrade::Item item = VillageTrade::Item::Herb;
+        unsigned quantity = 0;
+        CargoState state = CargoState::Empty;
+    };
+
+    struct TransportEvent
+    {
+        std::string type, message;
+        int village = 0;
+        unsigned courier = 0;
+    };
+
+    static constexpr std::size_t CourierCount = WorldStories::VillageCount * 2;
+
+    static unsigned CourierId(std::size_t slot)
+    {
+        return static_cast<unsigned>(slot / 2) * WorldStories::InitialPopulation +
+               static_cast<unsigned>(slot % 2);
+    }
+
+    static int CargoSource(std::size_t slot)
+    {
+        return static_cast<int>(slot / 2);
+    }
+
+    static int CargoDestination(std::size_t slot)
+    {
+        return CargoSource(slot) + (slot % 2 == 0 ? 1 : -1);
+    }
+
+    static unsigned CargoLimit(VillageTrade::Item item)
+    {
+        return item == VillageTrade::Item::Herb      ? 6u
+               : item == VillageTrade::Item::Essence ? 3u
+                                                     : 2u;
+    }
+
+    static int CourierSlot(unsigned id)
+    {
+        const unsigned village = id / WorldStories::InitialPopulation;
+        const unsigned local = id % WorldStories::InitialPopulation;
+        return village < WorldStories::VillageCount && local < 2
+                   ? static_cast<int>(village * 2 + local)
+                   : -1;
+    }
+
+    const std::array<Cargo, CourierCount>& Shipments() const
+    {
+        return cargo;
+    }
+
+    const Cargo* CargoFor(unsigned courier) const
+    {
+        const int slot = CourierSlot(courier);
+        return slot >= 0 && cargo[slot].quantity ? &cargo[slot] : nullptr;
+    }
+
+    std::string CargoDescription(unsigned courier) const
+    {
+        const auto* load = CargoFor(courier);
+        if (!load)
+        {
+            return "공동 물자 없음. 두 이웃 마을의 중재와 여유 재고·부족 품목이 맞으면 출발 때 "
+                   "싣습니다.";
+        }
+        const auto slot = static_cast<std::size_t>(CourierSlot(courier));
+        return std::string(load->state == CargoState::Returning ? "반송 중: " : "운송 중: ") +
+               VillageTrade::Name(load->item) + " " + std::to_string(load->quantity) + "개 → " +
+               VillageSociety::Name(load->state == CargoState::Returning ? CargoSource(slot)
+                                                                         : CargoDestination(slot));
+    }
+
+    std::string TransportSummary(int village, const VillageSociety* society = nullptr) const
+    {
+        std::string result;
+        for (std::size_t slot = 0; slot < cargo.size(); ++slot)
+        {
+            if (cargo[slot].quantity &&
+                (CargoSource(slot) == village || CargoDestination(slot) == village))
+            {
+                const auto* carrier = society ? society->FindResident(CourierId(slot)) : nullptr;
+                result += (carrier ? VillageSociety::ResidentName(*carrier) : "우편 배달부") +
+                          " / " + CargoDescription(CourierId(slot)) + "\n";
+            }
+        }
+        return result.empty() ? "운송 물자 없음. 이웃 두 마을을 중재하면 여유 재고를 실어 나릅니다."
+                              : result;
+    }
+
+    bool ValidateCargo(const VillageSociety& society) const
+    {
+        for (std::size_t slot = 0; slot < cargo.size(); ++slot)
+        {
+            if (!cargo[slot].quantity)
+            {
+                continue;
+            }
+            const auto* carrier = society.FindResident(CourierId(slot));
+            if (!carrier || !carrier->courier || carrier->village != CargoSource(slot) ||
+                carrier->state == VillageSociety::State::Migrating ||
+                ((carrier->state == VillageSociety::State::CourierOut ||
+                  carrier->state == VillageSociety::State::CourierBack) &&
+                 carrier->destination != CargoDestination(slot)) ||
+                (cargo[slot].state == CargoState::Outbound &&
+                 carrier->state != VillageSociety::State::CourierOut))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool HandleCourierEvent(const VillageSociety::Event& event, const VillageSociety& society,
+                            TransportEvent& report)
+    {
+        // Consume the authentic, ordered events from the same bounded society update before saving.
+        if (!initialized || event.resident < 0 ||
+            (event.type != "letter_sent" && event.type != "letter_delivered"))
+        {
+            return false;
+        }
+        const int index = CourierSlot(static_cast<unsigned>(event.resident));
+        if (index < 0)
+        {
+            return false;
+        }
+        const auto slot = static_cast<std::size_t>(index);
+        const int source = CargoSource(slot), destination = CargoDestination(slot);
+        const auto* carrier = society.FindResident(static_cast<unsigned>(event.resident));
+        if (!carrier || !carrier->courier || carrier->village != source || destination < 0 ||
+            destination >= WorldStories::VillageCount || carrier->destination != destination)
+        {
+            return false;
+        }
+        auto& load = cargo[slot];
+        if (event.type == "letter_sent")
+        {
+            if (load.quantity || event.village != source ||
+                carrier->state != VillageSociety::State::CourierOut ||
+                !Cooperating(source, society) || !Cooperating(destination, society))
+            {
+                return false;
+            }
+            unsigned bestQuantity = 0, bestNeed = 0;
+            VillageTrade::Item selected = VillageTrade::Item::Herb;
+            for (unsigned item = 0; item < 3; ++item)
+            {
+                const auto kind = static_cast<VillageTrade::Item>(item);
+                const unsigned available =
+                    markets[source].stock[item] > Industry(source).target[item]
+                        ? markets[source].stock[item] - Industry(source).target[item]
+                        : 0;
+                unsigned promised = 0;
+                for (std::size_t other = 0; other < cargo.size(); ++other)
+                {
+                    if (cargo[other].state == CargoState::Outbound && cargo[other].item == kind &&
+                        CargoDestination(other) == destination)
+                    {
+                        promised += cargo[other].quantity;
+                    }
+                }
+                const unsigned supply = markets[destination].stock[item] + promised;
+                const unsigned need = supply < Industry(destination).target[item]
+                                          ? Industry(destination).target[item] - supply
+                                          : 0;
+                const unsigned quantity = (std::min)(CargoLimit(kind), (std::min)(available, need));
+                const unsigned priority = need * 100 / Industry(destination).target[item];
+                if (quantity && (!bestQuantity || priority > bestNeed))
+                {
+                    selected = kind;
+                    bestQuantity = quantity;
+                    bestNeed = priority;
+                }
+            }
+            if (!bestQuantity)
+            {
+                return false;
+            }
+            load = {selected, bestQuantity, CargoState::Outbound};
+            markets[source].stock[static_cast<unsigned>(selected)] -= bestQuantity;
+            report = {"cargo_departed", CargoDescription(carrier->id), source, carrier->id};
+            return true;
+        }
+        if (load.state != CargoState::Outbound || event.village != destination ||
+            carrier->state != VillageSociety::State::CourierBack)
+        {
+            return false;
+        }
+        const auto item = load.item;
+        const unsigned delivered =
+            Add(markets[destination].stock[static_cast<unsigned>(item)], load.quantity, item);
+        load.quantity -= delivered;
+        if (load.quantity)
+        {
+            load.state = CargoState::Returning;
+        }
+        else
+        {
+            load = {};
+        }
+        report = {delivered ? "cargo_delivered" : "cargo_return_pending",
+                  std::string(VillageTrade::Name(item)) + " " + std::to_string(delivered) +
+                      "개 도착 / " + VillageSociety::Name(destination) +
+                      (load.quantity
+                           ? " / 창고 공간 부족, " + std::to_string(load.quantity) + "개 반송"
+                           : ""),
+                  destination, carrier->id};
+        return true;
+    }
+
+    std::vector<TransportEvent> RecoverReturnedCargo(const VillageSociety& society)
+    {
+        std::vector<TransportEvent> reports;
+        if (!initialized)
+        {
+            return reports;
+        }
+        for (std::size_t slot = 0; slot < cargo.size(); ++slot)
+        {
+            auto& load = cargo[slot];
+            if (load.state != CargoState::Returning)
+            {
+                continue;
+            }
+            const auto* carrier = society.FindResident(CourierId(slot));
+            const int source = CargoSource(slot);
+            if (!carrier || !carrier->courier || carrier->village != source ||
+                carrier->state == VillageSociety::State::Migrating ||
+                carrier->state == VillageSociety::State::CourierOut ||
+                carrier->state == VillageSociety::State::CourierBack ||
+                VillageSociety::At(carrier->position.x, carrier->position.y) != source)
+            {
+                continue;
+            }
+            const auto item = load.item;
+            const unsigned returned =
+                Add(markets[source].stock[static_cast<unsigned>(item)], load.quantity, item);
+            if (!returned)
+            {
+                continue;
+            }
+            load.quantity -= returned;
+            if (!load.quantity)
+            {
+                load = {};
+            }
+            reports.push_back(
+                {"cargo_returned",
+                 std::string(VillageTrade::Name(item)) + " " + std::to_string(returned) +
+                     "개를 출발 창고에 돌려놓았습니다." +
+                     (load.quantity ? " 남은 물자는 창고 공간이 생길 때까지 보관합니다." : ""),
+                 source, carrier->id});
+        }
+        return reports;
+    }
 
     static const Profile& Industry(int village)
     {
@@ -175,7 +441,7 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "VILLAGE_ECONOMY_V1 " << markets.size() << ' ' << accumulator << '\n';
+        out << "VILLAGE_ECONOMY_V2 " << markets.size() << ' ' << accumulator << '\n';
         for (std::size_t village = 0; village < markets.size(); ++village)
         {
             out << village;
@@ -189,6 +455,12 @@ public:
             }
             out << '\n';
         }
+        out << "COURIER_CARGO_V1 " << cargo.size() << '\n';
+        for (std::size_t slot = 0; slot < cargo.size(); ++slot)
+        {
+            out << slot << ' ' << static_cast<unsigned>(cargo[slot].item) << ' '
+                << cargo[slot].quantity << ' ' << static_cast<unsigned>(cargo[slot].state) << '\n';
+        }
     }
 
     bool Read(std::istream& in)
@@ -196,7 +468,8 @@ public:
         VillageEconomy loaded;
         std::string marker;
         std::size_t count = 0;
-        if (!(in >> marker >> count >> loaded.accumulator) || marker != "VILLAGE_ECONOMY_V1" ||
+        if (!(in >> marker >> count >> loaded.accumulator) ||
+            (marker != "VILLAGE_ECONOMY_V1" && marker != "VILLAGE_ECONOMY_V2") ||
             count != loaded.markets.size() || !std::isfinite(loaded.accumulator) ||
             loaded.accumulator < 0 || loaded.accumulator >= 30)
         {
@@ -222,6 +495,29 @@ public:
                 }
             }
         }
+        if (marker == "VILLAGE_ECONOMY_V2")
+        {
+            if (!(in >> marker >> count) || marker != "COURIER_CARGO_V1" ||
+                count != loaded.cargo.size())
+            {
+                return false;
+            }
+            for (std::size_t slot = 0; slot < loaded.cargo.size(); ++slot)
+            {
+                unsigned id = 0, item = 0, quantity = 0, state = 0;
+                if (!(in >> id >> item >> quantity >> state) || id != slot || item > 2 ||
+                    state > 2 || (quantity == 0 && (item != 0 || state != 0)) ||
+                    (quantity != 0 &&
+                     (state == 0 || quantity > CargoLimit(static_cast<VillageTrade::Item>(item)) ||
+                      CargoDestination(slot) < 0 ||
+                      CargoDestination(slot) >= WorldStories::VillageCount)))
+                {
+                    return false;
+                }
+                loaded.cargo[slot] = {static_cast<VillageTrade::Item>(item), quantity,
+                                      static_cast<CargoState>(state)};
+            }
+        }
         loaded.initialized = true;
         *this = std::move(loaded);
         return true;
@@ -232,6 +528,18 @@ private:
     bool initialized = false;
     double accumulator = 0;
     std::array<Market, WorldStories::VillageCount> markets;
+    std::array<Cargo, CourierCount> cargo;
+
+    static bool Cooperating(int village, const VillageSociety& society)
+    {
+        const auto* story = WorldStories::At(village);
+        if (!story)
+        {
+            return false;
+        }
+        const auto* bond = society.bonds.Find(story->giver, story->partner);
+        return bond && bond->reconciled;
+    }
 
     unsigned BuyPrice(const VillageSociety& society, int village, VillageTrade::Item item,
                       unsigned stock) const
