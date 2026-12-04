@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <chrono>
 #include <vector>
 
 FontAtlas::~FontAtlas()
@@ -82,9 +83,9 @@ bool FontAtlas::Initialize()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    const std::vector<unsigned char> empty(TextureSize * TextureSize, 0);
+    atlasPixels.assign(TextureSize * TextureSize, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, TextureSize, TextureSize, 0, GL_RED, GL_UNSIGNED_BYTE,
-                 empty.data());
+                 atlasPixels.data());
     GLint allocatedWidth = 0;
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &allocatedWidth);
     if (allocatedWidth != TextureSize)
@@ -92,6 +93,7 @@ bool FontAtlas::Initialize()
         return false;
     }
     fallback = Get(L'?');
+    FlushUploads();
     RenderDiagnostics::Get().Event(
         "font=Malgun_Gothic height=16 atlas=2048x2048_R8 cells=4096 glyphs_cached_on_first_use");
     return fallback.visible;
@@ -104,6 +106,20 @@ const FontAtlas::Glyph& FontAtlas::Get(wchar_t character)
     {
         return found->second;
     }
+
+    struct RasterTimer
+    {
+        double& total;
+        std::chrono::steady_clock::time_point start;
+
+        ~RasterTimer()
+        {
+            total +=
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                    .count();
+        }
+    } timer{rasterMilliseconds, std::chrono::steady_clock::now()};
+
     constexpr int columns = TextureSize / CellSize;
     if (glyphs.size() >= columns * columns)
     {
@@ -141,16 +157,60 @@ const FontAtlas::Glyph& FontAtlas::Get(wchar_t character)
     const int x = (slot % columns) * CellSize, y = (slot / columns) * CellSize;
     if (visible)
     {
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        // Cell rows are 32 bytes, aligned to OpenGL's default four-byte unpack alignment.
-        glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, CellSize, CellSize, GL_RED, GL_UNSIGNED_BYTE,
-                        alpha.data());
-        uploadedBytes += alpha.size();
+        for (int row = 0; row < CellSize; ++row)
+        {
+            std::copy_n(alpha.data() + row * CellSize, CellSize,
+                        atlasPixels.data() + (y + row) * TextureSize + x);
+        }
+        dirtyFirstSlot = (std::min)(dirtyFirstSlot, slot);
+        dirtyLastSlot = (std::max)(dirtyLastSlot, slot);
     }
     const Glyph result{static_cast<float>(x) / TextureSize, static_cast<float>(y) / TextureSize,
                        static_cast<float>(extent.cx), visible};
     return glyphs.emplace(character, result).first->second;
+}
+
+void FontAtlas::FlushUploads()
+{
+    if (dirtyLastSlot < dirtyFirstSlot)
+    {
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    constexpr int columns = TextureSize / CellSize;
+    // Slots are append-only: upload the first partial row, full rows, and last partial row.
+    // This avoids a wide bounding rectangle when two new glyphs straddle a row boundary.
+    int slot = dirtyFirstSlot;
+    while (slot <= dirtyLastSlot)
+    {
+        const int column = slot % columns;
+        const int remaining = dirtyLastSlot - slot + 1;
+        const int cells = (std::min)(columns - column, remaining);
+        const int rows = column == 0 && cells == columns ? remaining / columns : 1;
+        const int x = column * CellSize, y = (slot / columns) * CellSize;
+        const int width = cells * CellSize, height = rows * CellSize;
+        const auto* source = atlasPixels.data() + y * TextureSize + x;
+        if (width != TextureSize)
+        {
+            uploadPixels.resize(static_cast<std::size_t>(width) * height);
+            for (int row = 0; row < height; ++row)
+            {
+                std::copy_n(source + row * TextureSize, width, uploadPixels.data() + row * width);
+            }
+            source = uploadPixels.data();
+        }
+        // Complete 32-pixel cells preserve the existing unpack alignment.
+        glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, GL_RED, GL_UNSIGNED_BYTE, source);
+        uploadedBytes += static_cast<std::size_t>(width) * height;
+        ++uploadCalls;
+        slot += cells * rows;
+    }
+    dirtyFirstSlot = columns * columns;
+    dirtyLastSlot = -1;
+    uploadMilliseconds +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
 std::wstring FontAtlas::Decode(const char* text)

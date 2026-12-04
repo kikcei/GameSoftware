@@ -17,7 +17,7 @@ def main():
     parser.add_argument("--skip-frames", type=int, default=120, help="Ignore startup frame IDs (default: 120)")
     parser.add_argument("--include-background", action="store_true", help="Include unfocused and resume frames (schema 5)")
     parser.add_argument("--target-fps", type=float, default=60, help="Frame budget target (default: 60)")
-    parser.add_argument("--minimum-schema", type=int, default=7, help="Instrumentation version expected for current code")
+    parser.add_argument("--minimum-schema", type=int, default=8, help="Instrumentation version expected for current code")
     args = parser.parse_args()
     if not math.isfinite(args.target_fps) or not 1 <= args.target_fps <= 1000:
         parser.error("--target-fps must be between 1 and 1000")
@@ -54,7 +54,9 @@ def main():
     cache_metrics = ["model_persistent_pose_hits", "model_palette_builds", "model_pose_cache_bytes"]
     update_metrics = ["cpu_frame_ms", "gameplay_ms", "society_ms", "monitor_ms",
                       "scene_creates", "scene_removes", "visible_actors"]
-    optional_metrics = model_metrics + loop_metrics + cache_metrics + update_metrics
+    submit_metrics = ["model_submit_ms", "primitive_submit_ms", "font_raster_ms",
+                      "font_upload_ms", "font_upload_calls"]
+    optional_metrics = model_metrics + loop_metrics + cache_metrics + update_metrics + submit_metrics
     for path in paths:
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
@@ -102,6 +104,7 @@ def main():
              f"Pacing (software FPS cap, requested VSync; None means older schema): {pacing}",
              f"Background/resume rows excluded: {background_rows}. --include-background keeps them.", "",
              "Times are CPU wall-clock measurements, not GPU timer queries.",
+             "Submit timings can include driver waits; font_upload_ms is nested in primitive_submit_ms.",
              "Mixed settings should be measured again in separate runs for comparison.", "",
              "로그 스키마 3부터 instances는 글자 도형을, upload_bytes는 신규 글자 캐시 전송량을 포함합니다.",
              "bitmap_chars는 스키마 3에서 출력 문자 수이며 공백을 포함합니다. 스키마는 events.log에서 확인하세요.", "",
@@ -111,6 +114,7 @@ def main():
              "VSync의 swap_ms와 소프트웨어 제한의 wait_ms는 렌더링 연산 시간과 구분해야 합니다.", "",
              "스키마 6: 프레임 간 포즈 캐시와 cpu_frame_ms를 기록합니다.",
              "스키마 7: gameplay_ms/society_ms/monitor_ms와 Actor 생성·삭제/가시 수를 구분합니다.",
+             "스키마 8: 모델/도형 제출과 글자 생성/업로드 CPU 시간을 구분하며 GPU 실행 시간은 측정하지 않습니다.",
              "actors는 지면 청크를 묶은 뒤 감소할 수 있으며 화면 물체/타일 수와 같은 뜻이 아닙니다.",
              "백분위는 기존 도구의 nearest-rank(ceil(N*p)-1) 방식입니다.", "",
              "| Metric | Mean | p50 | p95 | p99 | Max |", "|---|---:|---:|---:|---:|---:|"]
@@ -137,7 +141,8 @@ def main():
     spike_columns = ["frame", "elapsed_ms", "frame_interval_ms", "update_ms", "gameplay_ms",
                      "society_ms", "monitor_ms", "cpu_draw_ms", "sync_ms", "prepare_ms",
                      "world_ms", "ui_ms", "swap_ms", "draw_calls", "actors", "visible_actors",
-                     "scene_creates", "scene_removes"]
+                     "scene_creates", "scene_removes", "model_submit_ms", "primitive_submit_ms",
+                     "font_raster_ms", "font_upload_ms", "font_upload_calls"]
     spike_columns = [key for key in spike_columns if all(key in row for row in rows)]
     lines += ["| " + " | ".join(spike_columns) + " |",
               "| " + " | ".join("---:" for _ in spike_columns) + " |"]

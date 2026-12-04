@@ -3,6 +3,7 @@
 #include "ShaderLoader.h"
 #include "PrimitiveMeshCache.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iostream>
 
@@ -169,6 +170,9 @@ void Renderer::Begin()
 {
     frameStats = FrameStats();
     fontBytesAtFrameStart = font.UploadedBytes();
+    fontCallsAtFrameStart = font.UploadCalls();
+    fontRasterAtFrameStart = font.RasterMilliseconds();
+    fontUploadAtFrameStart = font.UploadMilliseconds();
     worldPass = true;
     models.Begin();
     modelsFlushed = false;
@@ -194,6 +198,8 @@ void Renderer::Flush()
     }
 
     ++frameStats.flushes;
+    const auto submitStart = std::chrono::steady_clock::now();
+    font.FlushUploads();
     frameStats.instances += instances.size();
     glUseProgram(program);
     glUniform2f(viewportUniform, static_cast<float>(width), static_cast<float>(height));
@@ -230,6 +236,9 @@ void Renderer::Flush()
     glUseProgram(0);
     instances.clear();
     previousMesh = Mesh::Count;
+    frameStats.primitiveSubmitMs +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - submitStart)
+            .count();
 }
 
 void Renderer::FinishScene()
@@ -258,7 +267,11 @@ void Renderer::FlushWorldModels()
         return;
     }
     Flush();
+    const auto modelStart = std::chrono::steady_clock::now();
     models.Flush(width, height, hdrScene);
+    frameStats.modelSubmitMs +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - modelStart)
+            .count();
     modelsFlushed = true;
     for (const auto& draw : worldOverlays)
     {

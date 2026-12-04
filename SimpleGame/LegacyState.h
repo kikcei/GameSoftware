@@ -25,6 +25,7 @@
 #include "RenderDiagnostics.h"
 #include "NpcRelationships.h"
 #include "VillageEconomy.h"
+#include "ResourceRegrowth.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -35,7 +36,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 20;
+    static constexpr int CurrentVersion = 21;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -99,10 +100,11 @@ class LegacyState
 
 public:
 
-    using Harvest = std::tuple<std::int64_t, std::int64_t, int>;
+    using Harvest = ResourceRegrowth::Key;
     WorldPosition player;
     int mood = 0;
     std::set<Harvest> harvested;
+    ResourceRegrowth regrowth;
     std::string saveStatus = "저장 준비 전";
     LevelOneCombat combat;
     HuntingJourney journey;
@@ -187,6 +189,7 @@ public:
         int loadedMood = 0;
         std::size_t retiredCount = 0;
         std::set<Harvest> loadedHarvest;
+        ResourceRegrowth loadedRegrowth;
         LevelOneCombat loadedCombat;
         HuntingJourney loadedJourney;
         RpgProgress loadedRpg;
@@ -241,6 +244,11 @@ public:
                     break;
                 }
             }
+        }
+
+        if (ok && version >= 21)
+        {
+            ok = loadedRegrowth.Read(in, loadedHarvest);
         }
 
         if (ok && version >= 2)
@@ -354,6 +362,7 @@ public:
         player = loadedPlayer;
         mood = loadedMood;
         harvested = std::move(loadedHarvest);
+        regrowth = std::move(loadedRegrowth);
         combat = std::move(loadedCombat);
         journey = std::move(loadedJourney);
         rpg = std::move(loadedRpg);
@@ -390,6 +399,7 @@ private:
         WorldPosition player;
         int mood;
         std::set<Harvest> harvested;
+        ResourceRegrowth regrowth;
         LevelOneCombat combat;
         HuntingJourney journey;
         RpgProgress rpg;
@@ -401,9 +411,10 @@ private:
 
         explicit SaveSnapshot(const LegacyState& state)
             : player(state.player), mood(state.mood), harvested(state.harvested),
-              combat(state.combat), journey(state.journey.SnapshotForSave()), rpg(state.rpg),
-              skills(state.skills), society(state.society), economy(state.economy),
-              relationships(state.relationships), appearances(state.appearances)
+              regrowth(state.regrowth.SnapshotForSave()), combat(state.combat),
+              journey(state.journey.SnapshotForSave()), rpg(state.rpg), skills(state.skills),
+              society(state.society), economy(state.economy), relationships(state.relationships),
+              appearances(state.appearances)
         {
         }
 
@@ -418,6 +429,7 @@ private:
             {
                 out << std::get<0>(h) << ' ' << std::get<1>(h) << ' ' << std::get<2>(h) << '\n';
             }
+            regrowth.Write(out);
             combat.Write(out);
             journey.Write(out);
             rpg.Write(out);

@@ -172,6 +172,7 @@
     <ClInclude Include="GameUi.h" />
     <ClInclude Include="WorldServices.h" />
     <ClInclude Include="WorldHud.h" />
+    <ClInclude Include="ResourceRegrowth.h" />
     <ClInclude Include="VillageTrade.h" />
     <ClInclude Include="VillageEconomy.h" />
     <ClInclude Include="NpcRelationships.h" />

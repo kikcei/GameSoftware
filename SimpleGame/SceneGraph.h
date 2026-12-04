@@ -55,8 +55,11 @@ public:
 
         if (syncing)
         {
-            actor->synchronized = true;
-            synchronizedNodes.insert(actor);
+            if (!actor->synchronized)
+            {
+                actor->synchronized = true;
+                synchronizedNodes.insert(actor);
+            }
             actor->touched = generation;
         }
         return *actor;
@@ -136,9 +139,16 @@ public:
         }
         for (Actor* child : actor->childNodes)
         {
-            child->synchronized = false;
-            synchronizedNodes.erase(child);
-            RetainChildren(child->name);
+            RetainNode(*child);
+        }
+    }
+
+    void RetainSubtree(const std::string& name)
+    {
+        RequireMutable();
+        if (Actor* actor = Find(name))
+        {
+            RetainNode(*actor);
         }
     }
 
@@ -275,6 +285,19 @@ private:
         links.erase(std::remove(links.begin(), links.end(), &actor), links.end());
         auto& children = owner->children;
         children.erase(std::remove(children.begin(), children.end(), actor.name), children.end());
+    }
+
+    void RetainNode(Actor& actor)
+    {
+        if (actor.synchronized)
+        {
+            actor.synchronized = false;
+            synchronizedNodes.erase(&actor);
+        }
+        for (Actor* child : actor.childNodes)
+        {
+            RetainNode(*child);
+        }
     }
 
     void EraseSubtree(Actor& actor)

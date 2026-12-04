@@ -54,6 +54,8 @@ public:
         std::size_t actors = 0;
         double syncMs = 0, prepareMs = 0, worldMs = 0, postMs = 0, uiMs = 0;
         double gameplayMs = 0, societyMs = 0, monitorMs = 0;
+        double modelSubmitMs = 0, primitiveSubmitMs = 0, fontRasterMs = 0, fontUploadMs = 0;
+        std::size_t fontUploadCalls = 0;
         std::uint64_t sceneCreates = 0, sceneRemoves = 0;
         std::size_t visibleActors = 0;
         int width = 0, height = 0;
@@ -75,6 +77,9 @@ public:
         result.worldDrawCalls += result.models.drawCalls;
         result.uploadBytes += result.models.uploadBytes;
         result.uploadBytes += font.UploadedBytes() - fontBytesAtFrameStart;
+        result.fontRasterMs = font.RasterMilliseconds() - fontRasterAtFrameStart;
+        result.fontUploadMs = font.UploadMilliseconds() - fontUploadAtFrameStart;
+        result.fontUploadCalls = font.UploadCalls() - fontCallsAtFrameStart;
         result.postDrawCalls = post.DrawCalls();
         result.legacyEstimatedCalls += result.postDrawCalls;
         result.legacyEstimatedCalls += static_cast<unsigned>(result.models.instances);
@@ -172,6 +177,8 @@ private:
     FontAtlas font;
     bool fontReady = false;
     std::size_t fontBytesAtFrameStart = 0;
+    std::size_t fontCallsAtFrameStart = 0;
+    double fontRasterAtFrameStart = 0, fontUploadAtFrameStart = 0;
     FrameStats frameStats;
     bool worldPass = true;
     bool hdrScene = false;

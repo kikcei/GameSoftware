@@ -230,7 +230,9 @@ namespace
             << stats.models.paletteBuilds << ',' << stats.models.poseCacheBytes << ','
             << loop.eventMs + loop.updateMs + drawMilliseconds << ',' << stats.gameplayMs << ','
             << stats.societyMs << ',' << stats.monitorMs << ',' << stats.sceneCreates << ','
-            << stats.sceneRemoves << ',' << stats.visibleActors << '\n';
+            << stats.sceneRemoves << ',' << stats.visibleActors << ',' << stats.modelSubmitMs << ','
+            << stats.primitiveSubmitMs << ',' << stats.fontRasterMs << ',' << stats.fontUploadMs
+            << ',' << stats.fontUploadCalls << '\n';
         RenderDiagnostics::Get().Frame(csv.str());
         ++frames;
         drawSum += stats.DrawCalls();

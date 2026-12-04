@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -40,6 +41,7 @@ class Prototype
     struct Tile
     {
         Kind kind = Ground;
+        Kind growing = Ground;
         float tint = 0;
         bool road = false;
         int village = -1;
@@ -50,6 +52,7 @@ class Prototype
     using Key = std::pair<std::int64_t, std::int64_t>;
     using Chunk = std::array<Tile, 256>;
     std::map<Key, Chunk> chunks;
+    std::set<LegacyState::Harvest> dirtyResourceTiles;
     std::int64_t chunkX = 0, chunkY = 0;
     double localX = LevelOneMap::PlazaX, localY = LevelOneMap::PlazaY;
     float zoom = 1, time = 0;
@@ -94,6 +97,7 @@ class Prototype
 
     std::vector<FallenVisual> fallen;
     Monitoring::Publisher monitoring;
+    std::shared_ptr<const Monitoring::Labels> monitoringLabels;
     bool showVillageMap = false, showMinimap = true;
     bool showHelp = false, showDiagnostics = false;
     LevelOneMap farmingMap;
@@ -202,6 +206,37 @@ class Prototype
             VillageSociety::At(static_cast<double>(x) * 16 + 8, static_cast<double>(y) * 16 + 8));
     }
 
+    void BuildMonitoringLabels()
+    {
+        auto labels = std::make_shared<Monitoring::Labels>();
+        for (int village = 0; village < VillageSociety::VillageCount; ++village)
+        {
+            labels->villages[village] = VillageSociety::Id(village);
+            for (int lot = 0; lot < VillageSociety::LotCount(village); ++lot)
+            {
+                labels->houses.push_back(
+                    {VillageSociety::HomeId(village, lot), labels->villages[village]});
+            }
+        }
+        for (const auto& resident : legacy.society.residents)
+        {
+            labels->residents.emplace(
+                resident.id, Monitoring::Labels::Resident{VillageSociety::ResidentId(resident.id),
+                                                          VillageSociety::ResidentName(resident)});
+        }
+        for (int i = 0; i < 7; ++i)
+        {
+            labels->states[i] = VillageSociety::StateCode(static_cast<VillageSociety::State>(i));
+        }
+        for (int i = 0; i < 3; ++i)
+        {
+            labels->traits[i] = VillageSociety::Personality(i);
+        }
+        labels->standings = {
+            {NpcRelationships::Label(-5), NpcRelationships::Label(0), NpcRelationships::Label(8)}};
+        monitoringLabels = std::move(labels);
+    }
+
     void PublishMonitoring()
     {
         if (!monitoring.Due())
@@ -209,7 +244,14 @@ class Prototype
             return;
         }
         Monitoring::Snapshot snapshot;
+        if (!monitoringLabels)
+        {
+            BuildMonitoringLabels();
+        }
+        snapshot.labels = monitoringLabels;
         snapshot.playerX = WorldX();
+        snapshot.resourceElapsed = legacy.regrowth.Elapsed();
+        snapshot.regrowingNodes = legacy.regrowth.CoolingCount();
         snapshot.playerY = WorldY();
         snapshot.playerHealth = legacy.combat.health;
         snapshot.playerLevel = legacy.combat.level;
@@ -359,8 +401,7 @@ class Prototype
             {
                 const auto position = VillageSociety::House(i, lot);
                 Monitoring::Home home;
-                home.id = VillageSociety::HomeId(i, lot);
-                home.villageId = VillageSociety::Id(i);
+                home.sourceHome = snapshot.homes.size();
                 home.x = position.x;
                 home.y = position.y;
                 snapshot.homes.push_back(std::move(home));
@@ -381,34 +422,30 @@ class Prototype
         {
             const auto home = VillageSociety::House(resident.village, resident.lot);
             Monitoring::Npc npc;
-            npc.id = VillageSociety::ResidentId(resident.id);
+            npc.sourceId = resident.id;
+            npc.sourceVillage = resident.village;
+            npc.sourceHome = VillageSociety::HomeOffset(resident.village) + resident.lot;
+            npc.sourceDestination = resident.destination;
+            npc.sourceLocation = VillageSociety::At(resident.position.x, resident.position.y);
+            npc.sourceTrait = resident.personality;
+            npc.sourceState = static_cast<int>(resident.state);
+            npc.sourceCourier = resident.courier;
             // Fill all ownership/count information in the same resident pass.
             // Searching the full population once per house made each capture quadratic.
-            snapshot.homes[VillageSociety::HomeOffset(resident.village) + resident.lot].ownerId =
-                npc.id;
+            snapshot.homes[VillageSociety::HomeOffset(resident.village) + resident.lot]
+                .sourceOwner = static_cast<int>(resident.id);
             auto& village = snapshot.villages[resident.village];
             ++village.residents;
             ++village.npcCount;
-            npc.name = VillageSociety::ResidentName(resident);
-            npc.villageId = npc.homeVillageId = VillageSociety::Id(resident.village);
-            npc.locationVillageId =
-                VillageSociety::Id(VillageSociety::At(resident.position.x, resident.position.y));
-            npc.role = resident.courier ? "courier" : "resident";
-            npc.mood = "CALM";
-            npc.trait = VillageSociety::Personality(resident.personality);
-            npc.state = VillageSociety::StateCode(resident.state);
             npc.x = resident.position.x;
             npc.y = resident.position.y;
             npc.chunkX = static_cast<std::int64_t>(std::floor(npc.x / 16));
             npc.chunkY = static_cast<std::int64_t>(std::floor(npc.y / 16));
             npc.homeX = home.x;
             npc.homeY = home.y;
-            npc.homeId = VillageSociety::HomeId(resident.village, resident.lot);
-            npc.destinationVillageId = VillageSociety::Id(resident.destination);
             npc.knownVillages = VillageSociety::KnownVillages(resident);
             npc.waypoint = resident.waypoint;
             npc.playerRelation = legacy.relationships.Score(resident, legacy.rpg);
-            npc.playerStanding = NpcRelationships::Label(npc.playerRelation);
             npc.talkingToPlayer = society.InPlayerDialogue(resident.id);
             snapshot.npcs.push_back(std::move(npc));
             if (resident.state == VillageSociety::State::Migrating)
@@ -417,7 +454,7 @@ class Prototype
                 ++snapshot.villages[resident.destination].incoming;
                 snapshot
                     .homes[VillageSociety::HomeOffset(resident.destination) + resident.reservedLot]
-                    .reservedBy = VillageSociety::ResidentId(resident.id);
+                    .sourceReservation = static_cast<int>(resident.id);
             }
             if (resident.state == VillageSociety::State::CourierOut ||
                 resident.state == VillageSociety::State::CourierBack)
@@ -516,11 +553,19 @@ class Prototype
         return a >= 0 ? a / 16 : (a - 15) / 16;
     }
 
+    static ResourceRegrowth::Kind ResourceKind(Kind kind)
+    {
+        return kind == Flowers ? ResourceRegrowth::Kind::Herb : ResourceRegrowth::Kind::Essence;
+    }
+
     Tile ResolveHarvestedTile(const Key& key, int index, Tile tile) const
     {
         if ((tile.kind == Crystal || tile.kind == Flowers) &&
-            legacy.harvested.count(LegacyState::Harvest(key.first, key.second, index)))
+            legacy.harvested.count(LegacyState::Harvest(key.first, key.second, index)) &&
+            !legacy.regrowth.Ready(LegacyState::Harvest(key.first, key.second, index),
+                                   ResourceKind(tile.kind)))
         {
+            tile.growing = tile.kind;
             tile.kind = Ground;
         }
         return tile;
@@ -729,7 +774,7 @@ class Prototype
             {
                 Kind k = At(i, j).kind;
 
-                if (k == Ground || k == Crystal)
+                if (k == Ground || k == Crystal || k == Flowers)
                 {
                     continue;
                 }
@@ -1307,6 +1352,10 @@ class Prototype
         }
         context.relations = &legacy.relationships;
         context.skills = &legacy.skills;
+        context.resourceStatus =
+            "약초는 3분, 정수는 6분 뒤 다시 자랍니다. 개별 재생 중 " +
+            std::to_string(legacy.regrowth.CoolingCount()) +
+            "곳. 전에 채집한 곳도 첫 재생 주기를 기다린 뒤 다시 찾을 수 있습니다.";
         const auto& combat = legacy.combat;
         std::ostringstream stats;
         stats << "레벨 " << combat.level << " / 무기 +" << combat.weaponRank << " / 공격력 "
@@ -1751,6 +1800,86 @@ class Prototype
         }
     }
 
+    void PlaceRegrowingResource(const std::string& name, const std::string& parent, int x, int y,
+                                const LegacyState::Harvest& key, Kind kind)
+    {
+        Actor& sprout = Place(name, parent, x, y, ActorLayer::Decal);
+        sprout.inView = [this](const Actor& actor)
+        {
+            const auto& pose = actor.WorldTransform();
+            return OnScreen(pose.x, pose.y, 80);
+        };
+        const auto type = ResourceKind(kind);
+        sprout.onDraw = [this, key, type](Renderer& r, const Actor& actor)
+        {
+            const auto& pose = actor.WorldTransform();
+            const auto p = Project(pose.x, pose.y);
+            const Color tint =
+                type == ResourceRegrowth::Kind::Herb ? GameUi::Sage() : GameUi::Violet();
+            r.Ellipse(p.x, p.y, 5 * zoom, 2 * zoom, Color(tint.r, tint.g, tint.b, .45f));
+            if (std::hypot(pose.x - localX, pose.y - localY) <= 2.4)
+            {
+                GameUi::Icon(r,
+                             type == ResourceRegrowth::Kind::Herb ? GameUi::Glyph::Herb
+                                                                  : GameUi::Glyph::Crystal,
+                             p.x, p.y - 12 * zoom, 6 * zoom, tint);
+                const int remaining =
+                    static_cast<int>(std::ceil(legacy.regrowth.Remaining(key, type)));
+                GameUi::Text(r, p.x - 40, p.y - 27 * zoom,
+                             "재생 " + std::to_string(remaining) + "초", tint, 110, .8f);
+            }
+        };
+    }
+
+    void RefreshResourceVisuals()
+    {
+        // Gameplay deadlines advance immediately; only presentation work is spread over frames.
+        std::size_t refreshed = 0;
+        while (!dirtyResourceTiles.empty() && refreshed < 64)
+        {
+            const auto key = *dirtyResourceTiles.begin();
+            dirtyResourceTiles.erase(dirtyResourceTiles.begin());
+            const Key chunk{std::get<0>(key), std::get<1>(key)};
+            const auto found = chunks.find(chunk);
+            if (found == chunks.end())
+            {
+                continue;
+            }
+            const std::string parent =
+                "chunk/" + std::to_string(chunk.first) + "/" + std::to_string(chunk.second);
+            if (!scene.Find(parent))
+            {
+                continue;
+            }
+            const int index = std::get<2>(key);
+            if (index < 0 || index >= 256)
+            {
+                continue;
+            }
+            const std::string base = parent + "/tile/" + std::to_string(index);
+            scene.Remove(base + "/prop");
+            scene.Remove(base + "/sprout");
+            const auto tile = ResolveHarvestedTile(chunk, index, found->second[index]);
+            if (tile.growing != Ground)
+            {
+                PlaceRegrowingResource(base + "/sprout", parent, index % 16, index / 16, key,
+                                       tile.growing);
+                scene.RetainSubtree(base + "/sprout");
+            }
+            if (tile.kind != Ground)
+            {
+                PlaceSprite(base + "/prop", parent, index % 16, index / 16, {tile.kind, false});
+                scene.Find(base + "/prop")->inView = [this](const Actor& actor)
+                {
+                    const auto& pose = actor.WorldTransform();
+                    return OnScreen(pose.x, pose.y, 400 * static_cast<float>(std::abs(pose.scale)));
+                };
+                scene.RetainSubtree(base + "/prop");
+            }
+            ++refreshed;
+        }
+    }
+
     void SyncScene()
     {
         if (resetRegionScene)
@@ -1830,6 +1959,12 @@ class Prototype
             {
                 int x = i % 16, y = i / 16;
                 const Tile tile = ResolveHarvestedTile(key, i, it->second[i]);
+                if (tile.growing != Ground)
+                {
+                    PlaceRegrowingResource(chunkName + "/tile/" + std::to_string(i) + "/sprout",
+                                           chunkName, x, y, {key.first, key.second, i},
+                                           tile.growing);
+                }
                 if (tile.kind != Ground)
                 {
                     const auto name = chunkName + "/tile/" + std::to_string(i) + "/prop";
@@ -1847,6 +1982,7 @@ class Prototype
             ++it;
         }
 
+        RefreshResourceVisuals();
         PlaceSprite("player", "characters", localX, localY, {Ground, true});
         for (std::size_t i = 0; i < legacy.society.residents.size(); ++i)
         {
@@ -2154,6 +2290,7 @@ public:
         legacy.Open();
         legacy.journey.Initialize(legacy.combat.seed);
         legacy.society.Initialize();
+        BuildMonitoringLabels();
         legacy.economy.Initialize();
         const auto quest = legacy.rpg.QuestState();
         const unsigned choice = quest == RpgProgress::Quest::Helped ? 1u
@@ -3006,7 +3143,10 @@ public:
                     continue;
                 }
 
-                if (legacy.harvested.size() >= 1000000)
+                const int cx = FloorDiv(x), cy = FloorDiv(y),
+                          index = (y - cy * 16) * 16 + (x - cx * 16);
+                const LegacyState::Harvest key{chunkX + cx, chunkY + cy, index};
+                if (legacy.harvested.size() >= 1000000 && !legacy.harvested.count(key))
                 {
                     Notice("시제품의 채집 기록 한도에 도달했습니다.");
 
@@ -3014,27 +3154,66 @@ public:
                 }
 
                 const bool herb = kind == Flowers;
+                if (!legacy.regrowth.CanSchedule(key, ResourceKind(kind)))
+                {
+                    Notice("재생 대기 자원이 많습니다. 먼저 채집한 곳이 다시 자랄 때까지 기다려 "
+                           "주세요.");
+                    return;
+                }
+                const bool inserted = legacy.harvested.insert(key).second;
+                if (!legacy.regrowth.Schedule(key, ResourceKind(kind)))
+                {
+                    if (inserted)
+                    {
+                        legacy.harvested.erase(key);
+                    }
+                    Notice("재생 기록을 준비할 수 없습니다. 잠시 뒤 다시 시도하세요.");
+                    return;
+                }
                 if (legacy.rpg.StoreMaterial(herb ? 0 : 1, 1) != 1)
                 {
+                    legacy.regrowth.Cancel(key);
+                    if (inserted)
+                    {
+                        legacy.harvested.erase(key);
+                    }
                     Notice("해당 재료가 가득 찼습니다. 제작으로 공간을 확보하세요.");
                     return;
                 }
 
-                int cx = FloorDiv(x), cy = FloorDiv(y), index = (y - cy * 16) * 16 + (x - cx * 16);
-                legacy.harvested.emplace(chunkX + cx, chunkY + cy, index);
-                scene.Remove("chunk/" + std::to_string(chunkX + cx) + "/" +
-                             std::to_string(chunkY + cy));
+                dirtyResourceTiles.insert(key);
                 monitoring.Record(herb ? "herb_gathered" : "crystal_gathered",
                                   herb ? "약초 1개를 채집했습니다."
                                        : "수정에서 정수 1개를 얻었습니다.",
                                   VillageId(chunkX + cx, chunkY + cy), "player");
-                Notice(herb ? "약초 +1 / I 소지품, C 제작" : "정수 +1 / I 소지품, C 제작");
+                Notice(herb ? "약초 +1 / 3분 뒤 재생 / I 소지품, C 제작"
+                            : "정수 +1 / 6분 뒤 재생 / I 소지품, C 제작");
                 Save();
 
                 return;
             }
         }
 
+        for (int y = py - 1; y <= py + 1; ++y)
+        {
+            for (int x = px - 1; x <= px + 1; ++x)
+            {
+                const auto tile = At(x, y);
+                if (tile.growing == Ground ||
+                    (x - localX) * (x - localX) + (y - localY) * (y - localY) > 2.25)
+                {
+                    continue;
+                }
+                const int cx = FloorDiv(x), cy = FloorDiv(y),
+                          index = (y - cy * 16) * 16 + (x - cx * 16);
+                const int seconds = static_cast<int>(std::ceil(legacy.regrowth.Remaining(
+                    {chunkX + cx, chunkY + cy, index}, ResourceKind(tile.growing))));
+                Notice(std::string(tile.growing == Flowers ? "약초 새싹" : "응집 중인 정수") +
+                       " / 재생까지 " + std::to_string(seconds) +
+                       "초 / 다른 곳을 탐험한 뒤 돌아오세요.");
+                return;
+            }
+        }
         Notice("주민·게시판·장터·꽃·수정에 다가가 E 키를 누르세요. L 의뢰 / C 제작 / B 상점");
     }
 
@@ -3125,8 +3304,53 @@ public:
         }
     }
 
+    void UpdateResourceRegrowth(float dt)
+    {
+        const auto changes = legacy.regrowth.Advance(dt);
+        for (const auto& key : changes.matured)
+        {
+            const Key chunk{std::get<0>(key), std::get<1>(key)};
+            if (chunks.count(chunk))
+            {
+                dirtyResourceTiles.insert(key);
+            }
+        }
+        if (changes.baselineReady)
+        {
+            // Only inspect loaded raw tiles, never walk the million-entry collection history.
+            for (const auto& chunk : chunks)
+            {
+                for (int index = 0; index < 256; ++index)
+                {
+                    const Kind kind = chunk.second[index].kind;
+                    const bool relevant = (kind == Flowers && (changes.baselineReady & 1u)) ||
+                                          (kind == Crystal && (changes.baselineReady & 2u));
+                    const LegacyState::Harvest key{chunk.first.first, chunk.first.second, index};
+                    if (relevant && legacy.harvested.count(key) &&
+                        legacy.regrowth.Ready(key, ResourceKind(kind)))
+                    {
+                        dirtyResourceTiles.insert(key);
+                    }
+                }
+            }
+        }
+        if (!changes.matured.empty() || (changes.baselineReady && !legacy.harvested.empty()))
+        {
+            savePending = true;
+            monitoring.Record("resources_regrown",
+                              "자원 재생 주기 갱신 / 개별 타이머 완료 " +
+                                  std::to_string(changes.matured.size()) +
+                                  "곳 / 이전 채집지는 종류별 첫 재생 주기를 적용합니다.");
+            if (!dirtyResourceTiles.empty() && noticeTimer <= 0 && !RpgOpen())
+            {
+                Notice("주변의 약초·정수가 다시 자랐습니다. 새싹을 살피며 탐험을 이어가세요.");
+            }
+        }
+    }
+
     void UpdateSociety(float dt)
     {
+        UpdateResourceRegrowth(dt);
         // Unload a returning courier before the next social step can dispatch another letter.
         for (const auto& event : legacy.economy.RecoverReturnedCargo(legacy.society))
         {

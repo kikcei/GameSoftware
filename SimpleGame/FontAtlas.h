@@ -44,6 +44,7 @@ public:
 
     bool Initialize();
     const Glyph& Get(wchar_t character);
+    void FlushUploads();
     const TextLayout& Layout(const char* text);
     float Width(const std::wstring& text);
     std::string Fit(const std::string& text, float available);
@@ -64,6 +65,21 @@ public:
         return uploadedBytes;
     }
 
+    double RasterMilliseconds() const
+    {
+        return rasterMilliseconds;
+    }
+
+    double UploadMilliseconds() const
+    {
+        return uploadMilliseconds;
+    }
+
+    std::size_t UploadCalls() const
+    {
+        return uploadCalls;
+    }
+
 private:
 
     HDC dc = nullptr;
@@ -74,6 +90,10 @@ private:
     GLuint texture = 0;
     int ascent = 0;
     std::size_t uploadedBytes = 0;
+    double rasterMilliseconds = 0, uploadMilliseconds = 0;
+    std::size_t uploadCalls = 0;
+    std::vector<unsigned char> atlasPixels, uploadPixels;
+    int dirtyFirstSlot = (TextureSize / CellSize) * (TextureSize / CellSize), dirtyLastSlot = -1;
     bool capacityReported = false;
     std::unordered_map<wchar_t, Glyph> glyphs;
     BoundedCache<std::string, TextLayout> layouts{256, 2 * 1024 * 1024};

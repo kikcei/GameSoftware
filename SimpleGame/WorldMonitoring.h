@@ -12,6 +12,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include <map>
 
 // Monitoring DTOs contain values only; the worker never accesses gameplay or OpenGL objects.
 namespace Monitoring
@@ -47,6 +48,10 @@ namespace Monitoring
 
     struct Npc
     {
+        unsigned sourceId = 0;
+        int sourceVillage = 0, sourceHome = 0, sourceDestination = -1, sourceLocation = -1;
+        int sourceTrait = 0, sourceState = 0;
+        bool sourceCourier = false;
         std::string id, villageId, mood, trait, state;
         std::string name, role, homeId, homeVillageId, destinationVillageId, locationVillageId;
         double homeX = 0, homeY = 0;
@@ -88,6 +93,8 @@ namespace Monitoring
 
     struct Home
     {
+        std::size_t sourceHome = 0;
+        int sourceOwner = -1, sourceReservation = -1;
         std::string id, villageId, ownerId, reservedBy;
         double x = 0, y = 0;
     };
@@ -147,8 +154,28 @@ namespace Monitoring
         bool returning = false;
     };
 
+    // Immutable labels captured once on the game thread, never pointers into live society state.
+    struct Labels
+    {
+        struct Resident
+        {
+            std::string id, name;
+        };
+
+        struct House
+        {
+            std::string id, villageId;
+        };
+
+        std::map<unsigned, Resident> residents;
+        std::array<std::string, 7> villages, states;
+        std::array<std::string, 3> traits, standings;
+        std::vector<House> houses;
+    };
+
     struct Snapshot
     {
+        std::shared_ptr<const Labels> labels;
         std::uint64_t sequence = 0, timestamp = 0;
         double playerX = 0, playerY = 0;
         float playerHealth = 0;
@@ -170,11 +197,57 @@ namespace Monitoring
         std::vector<NpcBond> npcBonds;
         std::vector<Market> markets;
         std::vector<Shipment> shipments;
+        double resourceElapsed = 0;
+        std::size_t regrowingNodes = 0;
         std::vector<Region> regions;
         std::int64_t activeRegionX = 0, activeRegionY = 0;
         std::size_t trackedRegion = 0;
         unsigned lettersSent = 0, lettersDelivered = 0, conversations = 0, migrations = 0;
     };
+
+    inline void ResolveLabels(Snapshot& state)
+    {
+        if (!state.labels)
+        {
+            return;
+        }
+        const auto& labels = *state.labels;
+        const auto village = [&](int id)
+        {
+            return id < 0 ? std::string() : labels.villages.at(static_cast<std::size_t>(id));
+        };
+        for (auto& npc : state.npcs)
+        {
+            const auto& resident = labels.residents.at(npc.sourceId);
+            const auto& home = labels.houses.at(static_cast<std::size_t>(npc.sourceHome));
+            npc.id = resident.id;
+            npc.name = resident.name;
+            npc.villageId = npc.homeVillageId = village(npc.sourceVillage);
+            npc.homeId = home.id;
+            npc.destinationVillageId = village(npc.sourceDestination);
+            npc.locationVillageId = village(npc.sourceLocation);
+            npc.mood = "CALM";
+            npc.role = npc.sourceCourier ? "courier" : "resident";
+            npc.trait = labels.traits.at(static_cast<std::size_t>(npc.sourceTrait));
+            npc.state = labels.states.at(static_cast<std::size_t>(npc.sourceState));
+            npc.playerStanding = labels.standings[npc.playerRelation <= -5  ? 0
+                                                  : npc.playerRelation >= 8 ? 2
+                                                                            : 1];
+        }
+        for (auto& home : state.homes)
+        {
+            const auto& definition = labels.houses.at(home.sourceHome);
+            home.id = definition.id;
+            home.villageId = definition.villageId;
+            home.ownerId = home.sourceOwner < 0
+                               ? ""
+                               : labels.residents.at(static_cast<unsigned>(home.sourceOwner)).id;
+            home.reservedBy =
+                home.sourceReservation < 0
+                    ? ""
+                    : labels.residents.at(static_cast<unsigned>(home.sourceReservation)).id;
+        }
+    }
 
     inline std::string Serialize(const Snapshot& state, const std::string& session)
     {
@@ -483,7 +556,9 @@ namespace Monitoring
             out << ",\"quantity\":" << cargo.quantity
                 << ",\"returning\":" << (cargo.returning ? "true" : "false") << '}';
         }
-        out << "],\"exploration\":{\"activeX\":" << state.activeRegionX
+        out << "],\"resourceRegrowth\":{\"elapsed\":" << state.resourceElapsed
+            << ",\"activeCooldowns\":" << state.regrowingNodes
+            << "},\"exploration\":{\"activeX\":" << state.activeRegionX
             << ",\"activeY\":" << state.activeRegionY << ",\"tracked\":" << state.trackedRegion
             << ",\"regions\":[";
         first = true;
@@ -575,9 +650,10 @@ namespace Monitoring
             state.sequence = ++sequence;
             state.timestamp = NowMilliseconds();
             state.events.assign(events.begin(), events.end());
+            auto next = std::make_unique<Snapshot>(std::move(state));
             {
                 std::lock_guard<std::mutex> guard(mutex);
-                pending = std::make_unique<Snapshot>(std::move(state));
+                pending.swap(next);
             }
             wake.notify_one();
         }
@@ -629,6 +705,7 @@ namespace Monitoring
                 }
                 try
                 {
+                    ResolveLabels(*state);
                     const auto json = Serialize(*state, session);
                     const auto destination = directory + L"\\snapshot.json";
                     const auto temporary =

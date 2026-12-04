@@ -91,6 +91,7 @@ public:
         RegionMemories::Key activeRegion{0, 0};
         bool campSafe = false;
         std::string playerStats;
+        std::string resourceStatus;
 
         Quests::Access QuestAccess() const
         {
@@ -895,6 +896,7 @@ public:
         std::string detail = option.label + "\n" + option.detail;
         if (m_Page == Page::Inventory)
         {
+            detail += "\n" + context.resourceStatus;
             detail +=
                 "\n" + context.playerStats + "\n" + RpgProgress::FocusEffect(rpg.Build().focus);
             detail += "\n위력 " + std::to_string(rpg.Build().power) + " · 보호 " +
