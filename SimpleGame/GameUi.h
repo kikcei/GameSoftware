@@ -237,6 +237,35 @@ namespace GameUi
         Text(r, x + 6, y + 17, key, Paper(), (std::max)(20.f, keyWidth - 8), .85f);
     }
 
+    inline void BossSigil(Renderer& r, float x, float y, float size, int kind, Color tint)
+    {
+        Ring(r, x, y, size, tint, 6);
+        if (kind == 1)
+        {
+            Icon(r, Glyph::Crystal, x, y, size * .62f, tint);
+        }
+        else if (kind == 3)
+        {
+            Icon(r, Glyph::Shield, x, y, size * .65f, tint);
+        }
+        else if (kind == 0)
+        {
+            r.Triangle({x - size * .4f, y - size * .18f}, {x + size * .4f, y - size * .18f},
+                       {x, y + size * .6f}, tint);
+            r.Line({x - size * .3f, y}, {x - size * .65f, y - size * .65f}, 3, tint);
+            r.Line({x + size * .3f, y}, {x + size * .65f, y - size * .65f}, 3, tint);
+        }
+        else
+        {
+            r.Line({x, y - size * .6f}, {x, y + size * .55f}, 3, tint);
+            for (int i : {-1, 1})
+            {
+                r.Line({x, y - size * .1f}, {x + i * size * .55f, y - size * .45f}, 3, tint);
+                r.Line({x, y + size * .15f}, {x + i * size * .6f, y + size * .6f}, 3, tint);
+            }
+        }
+    }
+
     inline void Pips(Renderer& r, float x, float y, int filled, int count, Color tint)
     {
         for (int i = 0; i < count; ++i)

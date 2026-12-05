@@ -2,6 +2,7 @@
 
 #include "LegacyState.h"
 #include "LevelOneMap.h"
+#include "BossJournal.h"
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -314,6 +315,27 @@ public:
         if (!target.valid)
         {
             return target.name;
+        }
+        return target.name + " (" + std::to_string(static_cast<long long>(target.x)) + "," +
+               std::to_string(static_cast<long long>(target.y)) + ") / " +
+               std::to_string(
+                   static_cast<long long>(std::hypot(WorldX() - target.x, WorldY() - target.y))) +
+               "타일";
+    }
+
+    QuestDestination BossTarget(int arena) const
+    {
+        const auto target = BossJournal::Goal(legacy.combat, arena);
+        return {target.valid, legacy.journey.OriginX() + target.x,
+                legacy.journey.OriginY() + target.y, target.name};
+    }
+
+    std::string BossDirection(int arena) const
+    {
+        const auto target = BossTarget(arena);
+        if (!target.valid)
+        {
+            return BossJournal::Status(legacy.combat, arena);
         }
         return target.name + " (" + std::to_string(static_cast<long long>(target.x)) + "," +
                std::to_string(static_cast<long long>(target.y)) + ") / " +

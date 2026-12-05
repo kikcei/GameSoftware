@@ -39,6 +39,7 @@
     <ClInclude Include="ModelAnimation.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="BossAttackTiming.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="BossTactics.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="BossJournal.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="CombatPresentation.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SaveWriter.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="HuntingJourney.h"><Filter>헤더 파일</Filter></ClInclude>

@@ -115,6 +115,10 @@ class Prototype
     WorldPosition skillEffectPosition;
     WorldPosition skillEffectOrigin;
     double lastMoveX = 0, lastMoveY = 1;
+    int trackedBoss = -1, victoryBoss = -1;
+    unsigned victoryCount = 0;
+    float victoryRemaining = 0;
+    RegionMemories::Key trackedBossRegion{0, 0}, victoryRegion{0, 0};
 
     using QuestDestination = WorldServices::QuestDestination;
 
@@ -178,6 +182,11 @@ class Prototype
         frame.menuOpen = rpgMenu.Open();
         frame.selectedResident = selectedResident;
         frame.noticeTimer = noticeTimer;
+        frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
+        frame.victoryBoss = victoryBoss;
+        frame.victoryCount = victoryCount;
+        frame.victoryRemaining =
+            victoryRegion == legacy.journey.ActiveRegion() ? victoryRemaining : 0;
         return {Services(), frame};
     }
 
@@ -185,6 +194,7 @@ class Prototype
     {
         if (legacy.journey.Select(legacy.combat, chunkX, chunkY))
         {
+            UpdateBossGuide();
             farmingMap.Generate(legacy.combat.seed, legacy.journey.Away());
             legacy.combat.Update(0, CombatX(), CombatY(), farmingMap, &legacy.rpg, &legacy.skills);
             legacy.journey.ApplyMemory(legacy.combat);
@@ -1348,6 +1358,8 @@ class Prototype
                                 : currentVillage >= 0 ? currentVillage
                                                       : 0;
         context.economy = &legacy.economy;
+        context.combat = &legacy.combat;
+        context.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
         context.regions = &legacy.journey.Memories();
         context.activeRegion = legacy.journey.ActiveRegion();
         context.campSafe = CampSafe();
@@ -1490,13 +1502,37 @@ class Prototype
         int level, weapon, kills;
         bool cleared, awakened;
         unsigned lessons;
+        unsigned bosses;
+        RegionMemories::Key region;
     };
 
     CombatObservation ObserveCombat() const
     {
         const auto& combat = legacy.combat;
-        return {combat.level,        combat.weaponRank,   combat.kills,
-                combat.bossDefeated, combat.bossAwakened, combat.LearnedLessons()};
+        return {combat.level,
+                combat.weaponRank,
+                combat.kills,
+                combat.bossDefeated,
+                combat.bossAwakened,
+                combat.LearnedLessons(),
+                BossJournal::DefeatedMask(combat),
+                legacy.journey.ActiveRegion()};
+    }
+
+    void UpdateBossGuide()
+    {
+        if (victoryRegion != legacy.journey.ActiveRegion())
+        {
+            victoryRemaining = 0;
+        }
+        if (trackedBossRegion != legacy.journey.ActiveRegion())
+        {
+            trackedBoss = -1;
+        }
+        if (trackedBoss >= 0 && !BossJournal::Goal(legacy.combat, trackedBoss).valid)
+        {
+            trackedBoss = BossJournal::Next(legacy.combat);
+        }
     }
 
     void RecordCombatChanges(const CombatObservation& before)
@@ -1526,6 +1562,28 @@ class Prototype
         }
         ObserveQuests();
         const auto& combat = legacy.combat;
+        const unsigned victories = before.region == legacy.journey.ActiveRegion()
+                                       ? BossJournal::DefeatedMask(combat) & ~before.bosses
+                                       : 0;
+        for (int i = 0; i < LevelOneMap::BossArenaCount; ++i)
+        {
+            if (!(victories & (1u << i)))
+            {
+                continue;
+            }
+            victoryBoss = i;
+            victoryCount = static_cast<unsigned>(combat.BossesDefeated());
+            victoryRemaining = 3.5f;
+            victoryRegion = legacy.journey.ActiveRegion();
+            monitoring.Record("boss_victory", BossJournal::Name(combat.StageTwo(), i), "",
+                              RegionMemories::Id(victoryRegion) + "/boss/" + std::to_string(i));
+            if (trackedBoss < 0 || trackedBossRegion != victoryRegion)
+            {
+                trackedBoss = BossJournal::Next(combat);
+                trackedBossRegion = victoryRegion;
+            }
+        }
+        UpdateBossGuide();
         RecordNewLessons(before.lessons);
         if (combat.kills > before.kills)
         {
@@ -1545,6 +1603,8 @@ class Prototype
             monitoring.Record("boss_defeated", "보스 3종을 모두 처치했습니다.", VillageId(3, 3));
             Notice(legacy.journey.StageTwo()
                        ? "2단계 완료! 기사대장을 처치했습니다. 입구 포털로 귀환하세요."
+                   : legacy.journey.Away()
+                       ? "원정 토벌 완료! 전리품을 회수하고 신호대와 O 기록을 확인하세요."
                        : "구역 완료! 광장 동쪽 포털에서 2단계 연금원에 도전하세요.");
         }
         else if (combat.level > before.level)
@@ -2510,6 +2570,17 @@ public:
         {
             rpgMenu.SelectRegion(legacy.journey.Memories().TrackedIndex());
         }
+        if (page == RpgMenu::Page::Bosses && rpgMenu.Open())
+        {
+            UpdateBossGuide();
+            const int next = trackedBoss >= 0 ? trackedBoss : BossJournal::Next(legacy.combat);
+            const auto count =
+                rpgMenu.Options(legacy.rpg, legacy.combat.level, MenuContext()).size();
+            if (next >= 0)
+            {
+                rpgMenu.Navigate(next, count);
+            }
+        }
     }
 
     bool HelpOpen() const
@@ -2747,6 +2818,20 @@ public:
                 rpgMenu.Notify("현재 실행할 수 없습니다. 아래 조건을 확인하세요.");
             }
             Notice(option.detail);
+            return;
+        }
+        if (option.action == RpgMenu::Action::TrackBoss)
+        {
+            const bool clear = trackedBoss == option.bossArena &&
+                               trackedBossRegion == legacy.journey.ActiveRegion();
+            trackedBoss = clear ? -1 : option.bossArena;
+            trackedBossRegion = legacy.journey.ActiveRegion();
+            const std::string message =
+                clear ? "토벌 길잡이를 해제했습니다."
+                      : "토벌 길잡이: " + Services().BossDirection(trackedBoss);
+            rpgMenu.Navigate(0, options.size());
+            rpgMenu.Notify(message);
+            Notice(message);
             return;
         }
         if (option.irreversible && !rpgMenu.Confirming())
@@ -2988,6 +3073,7 @@ public:
             Notice("1단계 보스 3종을 모두 처치하면 연금원 포털이 열립니다. 권장 레벨 6~10.");
             return;
         }
+        UpdateBossGuide();
         const auto region = HuntingJourney::StageTwoRegion();
         chunkX = region.first * 5;
         chunkY = region.second * 5;
@@ -3579,6 +3665,7 @@ public:
                      fallen.end());
         time += dt;
         noticeTimer = (std::max)(0.f, noticeTimer - dt);
+        victoryRemaining = (std::max)(0.f, victoryRemaining - dt);
 
         const bool wasHunting = InHunting();
         float length = std::sqrt(horizontal * horizontal + vertical * vertical);

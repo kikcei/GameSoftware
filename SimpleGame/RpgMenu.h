@@ -8,6 +8,7 @@
 #include "VillageEconomy.h"
 #include "VillageSupply.h"
 #include "RegionMemories.h"
+#include "BossJournal.h"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -26,7 +27,8 @@ public:
         Shop,
         Dialogue,
         Skills,
-        Exploration
+        Exploration,
+        Bosses
     };
     enum class Action
     {
@@ -64,7 +66,8 @@ public:
         NpcRuinsQuest,
         SupplyDelivery,
         BasicDash,
-        BasicSurge
+        BasicSurge,
+        TrackBoss
     };
 
     struct Option
@@ -76,6 +79,7 @@ public:
         std::string questId;
         VillageTrade::Quote tradeQuote;
         VillageSupply::Request supply;
+        int bossArena = -1;
     };
 
     struct Context
@@ -97,6 +101,8 @@ public:
         bool campSafe = false;
         std::string playerStats;
         std::string resourceStatus;
+        const LevelOneCombat* combat = nullptr;
+        int trackedBoss = -1;
 
         Quests::Access QuestAccess() const
         {
@@ -276,6 +282,38 @@ public:
     {
         using Recipe = RpgProgress::Recipe;
         const bool bench = context.bench, shop = context.shop;
+        if (m_Page == Page::Bosses)
+        {
+            if (!context.combat)
+            {
+                return {{Action::TrackBoss, "사냥터 기록을 찾을 수 없습니다.", "Esc로 닫으세요.",
+                         false}};
+            }
+            std::vector<Option> result;
+            for (int i = 0; i < LevelOneMap::BossArenaCount; ++i)
+            {
+                const auto& combat = *context.combat;
+                result.push_back(
+                    {Action::TrackBoss, BossJournal::Name(combat.StageTwo(), i),
+                     BossJournal::Describe(combat, i) + (context.trackedBoss == i
+                                                             ? "\n\nEnter: 현재 길잡이 해제"
+                                                             : "\n\nEnter: 이 대상의 길잡이 설정"),
+                     BossJournal::Goal(combat, i).valid || context.trackedBoss == i});
+                result.back().bossArena = i;
+            }
+            if (context.combat->bossDefeated)
+            {
+                const int next = LevelOneMap::BossArenaCount;
+                const auto target = BossJournal::Goal(*context.combat, next);
+                result.push_back({Action::TrackBoss, target.name,
+                                  BossJournal::Describe(*context.combat, next) +
+                                      (context.trackedBoss == next ? "\n\nEnter: 길잡이 해제"
+                                                                   : "\n\nEnter: 다음 거점 안내"),
+                                  true});
+                result.back().bossArena = next;
+            }
+            return result;
+        }
         if (m_Page == Page::Exploration)
         {
             if (!context.regions || !context.regions->Count())
@@ -630,6 +668,7 @@ public:
         case Action::SpiritFocus:
             return G::Crystal;
         case Action::TrackQuest:
+        case Action::TrackBoss:
         case Action::BasicDash:
         case Action::TrackRegion:
             return G::Compass;
@@ -706,11 +745,12 @@ public:
                              : m_Page == Page::Shop ? Gold()
                                                     : Sage();
         Panel(r, x, y, w, h, accent);
-        const Page pages[] = {Page::Inventory,   Page::Skills,   Page::Journal,
-                              Page::Exploration, Page::Crafting, Page::Shop};
-        const char* tabs[] = {"I  소지품", "K  주술", "L  의뢰", "O  탐험", "C  연금", "B  교역"};
-        const float tabW = (w - 32) / 6;
-        for (int i = 0; i < 6; ++i)
+        const Page pages[] = {Page::Inventory, Page::Skills, Page::Journal, Page::Exploration,
+                              Page::Crafting,  Page::Shop,   Page::Bosses};
+        const char* tabs[] = {"I 소지품", "K 주술", "L 의뢰", "O 탐험",
+                              "C 연금",   "B 교역", "P 토벌"};
+        const float tabW = (w - 32) / 7;
+        for (int i = 0; i < 7; ++i)
         {
             const float tx = x + 16 + i * tabW;
             if (m_Page == pages[i])
@@ -729,6 +769,7 @@ public:
             : m_Page == Page::Shop        ? "길 위의 교역소"
             : m_Page == Page::Skills      ? "공명의 주술"
             : m_Page == Page::Exploration ? "세계에 남긴 흔적"
+            : m_Page == Page::Bosses      ? "수호자의 기록"
                                           : "여행자의 소지품";
         Text(r, x + 22, y + 78, title, Paper(), w - 190, 1.25f);
         Chip(r, Glyph::Coin, x + w - 156, y + 53, 140, std::to_string(rpg.Coins()));
@@ -746,7 +787,12 @@ public:
                           : Gold());
         }
         std::string contextLine;
-        if (m_Page == Page::Journal)
+        if (m_Page == Page::Bosses && context.combat)
+        {
+            contextLine = "현재 사냥터 토벌 " + std::to_string(context.combat->BossesDefeated()) +
+                          " / 3  ·  Enter 길잡이 설정/해제";
+        }
+        else if (m_Page == Page::Journal)
         {
             contextLine = std::string("← →  ") + Quests::Find(SelectedQuest())->title + "  /  " +
                           rpg.Journal().Status(SelectedQuest());
@@ -813,6 +859,13 @@ public:
             }
             const Color tint = item.enabled ? (i == selected ? Paper() : Gold()) : Muted();
             Glyph glyph = ActionIcon(item.action);
+            if (m_Page == Page::Bosses)
+            {
+                glyph = item.bossArena == 0   ? Glyph::Blade
+                        : item.bossArena == 1 ? Glyph::Crystal
+                        : item.bossArena == 2 ? Glyph::Shield
+                                              : Glyph::Compass;
+            }
             if (item.action == Action::Trade)
             {
                 const auto* offer = VillageTrade::Find(item.tradeOffer);
@@ -835,11 +888,21 @@ public:
             Text(r, x + 63, rowY + (wide ? 24 : 19), ShortLabel(item), tint, listW - 105);
             if (!item.enabled)
             {
-                Icon(r, Glyph::Lock, x + listW + 4, rowY + (wide ? 25 : 13), 8, Muted());
+                const bool complete = m_Page == Page::Bosses && context.combat &&
+                                      BossJournal::Valid(item.bossArena) &&
+                                      context.combat->BossArenaDefeated(item.bossArena);
+                Icon(r, complete ? Glyph::Check : Glyph::Lock, x + listW + 4,
+                     rowY + (wide ? 25 : 13), 8, complete ? Sage() : Muted());
             }
             if (wide)
             {
                 std::string state = item.enabled ? "선택 가능" : "조건 확인";
+                if (m_Page == Page::Bosses && context.combat)
+                {
+                    state = context.trackedBoss == item.bossArena
+                                ? "길잡이 켜짐"
+                                : BossJournal::Status(*context.combat, item.bossArena);
+                }
                 if (item.action == Action::Trade)
                 {
                     state = std::to_string(item.tradeQuote.total) + " 동전 / " +
@@ -856,7 +919,10 @@ public:
         const float dy = wide ? bodyY : bodyY + listH + 8;
         const float dw = wide ? w - 376 : w - 44;
         const bool supply = option.action == Action::SupplyDelivery;
-        const float heroH = wide ? 114.f : (m_Page == Page::Shop || supply) ? 58.f : 42.f;
+        const bool bossPage = m_Page == Page::Bosses && context.combat;
+        const float heroH = wide                                           ? 114.f
+                            : (m_Page == Page::Shop || supply || bossPage) ? 58.f
+                                                                           : 42.f;
         if (wide)
         {
             r.Line({dx - 16, dy}, {dx - 16, bottom}, 1, Gold());
@@ -891,6 +957,12 @@ public:
             r.Triangle({cx - radius * .6f, cy + radius * .6f}, {cx, cy},
                        {cx + radius * .6f, cy + radius * .6f}, accent);
         }
+        else if (m_Page == Page::Bosses && context.combat && BossJournal::Valid(option.bossArena))
+        {
+            BossSigil(r, dx + radius + 2, dy + radius + 4, radius * .8f,
+                      context.combat->StageTwo() && option.bossArena == 2 ? 3 : option.bossArena,
+                      accent);
+        }
         else
         {
             Icon(r, hero, dx + radius + 2, dy + radius + 4, radius * .68f, accent);
@@ -918,6 +990,11 @@ public:
                 }
             }
         }
+        if (!wide && bossPage)
+        {
+            Text(r, infoX, dy + 47, BossJournal::Status(*context.combat, option.bossArena), Sage(),
+                 dw - (infoX - dx), .8f);
+        }
         if (!wide && m_Page == Page::Shop)
         {
             Text(r, infoX, dy + 47,
@@ -930,7 +1007,29 @@ public:
             Text(r, infoX, dy + 50,
                  option.enabled ? "조건 충족 · Enter 실행" : "조건 미충족 · 아래 설명 확인",
                  option.enabled ? Sage() : Muted(), dw - (infoX - dx));
-            if (m_Page == Page::Skills && context.skills)
+            if (m_Page == Page::Bosses && context.combat)
+            {
+                const auto& combat = *context.combat;
+                const auto* boss = BossJournal::Find(combat, option.bossArena);
+                const bool completed = BossJournal::Valid(option.bossArena) &&
+                                       combat.BossArenaDefeated(option.bossArena);
+                Text(r, infoX, dy + 74,
+                     option.bossArena == LevelOneMap::BossArenaCount ? "토벌 완료 · 다음 여정"
+                     : completed                                     ? "토벌 기록 보존됨"
+                                                                     : "체력 50%에서 패턴 전환",
+                     Sage(), dw - (infoX - dx), .85f);
+                Bar(r, dx + 4, dy + 88, dw - 8, 5,
+                    option.bossArena == LevelOneMap::BossArenaCount ? 1
+                    : completed                                     ? 0
+                    : boss                                          ? boss->health / boss->maxHealth
+                                                                    : 1,
+                    Gold());
+                Text(r, dx, dy + 108,
+                     "현재 지역 " + std::to_string(combat.BossesDefeated()) +
+                         "/3  ·  기존 처치 기록",
+                     Muted(), dw, .85f);
+            }
+            else if (m_Page == Page::Skills && context.skills)
             {
                 const auto id = static_cast<PlayerSkills::Id>(selected);
                 Pips(r, infoX + 4, dy + 71, context.skills->Rank(id),
@@ -1034,7 +1133,8 @@ public:
             }
             if (id == QuestIds::Erin)
             {
-                detail += "\n" + rpg.Objective();
+                detail += '\n';
+                detail += rpg.Objective();
             }
         }
         const std::string selectionKey =

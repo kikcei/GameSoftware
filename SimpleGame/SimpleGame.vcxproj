@@ -165,6 +165,7 @@
     <ClInclude Include="ModelAnimation.h" />
     <ClInclude Include="BossAttackTiming.h" />
     <ClInclude Include="BossTactics.h" />
+    <ClInclude Include="BossJournal.h" />
     <ClInclude Include="CombatPresentation.h" />
     <ClInclude Include="SaveWriter.h" />
     <ClInclude Include="HuntingJourney.h" />

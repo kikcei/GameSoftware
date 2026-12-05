@@ -30,6 +30,9 @@ struct WorldHudFrame
     bool showHelp = false, showDiagnostics = false, showJournal = false, menuOpen = false;
     int selectedResident = -1;
     float noticeTimer = 0;
+    int trackedBoss = -1, victoryBoss = -1;
+    unsigned victoryCount = 0;
+    float victoryRemaining = 0;
 };
 
 // Presentation has no access to the owning Prototype or to mutable gameplay state.
@@ -46,19 +49,28 @@ public:
     {
         DrawInterface(r);
         const auto* boss = ActiveBoss();
-        if (boss)
+        const bool victory = !boss && victoryRemaining > 0 && BossJournal::Valid(victoryBoss);
+        if (victory)
+        {
+            DrawBossVictory(r);
+        }
+        else if (boss)
         {
             DrawBossEncounter(r, *boss);
+        }
+        else if (trackedBoss >= 0 && services.BossTarget(trackedBoss).valid)
+        {
+            DrawBossGuide(r);
         }
         else
         {
             DrawFarmingGuide(r);
         }
-        if (!boss && (showMinimap || showVillageMap))
+        if (!boss && !victory && (showMinimap || showVillageMap))
         {
             DrawLevelMap(r);
         }
-        if (!boss)
+        if (!boss && !victory)
         {
             DrawQuestTracker(r);
         }
@@ -92,6 +104,76 @@ public:
 
 private:
 
+    void DrawBossVictory(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (showHelp || showDiagnostics || showJournal || width < 480 || height < 480)
+        {
+            return;
+        }
+        const bool compact = width < 1100 && height < 540;
+        const float w = (std::min)(500.f, width - 40.f), x = (width - w) / 2;
+        const float y = width >= 1100 ? 20.f : 194.f;
+        const Color tint(1, .8f, .4f, (std::min)(1.f, victoryRemaining / .4f), .4f);
+        Panel(r, x, y, w, compact ? 84.f : 120.f, tint);
+        BossSigil(r, x + 43, y + 42, 27,
+                  legacy.combat.StageTwo() && victoryBoss == 2 ? 3 : victoryBoss, tint);
+        Text(r, x + 87, y + 25, "수호자 토벌", tint, w - 103, .9f);
+        Text(r, x + 87, y + 50, BossJournal::Name(legacy.combat.StageTwo(), victoryBoss), Paper(),
+             w - 103, 1.15f);
+        Pips(r, x + 91, y + 68, static_cast<int>(victoryCount), 3, tint);
+        Text(r, x + 143, y + 74, "현재 지역 " + std::to_string(victoryCount) + " / 3", Sage(),
+             w - 159, .85f);
+        if (!compact)
+        {
+            const int next = trackedBoss >= 0 ? trackedBoss : BossJournal::Next(legacy.combat);
+            const auto target = BossJournal::Goal(legacy.combat, next);
+            Text(r, x + 18, y + 101, "다음: " + std::string(target.name) + " · P 공략 수첩", Gold(),
+                 w - 36, .85f);
+        }
+    }
+
+    void DrawBossGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (showHelp || showDiagnostics || showJournal || width < 480 || height < 480)
+        {
+            return;
+        }
+        const auto target = services.BossTarget(trackedBoss);
+        const bool compact = height < 540;
+        const float x = 20, y = 194, w = 304;
+        Panel(r, x, y, w, compact ? 80.f : 106.f, Gold());
+        const auto goal = BossJournal::Goal(legacy.combat, trackedBoss);
+        const float dx = static_cast<float>(target.x - services.WorldX());
+        const float dy = static_cast<float>(target.y - services.WorldY());
+        const float sx = dx - dy, sy = (dx + dy) * .5f;
+        const float length = std::hypot(sx, sy), cx = x + 25, cy = y + 25;
+        Ring(r, cx, cy, 13, Gold(), 12);
+        if (length > .01f)
+        {
+            const Point tip{cx + sx / length * 11, cy + sy / length * 11};
+            r.Line({cx, cy}, tip, 2, Gold());
+            r.Triangle(tip,
+                       {tip.x - sx / length * 6 - sy / length * 4,
+                        tip.y - sy / length * 6 + sx / length * 4},
+                       {tip.x - sx / length * 6 + sy / length * 4,
+                        tip.y - sy / length * 6 - sx / length * 4},
+                       Gold());
+        }
+        Text(r, x + 47, y + 29,
+             goal.seal                                    ? "봉인 장치 해제"
+             : trackedBoss == LevelOneMap::BossArenaCount ? "다음 여정"
+                                                          : "토벌 길잡이",
+             Gold(), w - 65);
+        Text(r, x + 16, y + 51, target.name, Paper(), w - 32);
+        Text(r, x + 16, y + 72, services.BossDirection(trackedBoss), Muted(), w - 32, .8f);
+        if (!compact)
+        {
+            Text(r, x + 16, y + 96, "P  대상 선택 · Enter 길잡이 설정/해제", Gold(), w - 32, .8f);
+        }
+    }
+
     const LevelOneCombat::Enemy* ActiveBoss() const
     {
         if (!services.InHunting() || !legacy.combat.bossAwakened)
@@ -123,10 +205,7 @@ private:
         const bool enraged = boss.health <= boss.maxHealth * .5f;
         const Color tint = enraged ? Danger() : Gold();
         Panel(r, x, y, w, compact ? 80.f : 112.f, tint);
-        const char* name = legacy.journey.StageTwo() ? (boss.bossArena == 0   ? "회색 결투가"
-                                                        : boss.bossArena == 1 ? "연금원 시전자"
-                                                                              : "공허 기사대장")
-                                                     : LevelOneMap::BossArena(boss.bossArena).name;
+        const char* name = BossJournal::Name(legacy.journey.StageTwo(), boss.bossArena);
         Icon(r, Glyph::Crystal, x + 19, y + 23, 10, tint);
         Text(r, x + 38, y + 28, name, Paper(), w - 160);
         Text(r, x + w - 116, y + 28, enraged ? "2단계 · 각성" : "1단계 · 탐색", tint, 105, .8f);
@@ -198,6 +277,14 @@ private:
             const auto arena = LevelOneMap::BossArena(i);
             marker(arena.x, arena.y, 4, BossArenaColor(i));
         }
+        const auto bossTarget = services.BossTarget(trackedBoss);
+        const double bx = bossTarget.x - legacy.journey.OriginX(),
+                     by = bossTarget.y - legacy.journey.OriginY();
+        if (trackedBoss >= 0 && bossTarget.valid && LevelOneMap::Contains(bx, by))
+        {
+            GameUi::Ring(r, x + static_cast<float>(bx + .5) * scale,
+                         y + 32 + static_cast<float>(by + .5) * scale, 7, GameUi::Gold(), 12);
+        }
         marker(services.CombatX(), services.CombatY(), 3, Color(1, .97f, .85f));
         if (RegionMemories::External(legacy.journey.ActiveRegion()))
         {
@@ -211,7 +298,8 @@ private:
             marker(tx, ty, 5, Color(.78f, .53f, 1));
         }
 
-        const auto legend = r.FitText("보라 의뢰 / 청록 신호대", 148);
+        const auto legend =
+            r.FitText(trackedBoss >= 0 ? "금색 토벌 / 보라 의뢰" : "보라 의뢰 / 청록 신호대", 148);
         r.Text(x - 10, y + 181, legend.c_str(), GameUi::Muted());
         GameUi::Text(r, x - 10, y + 199, "N 접기  ·  M 마을 경로", GameUi::Gold(), 158, .8f);
     }
@@ -536,7 +624,7 @@ private:
                 Key(r, sx + 2, height - 49.f, keys[i]);
             }
         }
-        Text(r, width - 148.f, height - 17.f, "H 조작  ·  F9 정보", Muted(), 140, .8f);
+        Text(r, width - 210.f, height - 17.f, "P 토벌 · H 조작 · F9 정보", Muted(), 200, .8f);
         std::string hint = noticeTimer > 0 ? notice : "";
         if (hint.empty())
         {
@@ -659,7 +747,7 @@ private:
                 "Space 잔향 도약   /   F 공명 파열   /   보스 예고 뒤 반격",
                 "E  주민·사물과 상호작용, 채집, 신호대, 포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
-                "L 의뢰와 보상   /   O 외부 지역의 기록",
+                "L 의뢰와 보상   /   O 탐험 기록   /   P 토벌 수첩",
                 "C 연금술 제작   /   B 마을 교역소",
                 "J 주민 정보   /   M 마을 경로   /   N 미니맵",
                 "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",

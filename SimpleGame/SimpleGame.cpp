@@ -317,13 +317,14 @@ namespace
             }
 
             if (key == GLFW_KEY_I || key == GLFW_KEY_L || key == GLFW_KEY_C || key == GLFW_KEY_B ||
-                key == GLFW_KEY_K || key == GLFW_KEY_O)
+                key == GLFW_KEY_K || key == GLFW_KEY_O || key == GLFW_KEY_P)
             {
                 world.ToggleRpg(key == GLFW_KEY_I   ? RpgMenu::Page::Inventory
                                 : key == GLFW_KEY_L ? RpgMenu::Page::Journal
                                 : key == GLFW_KEY_C ? RpgMenu::Page::Crafting
                                 : key == GLFW_KEY_B ? RpgMenu::Page::Shop
                                 : key == GLFW_KEY_O ? RpgMenu::Page::Exploration
+                                : key == GLFW_KEY_P ? RpgMenu::Page::Bosses
                                                     : RpgMenu::Page::Skills);
                 return;
             }
