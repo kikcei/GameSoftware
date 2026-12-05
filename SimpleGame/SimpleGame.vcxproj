@@ -164,6 +164,8 @@
     <ClInclude Include="ModelAppearance.h" />
     <ClInclude Include="ModelAnimation.h" />
     <ClInclude Include="BossAttackTiming.h" />
+    <ClInclude Include="BossTactics.h" />
+    <ClInclude Include="CombatPresentation.h" />
     <ClInclude Include="SaveWriter.h" />
     <ClInclude Include="HuntingJourney.h" />
     <ClInclude Include="RegionMemories.h" />
@@ -175,6 +177,7 @@
     <ClInclude Include="ResourceRegrowth.h" />
     <ClInclude Include="VillageTrade.h" />
     <ClInclude Include="VillageEconomy.h" />
+    <ClInclude Include="VillageSupply.h" />
     <ClInclude Include="NpcRelationships.h" />
     <ClInclude Include="NpcDialogue.h" />
     <ClInclude Include="PlayerSkills.h" />

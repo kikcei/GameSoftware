@@ -6,6 +6,7 @@
 #include "NpcDialogue.h"
 #include "PlayerSkills.h"
 #include "VillageEconomy.h"
+#include "VillageSupply.h"
 #include "RegionMemories.h"
 #include <array>
 #include <cmath>
@@ -60,7 +61,10 @@ public:
         TrackRegion,
         ReportRegion,
         CampInteract,
-        NpcRuinsQuest
+        NpcRuinsQuest,
+        SupplyDelivery,
+        BasicDash,
+        BasicSurge
     };
 
     struct Option
@@ -71,6 +75,7 @@ public:
         unsigned tradeOffer = 0;
         std::string questId;
         VillageTrade::Quote tradeQuote;
+        VillageSupply::Request supply;
     };
 
     struct Context
@@ -135,11 +140,13 @@ public:
         m_Feedback.clear();
         m_QuantityIndex = 0;
         m_TradeQuotesReady = false;
+        m_SupplyShown = false;
     }
 
     bool Close()
     {
         m_TradeQuotesReady = false;
+        m_SupplyShown = false;
         if (!Open())
         {
             return false;
@@ -159,6 +166,7 @@ public:
     {
         m_DetailScroll = 0;
         m_TradeQuotesReady = false;
+        m_SupplyShown = false;
         if (count)
         {
             m_Selected = (m_Selected + count + direction) % count;
@@ -174,6 +182,7 @@ public:
 
     void AdjustTradeQuantity(int direction)
     {
+        m_SupplyShown = false;
         if (m_Page == Page::Shop)
         {
             m_TradeQuotesReady = false;
@@ -198,6 +207,7 @@ public:
 
     void SelectQuest(const std::string& id)
     {
+        m_SupplyShown = false;
         for (std::size_t i = 0; i < Quests::Catalog().size(); ++i)
         {
             if (id == Quests::Catalog()[i].id)
@@ -252,6 +262,14 @@ public:
         invalid.offer = offer;
         invalid.quantity = quantity;
         return invalid;
+    }
+
+    VillageSupply::Request DisplayedSupply() const
+    {
+        return m_SupplyShown && m_Page == Page::Journal &&
+                       Quests::Find(SelectedQuest())->region == m_ShownSupply.village
+                   ? m_ShownSupply
+                   : VillageSupply::Request{};
     }
 
     std::vector<Option> Options(const RpgProgress& rpg, int level, const Context& context) const
@@ -322,6 +340,16 @@ public:
                 }
                 result.push_back(
                     {action, label, detail, context.skills->CanLearn(id, level), true});
+            }
+            for (unsigned i = 3; i < static_cast<unsigned>(PlayerSkills::Id::Count); ++i)
+            {
+                const auto id = static_cast<PlayerSkills::Id>(i);
+                result.push_back(
+                    {id == PlayerSkills::Id::Dash ? Action::BasicDash : Action::BasicSurge,
+                     std::string(PlayerSkills::Key(id)) + " " + PlayerSkills::Name(id) +
+                         " / 기본 전투술",
+                     PlayerSkills::Description(id, 1) + " 메뉴를 닫고 표시된 키로 사용하세요.",
+                     true});
             }
             return result;
         }
@@ -396,9 +424,21 @@ public:
                 const auto* story = WorldStories::ForResident(resident.id);
                 if (story)
                 {
+                    const bool completed =
+                        rpg.Journal().Phase(story->id) == Quests::Phase::Completed;
+                    const std::string supply =
+                        completed && context.economy
+                            ? VillageSupply::Describe(VillageSupply::Current(*context.economy, rpg,
+                                                                             *context.society,
+                                                                             story->village),
+                                                      *context.economy, rpg, *context.society)
+                            : "";
                     result.push_back(
-                        {Action::NpcRegionalQuest, story->title,
-                         prefix + story->description + " / " + rpg.Journal().Status(story->id),
+                        {Action::NpcRegionalQuest,
+                         completed ? "협력 마을의 보급 요청 확인" : story->title,
+                         prefix + (completed ? supply
+                                             : std::string(story->description) + " / " +
+                                                   rpg.Journal().Status(story->id)),
                          speakerInRange});
                     const auto* bond = context.society->bonds.Find(story->giver, story->partner);
                     const bool canReconcile =
@@ -475,14 +515,32 @@ public:
                          "남아 있습니다.";
             }
             const bool accept = journal.CanAccept(id) && Quests::Allowed(definition, access);
-            return {{ready ? Action::Complete : Action::Accept,
-                     ready                                         ? "보고하고 보상 받기"
-                     : journal.Phase(id) == Quests::Phase::Dormant ? "의뢰 수락"
-                                                                   : journal.Status(id),
-                     detail, ready ? rpg.CanClaimQuest(id, access) : accept, false, 0, id},
-                    {Action::TrackQuest, id == journal.Tracked() ? "현재 추적 중" : "이 의뢰 추적",
-                     "HUD와 미니맵에 다음 목표를 표시합니다.", id != journal.Tracked(), false, 0,
-                     id}};
+            std::vector<Option> result{
+                {ready ? Action::Complete : Action::Accept,
+                 ready                                         ? "보고하고 보상 받기"
+                 : journal.Phase(id) == Quests::Phase::Dormant ? "의뢰 수락"
+                                                               : journal.Status(id),
+                 detail, ready ? rpg.CanClaimQuest(id, access) : accept, false, 0, id},
+                {Action::TrackQuest, id == journal.Tracked() ? "현재 추적 중" : "이 의뢰 추적",
+                 "HUD와 미니맵에 다음 목표를 표시합니다.", id != journal.Tracked(), false, 0, id}};
+            if (definition.region >= 0 && context.economy && context.society &&
+                journal.Phase(id) == Quests::Phase::Completed)
+            {
+                const auto request = VillageSupply::Current(*context.economy, rpg, *context.society,
+                                                            definition.region);
+                result.insert(
+                    result.begin(),
+                    {Action::SupplyDelivery,
+                     request.Available()
+                         ? std::string("보급 / ") +
+                               VillageTrade::Name(static_cast<VillageTrade::Item>(request.item))
+                         : "마을 보급 현황",
+                     VillageSupply::Describe(request, *context.economy, rpg, *context.society),
+                     request.Available() && shop && context.marketVillage == definition.region &&
+                         request.quote.status == VillageTrade::Status::Ready});
+                result.front().supply = request;
+            }
+            return result;
         }
         if (m_Page == Page::Crafting)
         {
@@ -555,6 +613,7 @@ public:
         case Action::CraftTonic:
             return G::Flask;
         case Action::LearnBolt:
+        case Action::BasicSurge:
         case Action::Power:
             return G::Bolt;
         case Action::LearnWard:
@@ -571,6 +630,7 @@ public:
         case Action::SpiritFocus:
             return G::Crystal;
         case Action::TrackQuest:
+        case Action::BasicDash:
         case Action::TrackRegion:
             return G::Compass;
         case Action::ReportRegion:
@@ -579,6 +639,7 @@ public:
         case Action::CampInteract:
             return G::Home;
         case Action::Trade:
+        case Action::SupplyDelivery:
             return G::Coin;
         case Action::Accept:
         case Action::NpcQuest:
@@ -625,6 +686,7 @@ public:
     {
         using namespace GameUi;
         m_TradeQuotesReady = false;
+        m_SupplyShown = false;
         m_TradeQuoteShown.fill(false);
         if (!Open())
         {
@@ -793,7 +855,8 @@ public:
         const float dx = wide ? x + 354 : x + 22;
         const float dy = wide ? bodyY : bodyY + listH + 8;
         const float dw = wide ? w - 376 : w - 44;
-        const float heroH = wide ? 114.f : m_Page == Page::Shop ? 58.f : 42.f;
+        const bool supply = option.action == Action::SupplyDelivery;
+        const float heroH = wide ? 114.f : (m_Page == Page::Shop || supply) ? 58.f : 42.f;
         if (wide)
         {
             r.Line({dx - 16, dy}, {dx - 16, bottom}, 1, Gold());
@@ -813,6 +876,12 @@ public:
                                                                     : Glyph::Flask;
             }
         }
+        if (supply && option.supply.Available())
+        {
+            hero = option.supply.item == 0   ? Glyph::Herb
+                   : option.supply.item == 1 ? Glyph::Crystal
+                                             : Glyph::Flask;
+        }
         const float radius = wide ? 34.f : 15.f;
         Ring(r, dx + radius + 2, dy + radius + 4, radius, accent, 12);
         if (m_Page == Page::Dialogue)
@@ -828,6 +897,27 @@ public:
         }
         const float infoX = dx + radius * 2 + 18;
         Text(r, infoX, dy + 24, ShortLabel(option), Paper(), dw - (infoX - dx), wide ? 1.15f : 1.f);
+        if (supply)
+        {
+            const auto& request = option.supply;
+            Text(r, infoX, dy + (wide ? 74.f : 47.f),
+                 request.Available() ? std::to_string(request.quantity) + "개 / 정산 +" +
+                                           std::to_string(request.quote.total) + "동전"
+                                     : "현재 보급 충족",
+                 Gold(), dw - (infoX - dx));
+            if (request.Available())
+            {
+                m_ShownSupply = request;
+                m_SupplyShown = true;
+                if (wide)
+                {
+                    Bar(r, dx + 4, dy + 88, dw - 8, 5,
+                        static_cast<float>(request.target - request.need) / request.target, Sage());
+                    Text(r, dx, dy + 108, "미충족 " + std::to_string(request.need) + "개 / L 보급",
+                         Muted(), dw);
+                }
+            }
+        }
         if (!wide && m_Page == Page::Shop)
         {
             Text(r, infoX, dy + 47,
@@ -843,7 +933,8 @@ public:
             if (m_Page == Page::Skills && context.skills)
             {
                 const auto id = static_cast<PlayerSkills::Id>(selected);
-                Pips(r, infoX + 4, dy + 71, context.skills->Rank(id), 3, Violet());
+                Pips(r, infoX + 4, dy + 71, context.skills->Rank(id),
+                     PlayerSkills::Basic(id) ? 1 : 3, Violet());
                 Text(r, dx, dy + 101,
                      "마력 " + std::to_string(static_cast<int>(PlayerSkills::Cost(id))) +
                          "  /  대기 " +
@@ -873,7 +964,7 @@ public:
                     Text(r, dx, dy + 104, RegionMemories::PhaseName(record->phase), Sage(), dw);
                 }
             }
-            else if (m_Page == Page::Journal)
+            else if (m_Page == Page::Journal && !supply)
             {
                 const auto* definition = Quests::Find(SelectedQuest());
                 const auto goal = rpg.Journal().NextObjective(SelectedQuest());
@@ -884,7 +975,7 @@ public:
                 Bar(r, dx + 4, dy + 89, dw - 8, 5, progress, Sage());
                 Text(r, dx, dy + 108, rpg.Journal().Status(SelectedQuest()), Sage(), dw);
             }
-            else
+            else if (!supply)
             {
                 Text(r, dx, dy + 101,
                      m_Page == Page::Crafting   ? "재료 → 연성 → 완성"
@@ -932,7 +1023,7 @@ public:
                           std::to_string(market->consumed[2]);
             }
         }
-        if (m_Page == Page::Journal)
+        if (m_Page == Page::Journal && !supply)
         {
             const std::string id = SelectedQuest();
             const auto& definition = *Quests::Find(id);
@@ -1005,5 +1096,7 @@ private:
     std::size_t m_RegionIndex = 0;
     std::string m_Feedback;
     bool m_TradeQuotesReady = false;
+    bool m_SupplyShown = false;
+    VillageSupply::Request m_ShownSupply;
     std::array<VillageTrade::Quote, 6> m_TradeQuotes;
 };

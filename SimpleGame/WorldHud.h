@@ -2,6 +2,7 @@
 
 #include "GameUi.h"
 #include "WorldServices.h"
+#include "VillageSupply.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -44,12 +45,23 @@ public:
     void DrawWorld(Renderer& r) const
     {
         DrawInterface(r);
-        DrawFarmingGuide(r);
-        if (showMinimap || showVillageMap)
+        const auto* boss = ActiveBoss();
+        if (boss)
+        {
+            DrawBossEncounter(r, *boss);
+        }
+        else
+        {
+            DrawFarmingGuide(r);
+        }
+        if (!boss && (showMinimap || showVillageMap))
         {
             DrawLevelMap(r);
         }
-        DrawQuestTracker(r);
+        if (!boss)
+        {
+            DrawQuestTracker(r);
+        }
     }
 
     static Color BossArenaColor(const LegacyState& legacy, int index)
@@ -79,6 +91,68 @@ public:
     }
 
 private:
+
+    const LevelOneCombat::Enemy* ActiveBoss() const
+    {
+        if (!services.InHunting() || !legacy.combat.bossAwakened)
+        {
+            return nullptr;
+        }
+        const int arena = LevelOneMap::BossArenaAt(services.CombatX(), services.CombatY());
+        for (const auto& enemy : legacy.combat.enemies)
+        {
+            if (enemy.boss && enemy.health > 0 && enemy.bossArena == arena &&
+                !(legacy.journey.StageTwo() && arena == 2 && !legacy.combat.FinalSealOpen()))
+            {
+                return &enemy;
+            }
+        }
+        return nullptr;
+    }
+
+    void DrawBossEncounter(Renderer& r, const LevelOneCombat::Enemy& boss) const
+    {
+        using namespace GameUi;
+        if (showHelp || showDiagnostics || showJournal || width < 480 || height < 480)
+        {
+            return;
+        }
+        const float w = (std::min)(500.f, width - 40.f), x = (width - w) / 2;
+        const float y = width >= 1100 ? 20.f : 194.f;
+        const bool compact = width < 1100 && height < 540;
+        const bool enraged = boss.health <= boss.maxHealth * .5f;
+        const Color tint = enraged ? Danger() : Gold();
+        Panel(r, x, y, w, compact ? 80.f : 112.f, tint);
+        const char* name = legacy.journey.StageTwo() ? (boss.bossArena == 0   ? "회색 결투가"
+                                                        : boss.bossArena == 1 ? "연금원 시전자"
+                                                                              : "공허 기사대장")
+                                                     : LevelOneMap::BossArena(boss.bossArena).name;
+        Icon(r, Glyph::Crystal, x + 19, y + 23, 10, tint);
+        Text(r, x + 38, y + 28, name, Paper(), w - 160);
+        Text(r, x + w - 116, y + 28, enraged ? "2단계 · 각성" : "1단계 · 탐색", tint, 105, .8f);
+        Bar(r, x + 16, y + 39, w - 32, 9, boss.health / boss.maxHealth, tint);
+        r.Rect(x + w / 2, y + 37, 1, 13, Paper());
+        const bool warning = boss.telegraph > 0;
+        const bool charging = boss.chargeRemaining > 0;
+        const bool recovery =
+            !warning && !charging &&
+            boss.attackCooldown > BossAttackTiming::Cooldown - BossAttackTiming::Recovery;
+        const std::string intent = warning
+                                       ? std::string("예고 · ") + BossTactics::Name(boss.pattern)
+                                   : charging ? "돌진 중 · 진로에서 벗어나세요"
+                                   : recovery ? "공격 후 빈틈 · 지금 반격하세요"
+                                              : "거리 조절 · 다음 공격을 준비합니다";
+        Text(r, x + 16, y + 70, intent, warning || charging ? Danger() : Sage(), w - 32, .9f);
+        if (!compact)
+        {
+            Text(r, x + 16, y + 94,
+                 warning || charging ? BossTactics::Advice(boss.pattern)
+                                     : "Space 회피  ·  F 공명 파열  ·  X 보호막",
+                 Muted(), w - 32, .85f);
+        }
+        Bar(r, x + 16, y + (compact ? 75 : 102), w - 32, 2,
+            warning ? 1 - boss.telegraph / BossAttackTiming::Windup : 0, Danger());
+    }
 
     void DrawLevelMap(Renderer& r) const
     {
@@ -195,12 +269,24 @@ private:
                  .85f);
             Text(r, x + 42, row + 18, std::to_string(populations[i]) + "명의 주민", Muted(), 130,
                  .7f);
+            const auto supply =
+                VillageSupply::Current(legacy.economy, legacy.rpg, legacy.society, i);
+            if (supply.Available())
+            {
+                Icon(r,
+                     supply.item == 0   ? Glyph::Herb
+                     : supply.item == 1 ? Glyph::Crystal
+                                        : Glyph::Flask,
+                     x + 178, row + 15, 5, Sage());
+                Text(r, x + 189, row + 18, "보급 " + std::to_string(supply.quantity), Sage(), 90,
+                     .7f);
+            }
         }
         Text(r, x + 16, y + 271,
              "배달 " + std::to_string(letters) + "  ·  이주 " +
                  std::to_string(legacy.society.migrations),
              Muted(), w - 32, .85f);
-        Text(r, x + 16, y + 290, "M 접기  /  보라 표식: 의뢰 목적지", Gold(), w - 32, .8f);
+        Text(r, x + 16, y + 290, "M 접기 · L 보급/의뢰 · 보라: 목적지", Gold(), w - 32, .8f);
     }
 
     void DrawFarmingGuide(Renderer& r) const
@@ -341,6 +427,14 @@ private:
         }
         const auto& combat = legacy.combat;
         const float x = 20, y = 20, w = 304;
+        if (combat.HurtFlash() > 0)
+        {
+            const Color flash(1, .2f, .15f, combat.HurtFlash() * 1.8f);
+            r.Rect(0, 0, static_cast<float>(width), 7, flash);
+            r.Rect(0, height - 7.f, static_cast<float>(width), 7, flash);
+            r.Rect(0, 7, 7, height - 14.f, flash);
+            r.Rect(width - 7.f, 7, 7, height - 14.f, flash);
+        }
         Panel(r, x, y, w, 130);
         Ring(r, x + 32, y + 35, 21, Gold(), 12);
         Icon(r, Glyph::Crystal, x + 32, y + 32, 14, Violet());
@@ -379,9 +473,9 @@ private:
         Chip(r, Glyph::Herb, x + 112, y + 143, 88, std::to_string(legacy.rpg.Herbs()), Sage());
         Chip(r, Glyph::Flask, x + 208, y + 143, 84, std::to_string(legacy.rpg.Tonics()), Violet());
 
-        const float slotW = width >= 700 ? 92.f : 78.f, gap = 10;
-        const float hotW = slotW * 3 + gap * 2, hotX = (width - hotW) / 2, hotY = height - 112.f;
-        for (unsigned i = 0; i < 3; ++i)
+        const float gap = 6, slotW = (std::max)(48.f, (std::min)(92.f, (width - 56.f) / 5));
+        const float hotW = slotW * 5 + gap * 4, hotX = (width - hotW) / 2, hotY = height - 112.f;
+        for (unsigned i = 0; i < static_cast<unsigned>(PlayerSkills::Id::Count); ++i)
         {
             const auto id = static_cast<PlayerSkills::Id>(i);
             const int rank = legacy.skills.Rank(id);
@@ -389,12 +483,18 @@ private:
             const bool enough = legacy.skills.Mana() >= PlayerSkills::Cost(id);
             const bool available = rank > 0 && cooldown <= 0 && enough && services.InHunting() &&
                                    !combat.PlayerDead() && legacy.CanSave();
-            const Color tint = rank == 0 ? Muted() : i == 0 ? Gold() : i == 1 ? Sage() : Violet();
+            const Color tint = rank == 0 ? Muted()
+                               : i == 0  ? Gold()
+                               : i == 1  ? Sage()
+                               : i == 3  ? Color(.4f, .86f, 1)
+                                         : Violet();
             Panel(r, sx, hotY, slotW, 86, available ? tint : Color(.32f, .29f, .31f));
             Icon(r,
                  i == 0   ? Glyph::Bolt
                  : i == 1 ? Glyph::Shield
-                          : Glyph::Reclaim,
+                 : i == 2 ? Glyph::Reclaim
+                 : i == 3 ? Glyph::Compass
+                          : Glyph::Crystal,
                  sx + slotW / 2, hotY + 28, 19, tint);
             if (cooldown > 0)
             {
@@ -403,8 +503,10 @@ private:
                 Text(r, sx + slotW / 2 - 10, hotY + 35,
                      std::to_string(static_cast<int>(std::ceil(cooldown))), Paper(), 42, 1.15f);
             }
-            Key(r, sx + 5, hotY + 6, PlayerSkills::Key(id), tint);
-            Pips(r, sx + slotW / 2 - 13, hotY + 53, rank, 3, tint);
+            Key(r, sx + 5, hotY + 6, PlayerSkills::Key(id), tint,
+                id == PlayerSkills::Id::Dash ? 50.f : 24.f);
+            Pips(r, sx + slotW / 2 - (PlayerSkills::Basic(id) ? 0 : 13), hotY + 53, rank,
+                 PlayerSkills::Basic(id) ? 1 : 3, tint);
             const std::string state = rank == 0               ? "미습득"
                                       : !legacy.CanSave()     ? "잠김"
                                       : combat.PlayerDead()   ? "행동 불가"
@@ -546,28 +648,30 @@ private:
         {
             r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height),
                    Color(.025f, .02f, .04f, .85f));
-            const float hw = (std::min)(720.f, width - 40.f), hh = 408, hx = (width - hw) / 2,
+            const float hw = (std::min)(720.f, width - 40.f), hh = 432, hx = (width - hw) / 2,
                         hy = (height - hh) / 2;
             Panel(r, hx, hy, hw, hh, Gold());
             Icon(r, Glyph::Compass, hx + 32, hy + 34, 18, Gold());
             Text(r, hx + 66, hy + 40, "여행자의 길잡이", Paper(), hw - 90, 1.3f);
-            const char* instructions[] = {"W A S D  이동   /   Shift 달리기   /   + - 확대·축소",
-                                          "자동 공격·습득   /   Z 공명탄   X 보호막   V 생명 환원",
-                                          "E  주민·사물과 상호작용, 채집, 신호대, 포털",
-                                          "I 소지품·장비·성장   /   K 주술 습득·강화",
-                                          "L 의뢰와 보상   /   O 외부 지역의 기록",
-                                          "C 연금술 제작   /   B 마을 교역소",
-                                          "J 주민 정보   /   M 마을 경로   /   N 미니맵",
-                                          "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",
-                                          "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
-                                          "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·저장 종료",
-                                          "F9 진단 정보   /   F1~8 효과 설정   /   G 격자"};
-            for (int i = 0; i < 11; ++i)
+            const char* instructions[] = {
+                "W A S D  이동   /   Shift 달리기   /   + - 확대·축소",
+                "자동 공격·습득   /   Z 공명탄   X 보호막   V 생명 환원",
+                "Space 잔향 도약   /   F 공명 파열   /   보스 예고 뒤 반격",
+                "E  주민·사물과 상호작용, 채집, 신호대, 포털",
+                "I 소지품·장비·성장   /   K 주술 습득·강화",
+                "L 의뢰와 보상   /   O 외부 지역의 기록",
+                "C 연금술 제작   /   B 마을 교역소",
+                "J 주민 정보   /   M 마을 경로   /   N 미니맵",
+                "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",
+                "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
+                "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·저장 종료",
+                "F9 진단 정보   /   F1~8 효과 설정   /   G 격자"};
+            for (int i = 0; i < 12; ++i)
             {
                 Text(r, hx + 24, hy + 86 + i * 26, instructions[i], i % 2 ? Muted() : Paper(),
                      hw - 48, hw < 600 ? .85f : 1.f);
             }
-            Text(r, hx + 24, hy + 390, "H 또는 Esc  길잡이 접기", Gold(), hw - 48);
+            Text(r, hx + 24, hy + 416, "H 또는 Esc  길잡이 접기", Gold(), hw - 48);
         }
     }
 

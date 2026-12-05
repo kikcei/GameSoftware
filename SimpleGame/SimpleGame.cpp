@@ -380,6 +380,11 @@ namespace
             {
                 world.ToggleRange();
             }
+            if (key == GLFW_KEY_SPACE || key == GLFW_KEY_F)
+            {
+                world.UseSkill(key == GLFW_KEY_SPACE ? PlayerSkills::Id::Dash
+                                                     : PlayerSkills::Id::Surge);
+            }
 
             if (key == GLFW_KEY_M)
             {

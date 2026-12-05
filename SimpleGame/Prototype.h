@@ -7,6 +7,7 @@
 #include "RpgMenu.h"
 #include "WorldServices.h"
 #include "WorldHud.h"
+#include "CombatPresentation.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -112,6 +113,8 @@ class Prototype
     unsigned dialogueResident = 0;
     float relationshipTimer = 0;
     WorldPosition skillEffectPosition;
+    WorldPosition skillEffectOrigin;
+    double lastMoveX = 0, lastMoveY = 1;
 
     using QuestDestination = WorldServices::QuestDestination;
 
@@ -261,6 +264,9 @@ class Prototype
         snapshot.bossDefeated = legacy.combat.bossDefeated;
         snapshot.playerMana = legacy.skills.Mana();
         snapshot.wardRemaining = legacy.skills.WardRemaining();
+        snapshot.dashCooldown = legacy.skills.Remaining(PlayerSkills::Id::Dash);
+        snapshot.surgeCooldown = legacy.skills.Remaining(PlayerSkills::Id::Surge);
+        snapshot.evasionRemaining = legacy.skills.EvasionRemaining();
         for (unsigned i = 0; i < 3; ++i)
         {
             const auto id = static_cast<PlayerSkills::Id>(i);
@@ -1682,6 +1688,18 @@ class Prototype
                                    : role == 0  ? "Attack_Thrust"
                                    : enemy.boss ? "Attack_Cleave"
                                                 : "Attack_Slash";
+                if (enemy.boss)
+                {
+                    using Pattern = BossTactics::Pattern;
+                    model.actionClip =
+                        role == 1   ? (enemy.pattern == Pattern::Ring ? "Cast_Area" : "Cast_Bolt")
+                        : role == 0 ? (enemy.pattern == Pattern::Sweep ? "Attack_Overhead"
+                                                                       : "Attack_Thrust")
+                        : (enemy.pattern == Pattern::Volley || enemy.pattern == Pattern::Ring)
+                            ? "Command"
+                        : enemy.pattern == Pattern::Charge ? "Attack_Thrust"
+                                                           : "Attack_Cleave";
+                }
                 const auto cue = modelAssets->Cue(model.meshId, model.actionClip);
                 const double hit = cue.duration * cue.release;
                 const double age = enemy.visualAttack;
@@ -1695,11 +1713,11 @@ class Prototype
             else if (enemy.visualHit > 0)
             {
                 model.actionClip =
-                    role == 2 && enemy.attackCooldown > .8f ? "Guard_Hit" : "Hit_Front";
+                    role == 2 && LevelOneCombat::Guarding(enemy) ? "Guard_Hit" : "Hit_Front";
                 model.actionTime = (.4 - enemy.visualHit) / .4 *
                                    modelAssets->Cue(model.meshId, model.actionClip).duration;
             }
-            else if (role == 2 && enemy.attackCooldown > .8f)
+            else if (role == 2 && LevelOneCombat::Guarding(enemy))
             {
                 model.actionClip = "Guard_Loop";
                 model.actionLoop = true;
@@ -2037,6 +2055,21 @@ class Prototype
             PlaceSprite(name, "enemies", x, y, {Ground, false, static_cast<int>(i)});
             if (enemy.telegraph > 0)
             {
+                if (enemy.boss)
+                {
+                    Actor& warning =
+                        Place(name + "/boss-intent", "effects", 0, 0, ActorLayer::Decal);
+                    warning.onDraw = [this, enemy](Renderer& r, const Actor&)
+                    {
+                        CombatPresentation::Telegraph(r, enemy, farmingMap,
+                                                      [this](double x, double y)
+                                                      {
+                                                          return Project(x + CombatOffsetX(),
+                                                                         y + CombatOffsetY());
+                                                      });
+                    };
+                    continue;
+                }
                 PlaceRing(name + "/warning", "effects", enemy.aimX + CombatOffsetX(),
                           enemy.aimY + CombatOffsetY(), .85f, Color(1, .34f, .21f, .85f), false);
                 Actor& aim = Place(name + "/aim", name, 0, 0, ActorLayer::Decal);
@@ -2226,9 +2259,58 @@ class Prototype
                           reclaim ? Color(.70f, .45f, .93f, alpha, 1.4f)
                                   : Color(.95f, .84f, .45f, alpha, 1.4f),
                           false);
+                if (PlayerSkills::Basic(legacy.skills.FlashSkill()))
+                {
+                    const double fromX = static_cast<double>(skillEffectOrigin.cx - chunkX) * 16 +
+                                         skillEffectOrigin.x;
+                    const double fromY = static_cast<double>(skillEffectOrigin.cy - chunkY) * 16 +
+                                         skillEffectOrigin.y;
+                    Actor& effect = Place("skill/echo", "effects", x, y, ActorLayer::Object);
+                    effect.onDraw = [this, x, y, fromX, fromY](Renderer& r, const Actor&)
+                    {
+                        r.WorldOverlay(
+                            [this, x, y, fromX, fromY](Renderer& overlay)
+                            {
+                                CombatPresentation::Skill(
+                                    overlay, legacy.skills.FlashSkill(),
+                                    [this](double a, double b)
+                                    {
+                                        return Project(a, b);
+                                    },
+                                    x, y, fromX, fromY, legacy.skills.FlashRemaining());
+                            });
+                    };
+                }
             }
         }
 
+        if (!legacy.combat.Hits().empty())
+        {
+            Actor& feedback = Place("combat/feedback", "effects", 0, 0, ActorLayer::Object);
+            feedback.onDraw = [this](Renderer& r, const Actor&)
+            {
+                r.WorldOverlay(
+                    [this](Renderer& overlay)
+                    {
+                        for (const auto& hit : legacy.combat.Hits())
+                        {
+                            const auto p =
+                                Project(hit.x + CombatOffsetX(), hit.y + CombatOffsetY());
+                            const float age = .75f - hit.remaining;
+                            const Color tint = hit.player
+                                                   ? Color(1, .4f, .3f, hit.remaining / .75f)
+                                                   : Color(1, .86f, .5f, hit.remaining / .75f);
+                            GameUi::Text(overlay, p.x - 15 + (hit.id % 3) * 8, p.y - 34 - age * 40,
+                                         std::to_string(static_cast<int>(std::ceil(hit.damage))),
+                                         tint, 80, 1.1f);
+                            if (age < .16f)
+                            {
+                                GameUi::Ring(overlay, p.x, p.y - 20, 5 + age * 70, tint, 8);
+                            }
+                        }
+                    });
+            };
+        }
         // Keep overlays in one ordered UI pass, including actors first opened after loading.
         Actor& hud = Place("hud", "ui", 0, 0, ActorLayer::Interface);
         hud.onDraw = [this](Renderer& r, const Actor&)
@@ -2401,10 +2483,12 @@ public:
         if (page == RpgMenu::Page::Journal && rpgMenu.Open())
         {
             const auto& journal = legacy.rpg.Journal();
-            const auto* story = WorldStories::At(RegionalQuestVillage());
+            const auto* story = WorldStories::At(
+                RegionalQuestVillage() >= 0 ? RegionalQuestVillage() : ShopVillage());
             const bool localQuest = story && (journal.CanAccept(story->id) ||
                                               journal.Phase(story->id) == Quests::Phase::Active ||
-                                              journal.Phase(story->id) == Quests::Phase::Ready);
+                                              journal.Phase(story->id) == Quests::Phase::Ready ||
+                                              journal.Phase(story->id) == Quests::Phase::Completed);
             rpgMenu.SelectQuest(localQuest ? story->id : journal.Tracked());
             // At the starting board, surface the new continuation without changing HUD tracking.
             if (RegionalQuestVillage() == 0)
@@ -2474,13 +2558,44 @@ public:
             return;
         }
         const auto before = ObserveCombat();
+        const auto origin = PlayerPosition();
+        double x = CombatX(), y = CombatY();
+        const double oldX = x, oldY = y;
         const auto result =
-            legacy.combat.CastSkill(legacy.skills, id, CombatX(), CombatY(), farmingMap);
+            id == PlayerSkills::Id::Dash
+                ? legacy.combat.Dash(legacy.skills, x, y, lastMoveX, lastMoveY, farmingMap)
+                : legacy.combat.CastSkill(legacy.skills, id, x, y, farmingMap);
         if (result != PlayerSkills::Status::Ready)
         {
             Notice(PlayerSkills::Message(result));
             return;
         }
+        if (id == PlayerSkills::Id::Dash)
+        {
+            localX += x - oldX;
+            localY += y - oldY;
+            while (localX < 0)
+            {
+                localX += 16;
+                --chunkX;
+            }
+            while (localX >= 16)
+            {
+                localX -= 16;
+                ++chunkX;
+            }
+            while (localY < 0)
+            {
+                localY += 16;
+                --chunkY;
+            }
+            while (localY >= 16)
+            {
+                localY -= 16;
+                ++chunkY;
+            }
+        }
+        skillEffectOrigin = origin;
         skillEffectPosition = PlayerPosition();
         legacy.rpg.Journal().Event(Quests::Goal::SkillCast);
         Notice(std::string(PlayerSkills::Name(id)) + " 사용 / 마력 " +
@@ -2617,6 +2732,15 @@ public:
             {
                 rpgMenu.Notify(VillageTrade::Message(
                     context.shop ? option.tradeQuote.status : VillageTrade::Status::NotAtShop));
+            }
+            else if (option.action == RpgMenu::Action::SupplyDelivery)
+            {
+                rpgMenu.Notify(!option.supply.Available()
+                                   ? "현재 필요한 보급이 확보됐습니다. 다른 마을도 살펴보세요."
+                                   : VillageTrade::Message(context.shop && context.marketVillage ==
+                                                                               option.supply.village
+                                                               ? option.supply.quote.status
+                                                               : VillageTrade::Status::NotAtShop));
             }
             else
             {
@@ -2779,6 +2903,27 @@ public:
             }
             break;
         }
+        case Action::SupplyDelivery:
+        {
+            const auto displayed = rpgMenu.DisplayedSupply();
+            const auto status = VillageSupply::Deliver(legacy.economy, legacy.rpg, legacy.society,
+                                                       ShopVillage(), displayed);
+            changed = status == VillageTrade::Status::Ready;
+            message =
+                changed ? std::string(VillageSociety::Name(displayed.village)) + "에 " +
+                              VillageTrade::Name(static_cast<VillageTrade::Item>(displayed.item)) +
+                              " " + std::to_string(displayed.quantity) + "개 보급 / 정산 +" +
+                              std::to_string(displayed.quote.total) +
+                              "동전 / 다음 부족 물자를 확인하세요."
+                        : VillageTrade::Message(status);
+            break;
+        }
+        case Action::BasicDash:
+        case Action::BasicSurge:
+            message = option.action == Action::BasicDash
+                          ? "메뉴를 닫고 사냥터에서 Space: 마지막 이동 방향으로 회피합니다."
+                          : "메뉴를 닫고 사냥터에서 F: 주변 적에게 공명 파열을 사용합니다.";
+            break;
         case Action::LearnBolt:
         case Action::LearnWard:
         case Action::LearnReclaim:
@@ -2807,8 +2952,12 @@ public:
         {
             legacy.combat.ConfigureBuild(legacy.rpg.Build());
             RecordNewLessons(lessons);
-            const bool trade = option.action == Action::Trade;
-            monitoring.Record(trade ? "shop_trade" : "rpg_action", message,
+            const bool supply = option.action == Action::SupplyDelivery;
+            const bool trade = option.action == Action::Trade || supply;
+            monitoring.Record(supply  ? "village_supply_delivered"
+                              : trade ? "shop_trade"
+                                      : "rpg_action",
+                              message,
                               trade ? VillageSociety::Id(ShopVillage()) : VillageId(chunkX, chunkY),
                               "player");
             Save();
@@ -3441,6 +3590,8 @@ public:
             // Inverse isometric projection: WASD follows the screen axes.
             double dx = (horizontal + vertical) * .70710678,
                    dy = (vertical - horizontal) * .70710678;
+            lastMoveX = dx;
+            lastMoveY = dy;
             double speed = fast ? static_cast<double>(VillageSociety::RunSpeed)
                                 : static_cast<double>(VillageSociety::WalkSpeed);
 

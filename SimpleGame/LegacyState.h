@@ -36,7 +36,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 21;
+    static constexpr int CurrentVersion = 22;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;

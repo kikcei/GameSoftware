@@ -183,6 +183,7 @@ namespace Monitoring
         unsigned farmingLessons = 0;
         bool bossAwakened = false, bossDefeated = false;
         float playerMana = 100, wardRemaining = 0;
+        float dashCooldown = 0, surgeCooldown = 0, evasionRemaining = 0;
         std::array<int, 3> skillRanks{{0, 0, 0}};
         std::array<float, 3> skillCooldowns{{0, 0, 0}};
         std::size_t chunks = 0;
@@ -278,7 +279,10 @@ namespace Monitoring
             << ",\"wardRemaining\":" << state.wardRemaining << ",\"ranks\":[" << state.skillRanks[0]
             << ',' << state.skillRanks[1] << ',' << state.skillRanks[2] << "],\"cooldowns\":["
             << state.skillCooldowns[0] << ',' << state.skillCooldowns[1] << ','
-            << state.skillCooldowns[2] << "]},\"quests\":[";
+            << state.skillCooldowns[2]
+            << "],\"combatArts\":{\"dashCooldown\":" << state.dashCooldown
+            << ",\"surgeCooldown\":" << state.surgeCooldown
+            << ",\"evasionRemaining\":" << state.evasionRemaining << "}},\"quests\":[";
         bool firstQuest = true;
         for (const auto& quest : state.quests)
         {

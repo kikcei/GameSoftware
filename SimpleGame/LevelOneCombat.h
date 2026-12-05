@@ -2,6 +2,7 @@
 
 #include "LevelOneMap.h"
 #include "BossAttackTiming.h"
+#include "BossTactics.h"
 #include "RpgProgress.h"
 #include "PlayerSkills.h"
 
@@ -118,6 +119,8 @@ public:
         double aimX = 0;
         double aimY = 0;
         float chargeRemaining = 0;
+        BossTactics::Pattern pattern = BossTactics::Pattern::None;
+        unsigned attackTurn = 0;                // Encounter-local, like in-flight projectiles.
         float visualAttack = -1, visualHit = 0; // Presentation only, not serialized.
     };
 
@@ -137,6 +140,13 @@ public:
                    : -1.f;
     }
 
+    static bool Guarding(const Enemy& enemy)
+    {
+        return enemy.telegraph <= 0 && enemy.attackCooldown > .8f &&
+               (!enemy.boss ||
+                enemy.attackCooldown <= BossAttackTiming::Cooldown - BossAttackTiming::Recovery);
+    }
+
     struct Projectile
     {
         std::uint64_t visualId = 0;
@@ -154,6 +164,24 @@ public:
         FocusKind focus = FocusKind::Simple;
         bool skill = false;
     };
+
+    struct HitNotice
+    {
+        unsigned id = 0;
+        double x = 0, y = 0;
+        float damage = 0, remaining = .75f;
+        bool player = false;
+    };
+
+    const std::vector<HitNotice>& Hits() const
+    {
+        return m_Hits;
+    }
+
+    float HurtFlash() const
+    {
+        return m_HurtFlash;
+    }
 
     struct Drop
     {
@@ -318,6 +346,7 @@ public:
     void ConfigureSkills(const PlayerSkills& skills)
     {
         m_SkillReduction = skills.WardReduction();
+        m_Evading = skills.EvasionRemaining() > 0;
     }
 
     PlayerSkills::Status CastSkill(PlayerSkills& skills, PlayerSkills::Id id, double x, double y,
@@ -344,12 +373,18 @@ public:
         {
             return Status::NoTarget;
         }
-        if (id == PlayerSkills::Id::Reclaim)
+        if (id == PlayerSkills::Id::Dash)
+        {
+            return Status::Blocked;
+        }
+        if (id == PlayerSkills::Id::Reclaim || id == PlayerSkills::Id::Surge)
         {
             bool found = false;
             for (const auto& enemy : enemies)
             {
-                if (ReclaimTarget(enemy, x, y, arena, map))
+                if (ReclaimTarget(enemy, x, y, arena, map) &&
+                    (id == PlayerSkills::Id::Reclaim ||
+                     DistanceSquared(enemy.x, enemy.y, x, y) <= 9))
                 {
                     found = true;
                     break;
@@ -378,22 +413,92 @@ public:
             }
             Learn(Lesson::AutoAim);
         }
-        else if (id == PlayerSkills::Id::Reclaim)
+        else if (id == PlayerSkills::Id::Reclaim || id == PlayerSkills::Id::Surge)
         {
             double dealt = 0;
-            const float damage = Damage() * PlayerSkills::ReclaimPercent(rank) * .01f;
+            const bool surge = id == PlayerSkills::Id::Surge;
+            const float damage =
+                Damage() * (surge ? .9f : PlayerSkills::ReclaimPercent(rank) * .01f);
             for (auto& enemy : enemies)
             {
-                if (ReclaimTarget(enemy, x, y, arena, map))
+                if (ReclaimTarget(enemy, x, y, arena, map) &&
+                    (!surge || DistanceSquared(enemy.x, enemy.y, x, y) <= 9))
                 {
-                    dealt += ApplyEnemyDamage(enemy, damage);
+                    dealt += ApplyEnemyDamage(enemy, damage, x, y);
+                    if (surge && !enemy.boss && enemy.health > 0)
+                    {
+                        const auto distance = std::hypot(enemy.x - x, enemy.y - y);
+                        if (distance > .01)
+                        {
+                            const double nx = enemy.x + (enemy.x - x) / distance * .8;
+                            const double ny = enemy.y + (enemy.y - y) / distance * .8;
+                            if (StraightPath(enemy.x, enemy.y, nx, ny, map, .24, arena))
+                            {
+                                enemy.x = nx;
+                                enemy.y = ny;
+                            }
+                        }
+                    }
                 }
             }
-            Heal(dealt * PlayerSkills::AbsorbPercent(rank) * .01);
+            if (!surge)
+            {
+                Heal(dealt * PlayerSkills::AbsorbPercent(rank) * .01);
+            }
             RemoveDefeatedEnemies();
             m_Dirty = true;
         }
         ConfigureSkills(skills);
+        return Status::Ready;
+    }
+
+    PlayerSkills::Status Dash(PlayerSkills& skills, double& x, double& y, double dx, double dy,
+                              const LevelOneMap& map)
+    {
+        using Status = PlayerSkills::Status;
+        if (PlayerDead())
+        {
+            return Status::Dead;
+        }
+        if (!initialized || !std::isfinite(x) || !std::isfinite(y) || !map.CombatArea(x, y))
+        {
+            return Status::SafeArea;
+        }
+        if (skills.Check(PlayerSkills::Id::Dash) != Status::Ready)
+        {
+            return skills.Check(PlayerSkills::Id::Dash);
+        }
+        const auto length = std::hypot(dx, dy);
+        if (!std::isfinite(length) || length < .01)
+        {
+            return Status::Blocked;
+        }
+        dx /= length;
+        dy /= length;
+        double targetX = x, targetY = y;
+        const int arena = LevelOneMap::BossArenaAt(x, y);
+        for (int step = 1; step <= 14; ++step)
+        {
+            const double nx = x + dx * step * .2, ny = y + dy * step * .2;
+            if (!StraightPath(targetX, targetY, nx, ny, map, .26, arena))
+            {
+                break;
+            }
+            targetX = nx;
+            targetY = ny;
+        }
+        if (DistanceSquared(x, y, targetX, targetY) < .01)
+        {
+            return Status::Blocked;
+        }
+        if (!skills.CommitCast(PlayerSkills::Id::Dash))
+        {
+            return skills.Check(PlayerSkills::Id::Dash);
+        }
+        x = targetX;
+        y = targetY;
+        ConfigureSkills(skills);
+        m_Dirty = true;
         return Status::Ready;
     }
 
@@ -492,6 +597,18 @@ public:
         {
             return;
         }
+
+        m_HurtFlash = (std::max)(0.f, m_HurtFlash - dt);
+        for (auto& hit : m_Hits)
+        {
+            hit.remaining -= dt;
+        }
+        m_Hits.erase(std::remove_if(m_Hits.begin(), m_Hits.end(),
+                                    [](const HitNotice& hit)
+                                    {
+                                        return hit.remaining <= 0;
+                                    }),
+                     m_Hits.end());
 
         if (!map.CombatArea(playerX, playerY))
         {
@@ -695,7 +812,9 @@ public:
                 !InRange(enemy.health, 0.001, enemy.maxHealth) ||
                 !InRange(enemy.attackCooldown, 0, 5) || !InRange(enemy.telegraph, 0, 0.91) ||
                 !ValidPosition(enemy.aimX, enemy.aimY) || (enemy.boss && enemy.maxHealth != 360) ||
-                (!enemy.boss && (enemy.maxHealth > 52 || enemy.telegraph != 0)))
+                (!enemy.boss &&
+                 (enemy.maxHealth > 52 || (!loaded.StageTwo() && enemy.telegraph != 0) ||
+                  enemy.telegraph > .65f)))
             {
                 return false;
             }
@@ -882,6 +1001,10 @@ private:
     unsigned m_RewardCycle = 0;
     RpgBuild m_Build;
     float m_SkillReduction = 0;
+    bool m_Evading = false;
+    float m_HurtFlash = 0;
+    unsigned m_NextHit = 0;
+    std::vector<HitNotice> m_Hits;
     unsigned m_RecentDefeats = 0;
     std::array<int, LevelOneMap::Size * LevelOneMap::Size> m_Distance;
 
@@ -947,6 +1070,8 @@ private:
     {
         enemy.telegraph = 0;
         enemy.chargeRemaining = 0;
+        enemy.pattern = BossTactics::Pattern::None;
+        enemy.visualAttack = -1;
         if (enemy.boss)
         {
             enemy.attackCooldown = (std::min)(enemy.attackCooldown, BossAttackTiming::Cooldown -
@@ -1289,6 +1414,99 @@ private:
         }
     }
 
+    void UpdateBoss(Enemy& enemy, float dt, double playerX, double playerY, const LevelOneMap& map)
+    {
+        using Pattern = BossTactics::Pattern;
+        if (enemy.telegraph > 0)
+        {
+            if (enemy.pattern == Pattern::None)
+            {
+                enemy.pattern = BossTactics::Legacy(StageTwo(), enemy.bossArena);
+            }
+            enemy.telegraph = (std::max)(0.f, enemy.telegraph - dt);
+            if (enemy.telegraph <= 0)
+            {
+                FireBossAttack(enemy, map);
+                enemy.attackCooldown = BossAttackTiming::Cooldown;
+                m_Dirty = true;
+            }
+            return;
+        }
+        if (enemy.chargeRemaining > 0)
+        {
+            const double dx = enemy.aimX - enemy.x, dy = enemy.aimY - enemy.y;
+            const double length = std::hypot(dx, dy);
+            const double step = (std::min)(length, 9.0 * dt);
+            if (length > .01)
+            {
+                const double nx = enemy.x + dx / length * step, ny = enemy.y + dy / length * step;
+                if (StraightPath(enemy.x, enemy.y, nx, ny, map, .24, enemy.bossArena))
+                {
+                    double fraction = 0;
+                    if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, nx, ny,
+                                               fraction) < .64)
+                    {
+                        HurtPlayer(StageTwo() ? 32.f : 24.f, playerX, playerY);
+                    }
+                    enemy.x = nx;
+                    enemy.y = ny;
+                }
+                else
+                {
+                    enemy.chargeRemaining = 0;
+                }
+            }
+            else
+            {
+                enemy.chargeRemaining = 0;
+            }
+            enemy.chargeRemaining = (std::max)(0.f, enemy.chargeRemaining - dt);
+            return;
+        }
+        // Recovery is a readable punish window; no locomotion or new attack during it.
+        if (enemy.attackCooldown > BossAttackTiming::Cooldown - BossAttackTiming::Recovery)
+        {
+            return;
+        }
+        const double dx = playerX - enemy.x, dy = playerY - enemy.y;
+        const double distance = std::hypot(dx, dy);
+        if (distance > 14)
+        {
+            return;
+        }
+        if (enemy.attackCooldown <= 0 &&
+            StraightPath(enemy.x, enemy.y, playerX, playerY, map, .08, enemy.bossArena))
+        {
+            enemy.pattern = BossTactics::Select(StageTwo(), enemy.bossArena,
+                                                enemy.health <= enemy.maxHealth * .5f, distance,
+                                                enemy.attackTurn);
+            enemy.attackTurn = (enemy.attackTurn + 1) % 6;
+            enemy.aimX = playerX;
+            enemy.aimY = playerY;
+            enemy.telegraph = BossAttackTiming::Windup;
+            enemy.visualAttack = 0;
+            m_Dirty = true;
+            return;
+        }
+        const double preferred = enemy.bossArena == 1 ? 4.6 : 2.4;
+        if (distance > preferred + .6)
+        {
+            MoveEnemy(enemy, dt, playerX, playerY, map);
+        }
+        else if (distance > .01)
+        {
+            const double side = enemy.attackTurn % 2 ? 1 : -1;
+            const bool retreat = enemy.bossArena == 1 && distance < 2.8;
+            const double nx = enemy.x + (retreat ? -dx : -dy * side) / distance * dt * .85;
+            const double ny = enemy.y + (retreat ? -dy : dx * side) / distance * dt * .85;
+            if (EnemyGround(enemy, nx, ny, map))
+            {
+                enemy.x = nx;
+                enemy.y = ny;
+            }
+        }
+    }
+
     void UpdateEnemies(float dt, double playerX, double playerY, int playerArena,
                        const LevelOneMap& map)
     {
@@ -1308,55 +1526,40 @@ private:
                 CancelAttack(enemy);
                 continue;
             }
-
-            const double distance = std::sqrt(DistanceSquared(enemy.x, enemy.y, playerX, playerY));
-            const double alertRange = enemy.boss ? 14 : 11;
             enemy.attackCooldown = (std::max)(0.f, enemy.attackCooldown - dt);
-
+            if (enemy.boss)
+            {
+                UpdateBoss(enemy, dt, playerX, playerY, map);
+                continue;
+            }
+            const double distance = std::hypot(enemy.x - playerX, enemy.y - playerY);
             if (enemy.telegraph > 0)
             {
                 enemy.telegraph = (std::max)(0.f, enemy.telegraph - dt);
-
                 if (enemy.telegraph <= 0)
                 {
-                    if (StageTwo())
+                    if (enemy.id % 3 == 1)
                     {
-                        if ((!enemy.boss && enemy.id % 3 == 1) || enemy.bossArena == 1)
+                        const double angle = std::atan2(enemy.aimY - enemy.y, enemy.aimX - enemy.x);
+                        for (int i = -1; i <= 1; ++i)
                         {
-                            const double angle =
-                                std::atan2(enemy.aimY - enemy.y, enemy.aimX - enemy.x);
-                            for (int i = -1; i <= 1; ++i)
-                            {
-                                AddProjectile(enemy.x, enemy.y, std::cos(angle + i * .16),
-                                              std::sin(angle + i * .16), 7, 14, 24, true,
-                                              enemy.bossArena);
-                            }
-                        }
-                        else if ((enemy.boss ? enemy.bossArena : static_cast<int>(enemy.id % 3)) ==
-                                 0)
-                        {
-                            enemy.chargeRemaining = .28f;
-                        }
-                        else if (distance < (enemy.boss ? 2.5 : 1.7))
-                        {
-                            HurtPlayer(enemy.boss ? 40.f : 24.f, playerX, playerY);
+                            AddProjectile(enemy.x, enemy.y, std::cos(angle + i * .16),
+                                          std::sin(angle + i * .16), 7, 14, 24, true,
+                                          enemy.bossArena);
                         }
                     }
-                    else
+                    else if (enemy.id % 3 == 0)
                     {
-                        FireBossAttack(enemy, map);
+                        enemy.chargeRemaining = .28f;
                     }
-                    enemy.attackCooldown =
-                        StageTwo() && !enemy.boss ? 2.4f : BossAttackTiming::Cooldown;
-                    if (!StageTwo() && distance < 1.2)
+                    else if (distance < 1.7)
                     {
-                        HurtPlayer(15.f, playerX, playerY);
+                        HurtPlayer(24.f, playerX, playerY);
                     }
+                    enemy.attackCooldown = 2.4f;
                 }
-
                 continue;
             }
-
             if (StageTwo() && enemy.chargeRemaining > 0)
             {
                 const double dx = enemy.aimX - enemy.x, dy = enemy.aimY - enemy.y;
@@ -1364,71 +1567,28 @@ private:
                 const double step = (std::min)(length, 9.0 * dt);
                 if (length > .001)
                 {
-                    const double x = enemy.x + dx / length * step, y = enemy.y + dy / length * step;
-                    if (EnemyGround(enemy, x, y, map))
+                    const double nx = enemy.x + dx / length * step,
+                                 ny = enemy.y + dy / length * step;
+                    if (EnemyGround(enemy, nx, ny, map))
                     {
                         double fraction = 0;
-                        if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, x, y,
+                        if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, nx, ny,
                                                    fraction) < .55)
                         {
-                            HurtPlayer(enemy.boss ? 32.f : 22.f, playerX, playerY);
+                            HurtPlayer(22.f, playerX, playerY);
                         }
-                        enemy.x = x;
-                        enemy.y = y;
+                        enemy.x = nx;
+                        enemy.y = ny;
                     }
                 }
                 enemy.chargeRemaining = (std::max)(0.f, enemy.chargeRemaining - dt);
                 continue;
             }
-
-            if (enemy.boss && BossAttackTime(enemy) >= 0)
-            {
-                if (enemy.chargeRemaining > 0)
-                {
-                    const double dx = enemy.aimX - enemy.x, dy = enemy.aimY - enemy.y;
-                    const double length = std::hypot(dx, dy);
-                    const double step = (std::min)(length, 9.0 * dt);
-                    if (length > .001)
-                    {
-                        const double x = enemy.x + dx / length * step;
-                        const double y = enemy.y + dy / length * step;
-                        if (EnemyGround(enemy, x, y, map))
-                        {
-                            double fraction = 0;
-                            if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, x, y,
-                                                       fraction) < .64)
-                            {
-                                HurtPlayer(24, playerX, playerY);
-                            }
-                            enemy.x = x;
-                            enemy.y = y;
-                        }
-                    }
-                    enemy.chargeRemaining = (std::max)(0.f, enemy.chargeRemaining - dt);
-                }
-                // Let the strike settle before the next step or attack.
-                continue;
-            }
-
-            if (distance > alertRange)
+            if (distance > 11)
             {
                 continue;
             }
-
-            if (enemy.boss && enemy.attackCooldown <= 0 &&
-                (!StageTwo() || distance < (enemy.bossArena == 1 ? 9 : 3)) &&
-                StraightPath(enemy.x, enemy.y, playerX, playerY, map, 0.08, playerArena))
-            {
-                enemy.aimX = playerX;
-                enemy.aimY = playerY;
-                enemy.telegraph = BossAttackTiming::Windup;
-                enemy.visualAttack = 0;
-                m_Dirty = true;
-
-                continue;
-            }
-
-            if (StageTwo() && !enemy.boss && enemy.attackCooldown <= 0 &&
+            if (StageTwo() && enemy.attackCooldown <= 0 &&
                 distance < (enemy.id % 3 == 1 ? 9 : 2.0) &&
                 StraightPath(enemy.x, enemy.y, playerX, playerY, map, .08, playerArena))
             {
@@ -1439,17 +1599,12 @@ private:
                 m_Dirty = true;
                 continue;
             }
-            const double approach =
-                StageTwo()
-                    ? ((!enemy.boss && enemy.id % 3 == 1) || enemy.bossArena == 1 ? 7.0 : 1.2)
-                : enemy.boss ? (enemy.bossArena == 0 ? 5.0 : 4.0)
-                             : .65;
+            const double approach = StageTwo() ? (enemy.id % 3 == 1 ? 7.0 : 1.2) : .65;
             if (distance > approach)
             {
                 MoveEnemy(enemy, dt, playerX, playerY, map);
             }
-
-            if (!StageTwo() && !enemy.boss && distance < .75 && enemy.attackCooldown <= 0)
+            if (!StageTwo() && distance < .75 && enemy.attackCooldown <= 0)
             {
                 HurtPlayer(9.f, playerX, playerY);
                 enemy.attackCooldown = .9f;
@@ -1531,38 +1686,44 @@ private:
 
     void FireBossAttack(Enemy& boss, const LevelOneMap& map)
     {
+        using Pattern = BossTactics::Pattern;
         const double angle = std::atan2(boss.aimY - boss.y, boss.aimX - boss.x);
-        if (boss.bossArena == 0)
+        if (boss.pattern == Pattern::Charge)
         {
             boss.chargeRemaining = .35f;
         }
-        else if (boss.bossArena == 1)
+        else if (boss.pattern == Pattern::Volley || boss.pattern == Pattern::Ring)
         {
-            for (int i = 0; i < 10; ++i)
+            const bool ring = boss.pattern == Pattern::Ring;
+            const int count = ring ? 12 : 5;
+            for (int i = 0; i < count; ++i)
             {
-                const double direction = angle + i * 6.283185307 / 10;
-                AddProjectile(boss.x, boss.y, std::cos(direction), std::sin(direction), 4.2, 15, 22,
-                              true, boss.bossArena);
+                const double direction =
+                    ring ? angle + i * 6.283185307 / count : angle + (i - 2) * .18;
+                AddProjectile(boss.x, boss.y, std::cos(direction), std::sin(direction),
+                              ring ? 4.2 : 5.5, 15, ring ? 22.f : 20.f, true, boss.bossArena);
             }
         }
         else
         {
+            const bool sweep = boss.pattern == Pattern::Sweep;
             const double dx[] = {0, -1.6, 1.6}, dy[] = {0, 1.2, -1.2};
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < (sweep ? 1 : 3); ++i)
             {
-                Projectile root;
-                root.x = boss.aimX + dx[i];
-                root.y = boss.aimY + dy[i];
-                if (!EnemyGround(boss, root.x, root.y, map))
+                Projectile hazard;
+                hazard.x = sweep ? boss.x : boss.aimX + dx[i];
+                hazard.y = sweep ? boss.y : boss.aimY + dy[i];
+                if (!EnemyGround(boss, hazard.x, hazard.y, map))
                 {
                     continue;
                 }
-                root.remaining = 2.f;
-                root.warning = .55f;
-                root.damage = 18;
-                root.arena = boss.bossArena;
-                root.hostile = root.hazard = true;
-                projectiles.push_back(root);
+                hazard.remaining = sweep ? .6f : 2.f;
+                hazard.warning = sweep ? .12f : .55f;
+                hazard.radius = sweep ? 2.1f : .85f;
+                hazard.damage = sweep ? 28.f : 18.f;
+                hazard.arena = boss.bossArena;
+                hazard.hostile = hazard.hazard = true;
+                projectiles.push_back(hazard);
             }
         }
     }
@@ -1652,7 +1813,7 @@ private:
 
                 if (hit)
                 {
-                    ApplyEnemyDamage(*hit, shot.damage);
+                    ApplyEnemyDamage(*hit, shot.damage, shot.x, shot.y);
                     shot.remaining = 0;
                     m_Dirty = true;
 
@@ -1673,22 +1834,19 @@ private:
                           projectiles.end());
     }
 
-    float ApplyEnemyDamage(Enemy& enemy, float damage)
+    float ApplyEnemyDamage(Enemy& enemy, float damage, double sourceX, double sourceY)
     {
         if (StageTwo() && (enemy.boss ? enemy.bossArena == 2 : enemy.id % 3 == 2) &&
-            enemy.telegraph <= 0 && enemy.attackCooldown > .8f)
+            Guarding(enemy))
         {
             const double ax = enemy.aimX - enemy.x, ay = enemy.aimY - enemy.y;
-            const double px = m_TargetX - enemy.x, py = m_TargetY - enemy.y;
+            const double px = sourceX - enemy.x, py = sourceY - enemy.y;
             if (ax * px + ay * py > .5 * std::hypot(ax, ay) * std::hypot(px, py))
             {
                 damage *= .35f;
             }
         }
-        if (StageTwo())
-        {
-            enemy.visualHit = .4f;
-        }
+        enemy.visualHit = .4f;
         const float before = enemy.health;
         enemy.health = (std::max)(0.f, before - damage);
         // Avoid positive float residue below the minimum HP accepted by the save reader.
@@ -1696,18 +1854,36 @@ private:
         {
             enemy.health = 0;
         }
-        return before - enemy.health;
+        const float dealt = before - enemy.health;
+        RecordHit(enemy.x, enemy.y, dealt, false);
+        return dealt;
+    }
+
+    void RecordHit(double x, double y, float damage, bool player)
+    {
+        if (damage <= 0)
+        {
+            return;
+        }
+        if (m_Hits.size() >= 32)
+        {
+            m_Hits.erase(m_Hits.begin());
+        }
+        m_Hits.push_back({++m_NextHit, x, y, damage, .75f, player});
     }
 
     void HurtPlayer(float damage, double x, double y)
     {
-        if (m_Invulnerability > 0 || PlayerDead())
+        if (m_Invulnerability > 0 || m_Evading || PlayerDead())
         {
             return;
         }
 
         const float mitigation = (std::min)(.3f, .01f * m_Build.vitality);
+        const float before = health;
         health = (std::max)(0.f, health - damage * (1 - mitigation) * (1 - m_SkillReduction));
+        RecordHit(x, y, before - health, true);
+        m_HurtFlash = .22f;
         m_Invulnerability = 0.7f;
         m_Dirty = true;
     }

@@ -229,11 +229,12 @@ namespace GameUi
         }
     }
 
-    inline void Key(Renderer& r, float x, float y, const std::string& key, Color tint = Gold())
+    inline void Key(Renderer& r, float x, float y, const std::string& key, Color tint = Gold(),
+                    float keyWidth = 24)
     {
-        r.Rect(x, y, 24, 23, Color(.19f, .16f, .18f));
-        r.Line({x, y + 23}, {x + 24, y + 23}, 2, tint);
-        Text(r, x + 6, y + 17, key, Paper(), 20, .85f);
+        r.Rect(x, y, keyWidth, 23, Color(.19f, .16f, .18f));
+        r.Line({x, y + 23}, {x + keyWidth, y + 23}, 2, tint);
+        Text(r, x + 6, y + 17, key, Paper(), (std::max)(20.f, keyWidth - 8), .85f);
     }
 
     inline void Pips(Renderer& r, float x, float y, int filled, int count, Color tint)
