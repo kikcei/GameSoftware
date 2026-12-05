@@ -3,6 +3,7 @@
 #include "GameUi.h"
 #include "WorldServices.h"
 #include "VillageSupply.h"
+#include "WorldAtmosphere.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -33,6 +34,8 @@ struct WorldHudFrame
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
     float victoryRemaining = 0;
+    WorldAtmosphere::View atmosphere;
+    bool detailedAtmosphere = true;
 };
 
 // Presentation has no access to the owning Prototype or to mutable gameplay state.
@@ -567,6 +570,8 @@ private:
         {
             const auto id = static_cast<PlayerSkills::Id>(i);
             const int rank = legacy.skills.Rank(id);
+            const bool wardActive =
+                id == PlayerSkills::Id::Ward && legacy.skills.WardRemaining() > 0;
             const float cooldown = legacy.skills.Remaining(id), sx = hotX + i * (slotW + gap);
             const bool enough = legacy.skills.Mana() >= PlayerSkills::Cost(id);
             const bool available = rank > 0 && cooldown <= 0 && enough && services.InHunting() &&
@@ -595,23 +600,31 @@ private:
                 id == PlayerSkills::Id::Dash ? 50.f : 24.f);
             Pips(r, sx + slotW / 2 - (PlayerSkills::Basic(id) ? 0 : 13), hotY + 53, rank,
                  PlayerSkills::Basic(id) ? 1 : 3, tint);
-            const std::string state = rank == 0               ? "미습득"
-                                      : !legacy.CanSave()     ? "잠김"
-                                      : combat.PlayerDead()   ? "행동 불가"
-                                      : cooldown > 0          ? "재충전"
-                                      : !enough               ? "마력 부족"
-                                      : !services.InHunting() ? "안전 지역"
-                                                              : "준비";
-            Text(r, sx + 9, hotY + 77, state, available ? Paper() : Muted(), slotW - 18, .85f);
+            const std::string state =
+                rank == 0             ? "미습득"
+                : !legacy.CanSave()   ? "잠김"
+                : combat.PlayerDead() ? "행동 불가"
+                : wardActive          ? "보호 " +
+                                   std::to_string(
+                                       static_cast<int>(std::ceil(legacy.skills.WardRemaining()))) +
+                                   "초"
+                : cooldown > 0          ? "재충전"
+                : !enough               ? "마력 부족"
+                : !services.InHunting() ? "안전 지역"
+                                        : "준비";
+            Text(r, sx + 9, hotY + 77, state,
+                 wardActive && legacy.CanSave() && !combat.PlayerDead() ? Sage()
+                 : available                                            ? Paper()
+                                                                        : Muted(),
+                 slotW - 18, .85f);
         }
-        if (legacy.skills.WardRemaining() > 0)
-        {
-            Text(r, hotX, hotY - 10,
-                 "보호막  " +
-                     std::to_string(static_cast<int>(std::ceil(legacy.skills.WardRemaining()))) +
-                     "초",
-                 Sage(), hotW);
-        }
+        const Color skyTint = atmosphere.daylight < .25f ? Color(.6f, .76f, .94f) : Gold();
+        WorldAtmosphere::DrawStatusIcon(r, atmosphere, hotX + 10, hotY - 12, skyTint);
+        Text(r, hotX + 23, hotY - 7,
+             std::to_string(atmosphere.day) + "일차 " + WorldAtmosphere::Clock(atmosphere) + " · " +
+                 WorldAtmosphere::WeatherName(atmosphere) +
+                 (detailedAtmosphere ? " · F10 환경" : " · 환경 간소화"),
+             skyTint, hotW - 23, .8f);
         if (width >= 1100)
         {
             const char* keys[] = {"I", "K", "L", "O", "C", "B"};
@@ -753,7 +766,7 @@ private:
                 "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
                 "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·저장 종료",
-                "F9 진단 정보   /   F1~8 효과 설정   /   G 격자"};
+                "F9 정보   /   F10 환경 연출   /   F1~8 효과   /   G 격자"};
             for (int i = 0; i < 12; ++i)
             {
                 Text(r, hx + 24, hy + 86 + i * 26, instructions[i], i % 2 ? Muted() : Paper(),

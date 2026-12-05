@@ -103,6 +103,7 @@ public:
         std::string resourceStatus;
         const LevelOneCombat* combat = nullptr;
         int trackedBoss = -1;
+        std::string atmosphereAdvice;
 
         Quests::Access QuestAccess() const
         {
@@ -427,7 +428,8 @@ public:
                  prefix + NpcDialogue::Work(resident) +
                      (resident.courier && context.economy
                           ? " " + context.economy->CargoDescription(resident.id)
-                          : ""),
+                          : "") +
+                     " " + context.atmosphereAdvice,
                  speakerInRange},
                 {Action::NpcNews, "전해 들은 마을 소식 묻기",
                  prefix + NpcDialogue::News(resident, relations, rpg),

@@ -8,6 +8,7 @@
 #include "WorldServices.h"
 #include "WorldHud.h"
 #include "CombatPresentation.h"
+#include "WorldAtmosphere.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -119,6 +120,7 @@ class Prototype
     unsigned victoryCount = 0;
     float victoryRemaining = 0;
     RegionMemories::Key trackedBossRegion{0, 0}, victoryRegion{0, 0};
+    bool detailedAtmosphere = true;
 
     using QuestDestination = WorldServices::QuestDestination;
 
@@ -166,6 +168,12 @@ class Prototype
         return {legacy, farmingMap, WorldX(), WorldY(), CombatX(), CombatY()};
     }
 
+    WorldAtmosphere::View Atmosphere() const
+    {
+        return WorldAtmosphere::Evaluate(legacy.regrowth.Elapsed(), WorldX(), WorldY(),
+                                         legacy.journey.StageTwo());
+    }
+
     WorldHud Hud() const
     {
         WorldHudFrame frame{notice, fpsLabel, minimapSpans};
@@ -187,6 +195,8 @@ class Prototype
         frame.victoryCount = victoryCount;
         frame.victoryRemaining =
             victoryRegion == legacy.journey.ActiveRegion() ? victoryRemaining : 0;
+        frame.atmosphere = Atmosphere();
+        frame.detailedAtmosphere = detailedAtmosphere;
         return {Services(), frame};
     }
 
@@ -1360,6 +1370,10 @@ class Prototype
         context.economy = &legacy.economy;
         context.combat = &legacy.combat;
         context.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
+        if (rpgMenu.Current() == RpgMenu::Page::Dialogue)
+        {
+            context.atmosphereAdvice = WorldAtmosphere::Advice(Atmosphere());
+        }
         context.regions = &legacy.journey.Memories();
         context.activeRegion = legacy.journey.ActiveRegion();
         context.campSafe = CampSafe();
@@ -2596,6 +2610,13 @@ public:
         }
     }
 
+    void ToggleAtmosphere()
+    {
+        detailedAtmosphere = !detailedAtmosphere;
+        Notice(detailedAtmosphere ? "환경 연출을 켰습니다. 세계 시간과 날씨가 이어집니다."
+                                  : "환경 연출을 간소화했습니다. 세계 시간은 계속 흐릅니다.");
+    }
+
     void ToggleDiagnostics()
     {
         showDiagnostics = !showDiagnostics;
@@ -2700,7 +2721,7 @@ public:
                               : "인사를 나눴습니다. 관계는 그대로입니다.";
             break;
         case Action::NpcWork:
-            message = "일과 성향에 관한 이야기를 들었습니다.";
+            message = "일과 성향에 관한 이야기를 들었습니다. " + context.atmosphereAdvice;
             break;
         case Action::NpcNews:
             message = "상대가 전해 들은 소식을 확인했습니다.";
@@ -3767,6 +3788,21 @@ public:
         scene.PrepareDraw();
         const auto prepared = FrameClock::now();
         r.Begin();
+        if (detailedAtmosphere && !rpgMenu.Open() && !showHelp)
+        {
+            const auto atmosphere = Atmosphere();
+            const int frameWidth = width, frameHeight = height;
+            const float frameZoom = zoom;
+            const bool combatFocus = InHunting() && legacy.combat.bossAwakened &&
+                                     LevelOneMap::BossArenaAt(CombatX(), CombatY()) >= 0;
+            // Queue before actor overlays so damage numbers and skill feedback stay above it.
+            r.WorldOverlay(
+                [atmosphere, frameWidth, frameHeight, frameZoom, combatFocus](Renderer& overlay)
+                {
+                    WorldAtmosphere::Draw(overlay, atmosphere, frameWidth, frameHeight, frameZoom,
+                                          combatFocus);
+                });
+        }
         r.SetUpdateProfile(gameplayMs, societyMs, monitorMs);
         r.SetSceneCounts(scene.CreatedCount() - createdBefore, scene.RemovedCount() - removedBefore,
                          scene.VisibleCount());

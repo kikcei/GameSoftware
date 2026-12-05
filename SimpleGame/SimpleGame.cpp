@@ -334,6 +334,11 @@ namespace
                 world.ToggleDiagnostics();
                 return;
             }
+            if (key == GLFW_KEY_F10)
+            {
+                world.ToggleAtmosphere();
+                return;
+            }
             if (key == GLFW_KEY_H)
             {
                 world.ToggleHelp();
