@@ -2721,7 +2721,8 @@ public:
                               : "인사를 나눴습니다. 관계는 그대로입니다.";
             break;
         case Action::NpcWork:
-            message = "일과 성향에 관한 이야기를 들었습니다. " + context.atmosphereAdvice;
+            message = "일과 성향에 관한 이야기를 들었습니다. " + context.atmosphereAdvice + " " +
+                      legacy.society.RoutineDescription(resident);
             break;
         case Action::NpcNews:
             message = "상대가 전해 들은 소식을 확인했습니다.";
@@ -3612,7 +3613,7 @@ public:
         {
             RecordTransport(event);
         }
-        legacy.society.Update(dt);
+        legacy.society.Update(dt, legacy.regrowth.Elapsed());
         if (legacy.economy.Update(dt, legacy.society))
         {
             savePending = true;

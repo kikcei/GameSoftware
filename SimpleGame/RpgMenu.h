@@ -429,7 +429,8 @@ public:
                      (resident.courier && context.economy
                           ? " " + context.economy->CargoDescription(resident.id)
                           : "") +
-                     " " + context.atmosphereAdvice,
+                     " " + context.atmosphereAdvice +
+                     (context.society ? " " + context.society->RoutineDescription(resident) : ""),
                  speakerInRange},
                 {Action::NpcNews, "전해 들은 마을 소식 묻기",
                  prefix + NpcDialogue::News(resident, relations, rpg),

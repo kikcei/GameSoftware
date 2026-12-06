@@ -2,6 +2,7 @@
 
 #include "LevelOneMap.h"
 #include "NpcBonds.h"
+#include "WorldEnvironment.h"
 
 #include <algorithm>
 #include <array>
@@ -57,6 +58,13 @@ public:
         Road,
         House,
         PostOffice
+    };
+
+    enum class Rest
+    {
+        None,
+        Night,
+        Rain
     };
 
     struct News
@@ -487,12 +495,63 @@ public:
         return true;
     }
 
-    void Update(float dt)
+    Rest RestReason(const Resident& resident) const
+    {
+        if (!environmentReady || resident.courier || resident.state == State::Migrating)
+        {
+            return Rest::None;
+        }
+        if (rainShelter[resident.village])
+        {
+            return Rest::Rain;
+        }
+        const int offset = static_cast<int>(resident.id % 4) * 15;
+        return minuteOfDay >= 21 * 60 + offset || minuteOfDay < 6 * 60 + offset ? Rest::Night
+                                                                                : Rest::None;
+    }
+
+    const char* ActivityLabel(const Resident& resident) const
+    {
+        const auto rest = RestReason(resident);
+        if (rest != Rest::None)
+        {
+            if (resident.state == State::Home)
+            {
+                return rest == Rest::Rain ? "집 앞에서 비 피하기" : "집에서 야간 휴식";
+            }
+            if (resident.state == State::ToHome)
+            {
+                return rest == Rest::Rain ? "비를 피해 귀가 중" : "밤이 되어 귀가 중";
+            }
+            return "광장 경유 후 귀가";
+        }
+        return StateLabel(resident.state);
+    }
+
+    std::string RoutineDescription(const Resident& resident) const
+    {
+        const auto home = House(resident.village, resident.lot);
+        std::string result = std::string(ActivityLabel(resident)) + ". 배정된 집은 " +
+                             Name(resident.village) + " " + std::to_string(resident.lot + 1) +
+                             "번 (" + std::to_string(static_cast<int>(home.x)) + "," +
+                             std::to_string(static_cast<int>(home.y)) + ")입니다. ";
+        if (resident.courier)
+        {
+            return result + "우편과 공동 물자는 시간과 날씨에 관계없이 운송합니다.";
+        }
+        const std::string minute = std::to_string(100 + (resident.id % 4) * 15).substr(1);
+        return result + "평소 21:" + minute + "부터 06:" + minute +
+               "까지 쉬어요. 강한 비에는 귀가합니다. 낮에 비가 잦아들면 다시 광장에 나와요. "
+               "쉬는 동안에는 집 앞에서 E로 대화할 수 있어요.";
+    }
+
+    void Update(float dt, double worldElapsed)
     {
         if (!initialized || !std::isfinite(dt) || dt <= 0)
         {
             return;
         }
+        RefreshEnvironment(worldElapsed);
         bonds.Advance(dt);
         // Advance paths at frame cadence. Social decisions stay on their fixed clock.
         double remaining = dt;
@@ -692,6 +751,58 @@ private:
     double accumulator = 0, newsTimer = 0, gossipTimer = 0;
     std::vector<Event> events;
     int dialogueResident = -1; // Transient: loading never leaves a resident held by a closed menu.
+    // Derived cache only: existing state/route fields remain the entire saved routine.
+    bool environmentReady = false;
+    double environmentSecond = -1;
+    int minuteOfDay = 8 * 60;
+    std::array<bool, VillageCount> rainShelter = {};
+
+    void RefreshEnvironment(double elapsed)
+    {
+        if (!std::isfinite(elapsed) || elapsed < 0)
+        {
+            return;
+        }
+        const double second = std::floor(elapsed);
+        if (environmentReady && second == environmentSecond)
+        {
+            return;
+        }
+        environmentSecond = second;
+        const bool wasNight = minuteOfDay >= 21 * 60 || minuteOfDay < 6 * 60;
+        for (int village = 0; village < VillageCount; ++village)
+        {
+            const auto center = Center(village);
+            const auto weather = WorldEnvironment::Evaluate(second, center.x, center.y, false);
+            minuteOfDay = weather.hour * 60 + weather.minute;
+            // A history-free threshold gives the same decision after reloading a save.
+            const bool shelter = weather.rain >= .55f;
+            if (environmentReady && shelter != rainShelter[village])
+            {
+                events.push_back(
+                    {"village_routine",
+                     std::string(Name(village)) +
+                         (shelter ? ": 비가 거세져 주민들이 집으로 돌아갑니다."
+                                  : ": 비가 잦아들었습니다. 낮에는 광장 일과를 재개합니다."),
+                     village, -1, false});
+            }
+            rainShelter[village] = shelter;
+        }
+        const bool night = minuteOfDay >= 21 * 60 || minuteOfDay < 6 * 60;
+        if (environmentReady && night != wasNight)
+        {
+            for (int village = 0; village < VillageCount; ++village)
+            {
+                events.push_back(
+                    {"village_routine",
+                     std::string(Name(village)) +
+                         (night ? ": 밤이 되어 주민들이 차례로 귀가합니다."
+                                : ": 아침입니다. 비가 없으면 주민들이 광장으로 나옵니다."),
+                     village, -1, false});
+            }
+        }
+        environmentReady = true;
+    }
 
     static int WardLot(int index)
     {
@@ -1126,6 +1237,19 @@ private:
             }
             resident.decision = (std::max)(0.0, resident.decision - dt);
             resident.wait = (std::max)(0.0, resident.wait - dt);
+            if (RestReason(resident) != Rest::None)
+            {
+                if (resident.state == State::Square)
+                {
+                    GoHome(resident);
+                }
+                else if (resident.state == State::Home)
+                {
+                    // Keep existing paths intact and stagger departures after rest ends.
+                    resident.wait = (std::max)(resident.wait, 1.0 + (resident.id % 16) * .5);
+                }
+                continue;
+            }
             if (resident.state == State::Home && resident.wait <= 0)
             {
                 const auto center = Center(resident.village);

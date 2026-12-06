@@ -167,6 +167,7 @@
     <ClInclude Include="BossTactics.h" />
     <ClInclude Include="BossJournal.h" />
     <ClInclude Include="WorldAtmosphere.h" />
+    <ClInclude Include="WorldEnvironment.h" />
     <ClInclude Include="CombatPresentation.h" />
     <ClInclude Include="SaveWriter.h" />
     <ClInclude Include="HuntingJourney.h" />

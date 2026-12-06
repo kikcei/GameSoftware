@@ -339,10 +339,14 @@ private:
             return;
         }
         std::array<unsigned, VillageSociety::VillageCount> populations{};
+        std::array<unsigned, VillageSociety::VillageCount> resting{};
         unsigned letters = 0;
         for (const auto& resident : legacy.society.residents)
         {
             ++populations[resident.village];
+            resting[resident.village] +=
+                resident.state == VillageSociety::State::Home &&
+                legacy.society.RestReason(resident) != VillageSociety::Rest::None;
             letters += resident.state == VillageSociety::State::CourierOut;
         }
         r.Line({x + 24, y + 57}, {x + 24, y + 237}, 2, Gold());
@@ -358,8 +362,9 @@ private:
             Text(r, x + 172, row + 5,
                  i == current ? "머무는 곳" : std::to_string(distance) + " 타일", Muted(), 112,
                  .85f);
-            Text(r, x + 42, row + 18, std::to_string(populations[i]) + "명의 주민", Muted(), 130,
-                 .7f);
+            Text(r, x + 42, row + 18,
+                 std::to_string(populations[i]) + "명 · 휴식 " + std::to_string(resting[i]),
+                 Muted(), 130, .7f);
             const auto supply =
                 VillageSupply::Current(legacy.economy, legacy.rpg, legacy.society, i);
             if (supply.Available())
@@ -692,7 +697,7 @@ private:
                      std::string(NpcRelationships::Label(relation)) + "  " +
                          std::to_string(relation),
                      Sage(), dw - 36);
-                Text(r, dx + 18, dy + 118, VillageSociety::StateLabel(resident.state), Paper(),
+                Text(r, dx + 18, dy + 118, legacy.society.ActivityLabel(resident), Paper(),
                      dw - 36);
                 Text(r, dx + 18, dy + 144,
                      std::string(VillageSociety::Name(resident.village)) + "  " +
@@ -702,11 +707,13 @@ private:
                      "소식을 아는 마을  " +
                          std::to_string(VillageSociety::KnownVillages(resident)) + " / 7",
                      Muted(), dw - 36);
+                const auto home = VillageSociety::House(resident.village, resident.lot);
                 Text(r, dx + 18, dy + 192,
                      resident.courier ? legacy.economy.CargoDescription(resident.id)
                      : resident.destination >= 0
                          ? std::string("가는 곳  ") + VillageSociety::Name(resident.destination)
-                         : "이웃과 소식을 나누는 중",
+                         : "집 앞 (" + std::to_string(static_cast<int>(home.x)) + "," +
+                               std::to_string(static_cast<int>(home.y)) + ") · E 대화",
                      Muted(), dw - 36);
                 Text(r, dx + 18, dy + 221, "J 접기  ·  가까이 다가가 E 대화", Gold(), dw - 36,
                      .85f);
