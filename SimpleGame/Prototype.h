@@ -1382,10 +1382,16 @@ class Prototype
         context.campSafe = CampSafe();
         if (rpgMenu.Current() == RpgMenu::Page::Exploration)
         {
-            const auto index = rpgMenu.SelectedRegion(context.regions->Count());
-            context.regionDestination = RegionDirection(index);
-            context.campTravel = CampTravel::Evaluate(Services(), index, false);
-            context.villageTravel = CampTravel::Evaluate(Services(), index, true);
+            context.worldX = WorldX();
+            context.worldY = WorldY();
+            context.stageTwo = legacy.journey.StageTwo();
+            if (!rpgMenu.AtlasOpen())
+            {
+                const auto index = rpgMenu.SelectedRegion(context.regions->Count());
+                context.regionDestination = RegionDirection(index);
+                context.campTravel = CampTravel::Evaluate(Services(), index, false);
+                context.villageTravel = CampTravel::Evaluate(Services(), index, true);
+            }
         }
         context.relations = &legacy.relationships;
         context.skills = &legacy.skills;
@@ -2632,14 +2638,34 @@ public:
         rpgMenu.ScrollDetails(direction);
     }
 
+    void ToggleAtlas()
+    {
+        rpgMenu.ToggleAtlas(MenuContext());
+    }
+
+    void FocusAtlas(int target)
+    {
+        rpgMenu.FocusAtlas(target, MenuContext());
+    }
+
     void NavigateRpg(int direction)
     {
+        if (rpgMenu.AtlasOpen())
+        {
+            rpgMenu.MoveAtlas(0, direction);
+            return;
+        }
         const auto options = rpgMenu.Options(legacy.rpg, legacy.combat.level, MenuContext());
         rpgMenu.Navigate(direction, options.size());
     }
 
     void AdjustTradeQuantity(int direction)
     {
+        if (rpgMenu.AtlasOpen())
+        {
+            rpgMenu.MoveAtlas(direction, 0);
+            return;
+        }
         if (rpgMenu.Current() == RpgMenu::Page::Exploration)
         {
             rpgMenu.AdjustRegion(direction, legacy.journey.Memories().Count());
@@ -2816,14 +2842,24 @@ public:
         {
             return;
         }
+        const auto context = MenuContext();
+        if (rpgMenu.AtlasOpen())
+        {
+            rpgMenu.SelectAtlasRecord(context);
+            return;
+        }
+        const auto options = rpgMenu.Options(legacy.rpg, legacy.combat.level, context);
+        const auto& option = options[rpgMenu.Selected(options.size())];
+        if (option.action == RpgMenu::Action::OpenAtlas)
+        {
+            rpgMenu.ToggleAtlas(context);
+            return;
+        }
         if (!legacy.CanSave())
         {
             rpgMenu.Notify("진행을 변경하기 전에 저장 오류를 해결해 주세요.");
             return;
         }
-        const auto context = MenuContext();
-        const auto options = rpgMenu.Options(legacy.rpg, legacy.combat.level, context);
-        const auto& option = options[rpgMenu.Selected(options.size())];
         if (!option.enabled)
         {
             if (option.action == RpgMenu::Action::Trade)

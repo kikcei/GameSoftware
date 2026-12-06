@@ -351,7 +351,15 @@ namespace
 
             if (world.RpgOpen())
             {
-                if (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN)
+                if (key == GLFW_KEY_TAB)
+                {
+                    world.ToggleAtlas();
+                }
+                else if (key == GLFW_KEY_HOME || key == GLFW_KEY_END || key == GLFW_KEY_T)
+                {
+                    world.FocusAtlas(key == GLFW_KEY_HOME ? 0 : key == GLFW_KEY_END ? 1 : 2);
+                }
+                else if (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN)
                 {
                     world.NavigateRpg(key == GLFW_KEY_UP ? -1 : 1);
                 }

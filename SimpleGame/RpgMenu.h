@@ -10,6 +10,7 @@
 #include "RegionMemories.h"
 #include "BossJournal.h"
 #include "CampTravel.h"
+#include "ExpeditionAtlas.h"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -70,7 +71,8 @@ public:
         BasicSurge,
         TrackBoss,
         TravelCamp,
-        TravelVillage
+        TravelVillage,
+        OpenAtlas
     };
 
     struct Option
@@ -108,6 +110,8 @@ public:
         int trackedBoss = -1;
         std::string atmosphereAdvice;
         CampTravel::Plan campTravel, villageTravel;
+        double worldX = 0, worldY = 0;
+        bool stageTwo = false;
 
         Quests::Access QuestAccess() const
         {
@@ -136,6 +140,92 @@ public:
         return m_Confirm;
     }
 
+    bool AtlasOpen() const
+    {
+        return m_Page == Page::Exploration && m_AtlasOpen;
+    }
+
+    void FocusAtlas(int target, const Context& context)
+    {
+        if (!AtlasOpen() || !context.regions)
+        {
+            return;
+        }
+        m_Feedback.clear();
+        if (target == 0)
+        {
+            m_AtlasCursor = context.stageTwo
+                                ? RegionMemories::Key{0, 0}
+                                : ExpeditionAtlas::RegionAt(context.worldX, context.worldY);
+            if (context.stageTwo)
+            {
+                m_Feedback = "연금원은 별도 공간입니다. 입구 포털로 마을에 돌아오세요.";
+            }
+            return;
+        }
+        const auto* record = target == 2
+                                 ? context.regions->Find(m_AtlasCursor)
+                                 : context.regions->At(SelectedRegion(context.regions->Count()));
+        if (!record)
+        {
+            m_Feedback = "방문 기록이 있는 지역에서 목적지를 확인하세요.";
+            return;
+        }
+        m_AtlasCursor = record->region;
+        if (target == 2 && record->phase == RegionMemories::Phase::Delivery)
+        {
+            const int village = context.regions->Destination(record->region);
+            const auto post = VillageSociety::PostOffice(village);
+            m_AtlasCursor = ExpeditionAtlas::RegionAt(post.x, post.y);
+            m_Feedback =
+                std::string("결과 전달: ") + VillageSociety::Name(village) + " 우체국 · Tab 수첩";
+        }
+    }
+
+    void ToggleAtlas(const Context& context)
+    {
+        if (m_Page != Page::Exploration)
+        {
+            return;
+        }
+        m_AtlasOpen = !m_AtlasOpen;
+        m_Confirm = false;
+        m_Feedback.clear();
+        if (m_AtlasOpen)
+        {
+            FocusAtlas(context.regions && context.regions->Count() ? 1 : 0, context);
+        }
+    }
+
+    void MoveAtlas(int horizontal, int vertical)
+    {
+        if (AtlasOpen())
+        {
+            m_AtlasCursor = ExpeditionAtlas::Bound(
+                {m_AtlasCursor.first + horizontal, m_AtlasCursor.second + vertical});
+            m_Feedback.clear();
+        }
+    }
+
+    void SelectAtlasRecord(const Context& context)
+    {
+        if (!AtlasOpen() || !context.regions)
+        {
+            return;
+        }
+        const auto index = context.regions->IndexOf(m_AtlasCursor);
+        if (index >= context.regions->Count())
+        {
+            m_Feedback =
+                "이 칸에는 외부 방문 기록이 없습니다. 지도 보기로 지역이 해금되지는 않습니다.";
+            return;
+        }
+        SelectRegion(index);
+        m_AtlasOpen = false;
+        m_Confirm = false;
+        m_Feedback = "선택한 지역의 탐험 수첩입니다. 이동은 아래에서 별도로 선택하세요.";
+    }
+
     void Confirm()
     {
         m_Confirm = true;
@@ -143,6 +233,7 @@ public:
 
     void Toggle(Page page)
     {
+        m_AtlasOpen = false;
         m_DetailScroll = 0;
         m_DetailSelection.clear();
         m_Page = m_Page == page ? Page::Closed : page;
@@ -156,6 +247,13 @@ public:
 
     bool Close()
     {
+        if (AtlasOpen())
+        {
+            m_AtlasOpen = false;
+            m_Confirm = false;
+            m_Feedback.clear();
+            return true;
+        }
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
         if (!Open())
@@ -323,7 +421,10 @@ public:
         {
             if (!context.regions || !context.regions->Count())
             {
-                return {{Action::TrackRegion, "아직 외부 원정 기록이 없습니다.",
+                return {{Action::OpenAtlas, "원정 지도 펼치기",
+                         "주변 마을과 미탐험 지역을 지도에서 살펴봅니다. Tab으로도 열 수 있습니다.",
+                         true},
+                        {Action::TrackRegion, "아직 외부 원정 기록이 없습니다.",
                          "마을 지대 북쪽(-81 이하) 또는 남쪽(80 이상)을 탐험하세요.", false}};
             }
             const auto index = SelectedRegion(context.regions->Count());
@@ -357,7 +458,11 @@ public:
                      context.campTravel.ready, true},
                     {Action::TravelVillage, "연결 마을로 이동",
                      context.villageTravel.name + " / " + context.villageTravel.reason,
-                     context.villageTravel.ready, true}};
+                     context.villageTravel.ready, true},
+                    {Action::OpenAtlas, "원정 지도 펼치기",
+                     "방문·정착·처치 기록과 현재 위치를 확인합니다. 화살표 탐색 / Enter 기록 열기 "
+                     "/ Tab 수첩",
+                     true}};
         }
         if (m_Page == Page::Skills)
         {
@@ -652,6 +757,11 @@ public:
 
     void ScrollDetails(int direction)
     {
+        if (AtlasOpen())
+        {
+            m_AtlasZoom = (std::max)(0, (std::min)(2, m_AtlasZoom - direction));
+            return;
+        }
         m_DetailScroll = (std::max)(0, m_DetailScroll + direction * m_DetailPageLines);
     }
 
@@ -687,6 +797,7 @@ public:
         case Action::TrackRegion:
         case Action::TravelCamp:
         case Action::TravelVillage:
+        case Action::OpenAtlas:
             return G::Compass;
         case Action::ReportRegion:
         case Action::Complete:
@@ -752,6 +863,12 @@ public:
         if (width < 480 || height < 480)
         {
             Text(r, 16, 32, "창을 480 × 480 이상으로 늘려 주세요. Esc 닫기", Paper(), width - 32.f);
+            return;
+        }
+        if (AtlasOpen() && context.regions)
+        {
+            ExpeditionAtlas::Draw(r, width, height, *context.regions, m_AtlasCursor, m_AtlasZoom,
+                                  context.worldX, context.worldY, context.stageTwo, m_Feedback);
             return;
         }
         const float w = (std::min)(1040.f, width - 32.f), h = (std::min)(760.f, height - 32.f);
@@ -1197,7 +1314,10 @@ public:
              : option.enabled           ? "Enter  실행"
                                         : "조건 미충족 · 상세 설명을 확인하세요",
              m_Confirm ? Danger() : Gold(), w - 44);
-        Text(r, x + 22, y + h - 12, "↑↓ 선택   ←→ 의뢰·지역·수량   PgUp/PgDn 설명   Esc 닫기",
+        Text(r, x + 22, y + h - 12,
+             m_Page == Page::Exploration
+                 ? "↑↓ 선택 · ←→ 지역 · Tab 지도 · PgUp/PgDn 설명 · Esc 닫기"
+                 : "↑↓ 선택   ←→ 의뢰·지역·수량   PgUp/PgDn 설명   Esc 닫기",
              Muted(), w - 44, .85f);
     }
 
@@ -1212,6 +1332,9 @@ private:
     Page m_Page = Page::Closed;
     std::size_t m_Selected = 0;
     bool m_Confirm = false;
+    bool m_AtlasOpen = false;
+    int m_AtlasZoom = 1;
+    RegionMemories::Key m_AtlasCursor{0, 0};
     std::size_t m_QuantityIndex = 0;
     std::size_t m_QuestIndex = 1;
     std::size_t m_RegionIndex = 0;
