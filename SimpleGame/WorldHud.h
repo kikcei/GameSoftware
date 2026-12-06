@@ -432,7 +432,9 @@ private:
             heading = memories.EventName(record->region);
             completed = static_cast<int>(record->phase) + 1;
             total = 5;
-            objective = memories.Objective(*record);
+            objective = record->phase == RegionMemories::Phase::Settled
+                            ? "정착한 신호대·마을 우체국에서 O 거점 이동"
+                            : memories.Objective(*record);
             direction = services.RegionDirection(memories.TrackedIndex());
         }
         else
@@ -767,7 +769,7 @@ private:
                 "Space 잔향 도약   /   F 공명 파열   /   보스 예고 뒤 반격",
                 "E  주민·사물과 상호작용, 채집, 신호대, 포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
-                "L 의뢰와 보상   /   O 탐험 기록   /   P 토벌 수첩",
+                "L 의뢰·보상   /   O 탐험·거점 이동   /   P 토벌 수첩",
                 "C 연금술 제작   /   B 마을 교역소",
                 "J 주민 정보   /   M 마을 경로   /   N 미니맵",
                 "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",

@@ -9,6 +9,7 @@
 #include "WorldHud.h"
 #include "CombatPresentation.h"
 #include "WorldAtmosphere.h"
+#include "CampTravel.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -18,6 +19,8 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 // Prototype-only world rules and art. No lore or exchange mechanic is finalized here.
@@ -1379,8 +1382,10 @@ class Prototype
         context.campSafe = CampSafe();
         if (rpgMenu.Current() == RpgMenu::Page::Exploration)
         {
-            context.regionDestination =
-                RegionDirection(rpgMenu.SelectedRegion(context.regions->Count()));
+            const auto index = rpgMenu.SelectedRegion(context.regions->Count());
+            context.regionDestination = RegionDirection(index);
+            context.campTravel = CampTravel::Evaluate(Services(), index, false);
+            context.villageTravel = CampTravel::Evaluate(Services(), index, true);
         }
         context.relations = &legacy.relationships;
         context.skills = &legacy.skills;
@@ -2861,6 +2866,12 @@ public:
             rpgMenu.Confirm();
             return;
         }
+        if (option.action == RpgMenu::Action::TravelCamp ||
+            option.action == RpgMenu::Action::TravelVillage)
+        {
+            TravelToCamp(option.action == RpgMenu::Action::TravelVillage);
+            return;
+        }
         if (option.action == RpgMenu::Action::CampInteract)
         {
             InteractCamp();
@@ -2896,7 +2907,8 @@ public:
                 const auto& record = *memories.At(index);
                 message = std::string(memories.EventName(record.region)) +
                           " 결과 전달 / 공동 야영지 정착 / XP " + std::to_string(experience) +
-                          " / 동전 " + std::to_string(memories.Coins(record.region));
+                          " / 동전 " + std::to_string(memories.Coins(record.region)) +
+                          " / O 야영지 이동 해금";
                 monitoring.Record("region_event_completed", message,
                                   VillageSociety::Id(memories.Destination(record.region)),
                                   RegionMemories::Id(record.region));
@@ -3070,6 +3082,76 @@ public:
             Save();
         }
         rpgMenu.Notify(message);
+        Notice(message);
+    }
+
+    void TravelToCamp(bool village)
+    {
+        if (rpgMenu.Current() != RpgMenu::Page::Exploration || !rpgMenu.Confirming())
+        {
+            return;
+        }
+        const auto index = rpgMenu.SelectedRegion(legacy.journey.Memories().Count());
+        auto plan = CampTravel::Evaluate(Services(), index, village);
+        // A rejected confirmation stays in the menu and requires a fresh confirmation.
+        rpgMenu.Close();
+        if (!plan.ready)
+        {
+            rpgMenu.Notify(plan.reason);
+            Notice(plan.reason);
+            return;
+        }
+
+        // Only explicit travel prepares a destination; menu drawing never copies the world.
+        auto nextJourney = legacy.journey;
+        auto nextCombat = legacy.combat;
+        LevelOneMap nextMap;
+        try
+        {
+            if (!nextJourney.Select(nextCombat, plan.region.first * 5, plan.region.second * 5))
+            {
+                rpgMenu.Notify("목적지 지역을 준비하지 못했습니다. 현재 위치를 유지합니다.");
+                return;
+            }
+            nextMap.Generate(nextCombat.seed, nextJourney.Away());
+            nextCombat.Update(0, plan.x, plan.y, nextMap);
+            nextJourney.ApplyMemory(nextCombat);
+        }
+        catch (const std::runtime_error&)
+        {
+            rpgMenu.Notify("보관된 지역 기록을 확인하지 못했습니다. 현재 진행을 유지합니다.");
+            return;
+        }
+        if (!CampTravel::Landing(nextMap, nextCombat, plan))
+        {
+            rpgMenu.Notify("목적지의 길이나 주변 적 때문에 안전하게 도착할 수 없습니다. 다른 "
+                           "거점을 선택하세요.");
+            return;
+        }
+        const auto tileChunkX = static_cast<std::int64_t>(std::floor(plan.x / 16));
+        const auto tileChunkY = static_cast<std::int64_t>(std::floor(plan.y / 16));
+        nextJourney.Memories().Track(index);
+        legacy.journey = std::move(nextJourney);
+        legacy.combat = std::move(nextCombat);
+        farmingMap = std::move(nextMap);
+        chunkX = plan.region.first * 5 + tileChunkX;
+        chunkY = plan.region.second * 5 + tileChunkY;
+        localX = plan.x - tileChunkX * 16;
+        localY = plan.y - tileChunkY * 16;
+        legacy.skills.CancelEffects();
+        UpdateBossGuide();
+        BuildMinimap();
+        chunks.clear();
+        dirtyResourceTiles.clear();
+        resetRegionScene = true;
+        legacy.society.ReleaseDialogue();
+        rpgMenu.Toggle(RpgMenu::Page::Exploration);
+        const std::string message =
+            plan.name + " 인근에 도착했습니다. 체력·마력과 진행 기록은 유지됩니다.";
+        monitoring.Record("camp_travel", message, "",
+                          RegionMemories::Id(legacy.journey.ActiveRegion()));
+        ObserveQuests();
+        Save();
         Notice(message);
     }
 

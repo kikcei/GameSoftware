@@ -9,6 +9,7 @@
 #include "VillageSupply.h"
 #include "RegionMemories.h"
 #include "BossJournal.h"
+#include "CampTravel.h"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -67,7 +68,9 @@ public:
         SupplyDelivery,
         BasicDash,
         BasicSurge,
-        TrackBoss
+        TrackBoss,
+        TravelCamp,
+        TravelVillage
     };
 
     struct Option
@@ -104,6 +107,7 @@ public:
         const LevelOneCombat* combat = nullptr;
         int trackedBoss = -1;
         std::string atmosphereAdvice;
+        CampTravel::Plan campTravel, villageTravel;
 
         Quests::Access QuestAccess() const
         {
@@ -346,7 +350,14 @@ public:
                                   !rpg.CanGrantCoins(context.regions->Coins(record.region))
                               ? " / 지갑 한도: 동전을 먼저 사용하세요."
                               : " / 지역당 한 번"),
-                     context.regions->CanReport(index, context.regionalVillage, rpg)}};
+                     context.regions->CanReport(index, context.regionalVillage, rpg)},
+                    {Action::TravelCamp, "정착한 야영지로 이동",
+                     context.campTravel.name + " / " + context.campTravel.reason +
+                         " / 안전한 신호대 또는 인근 길에 도착합니다.",
+                     context.campTravel.ready, true},
+                    {Action::TravelVillage, "연결 마을로 이동",
+                     context.villageTravel.name + " / " + context.villageTravel.reason,
+                     context.villageTravel.ready, true}};
         }
         if (m_Page == Page::Skills)
         {
@@ -674,6 +685,8 @@ public:
         case Action::TrackBoss:
         case Action::BasicDash:
         case Action::TrackRegion:
+        case Action::TravelCamp:
+        case Action::TravelVillage:
             return G::Compass;
         case Action::ReportRegion:
         case Action::Complete:
@@ -1173,11 +1186,16 @@ public:
                  Muted(), dw, .8f);
         }
         r.Line({x + 20, y + h - 56}, {x + w - 20, y + h - 56}, 1, Gold());
+        const bool travel =
+            option.action == Action::TravelCamp || option.action == Action::TravelVillage;
         Text(r, x + 22, y + h - 32,
-             m_Confirm             ? "확정 후 되돌릴 수 없습니다. Enter 다시 눌러 확정 / Esc 취소"
-             : option.irreversible ? "영구 선택 · 실행 전 한 번 더 확인합니다. Enter 선택"
-             : option.enabled      ? "Enter  실행"
-                                   : "조건 미충족 · 상세 설명을 확인하세요",
+             m_Confirm && travel ? "선택한 거점으로 이동합니다. Enter 확정 / Esc 취소"
+             : m_Confirm         ? "확정 후 되돌릴 수 없습니다. Enter 다시 눌러 확정 / Esc 취소"
+             : travel && option.enabled ? "거점 이동 · Enter로 목적지를 확인하세요"
+             : travel                   ? "거점 이동 조건 미충족 · 상세 설명을 확인하세요"
+             : option.irreversible      ? "영구 선택 · 실행 전 한 번 더 확인합니다. Enter 선택"
+             : option.enabled           ? "Enter  실행"
+                                        : "조건 미충족 · 상세 설명을 확인하세요",
              m_Confirm ? Danger() : Gold(), w - 44);
         Text(r, x + 22, y + h - 12, "↑↓ 선택   ←→ 의뢰·지역·수량   PgUp/PgDn 설명   Esc 닫기",
              Muted(), w - 44, .85f);
