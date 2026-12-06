@@ -120,6 +120,134 @@ public:
         }
     };
 
+    enum class PointerKind
+    {
+        None,
+        Tab,
+        Option,
+        Atlas
+    };
+
+    enum class PointerArea
+    {
+        None,
+        Options,
+        Details,
+        Context,
+        Atlas
+    };
+
+    struct PointerRect
+    {
+        float x = 0, y = 0, width = 0, height = 0;
+
+        bool Contains(float px, float py) const
+        {
+            return std::isfinite(px) && std::isfinite(py) && width > 0 && height > 0 && px >= x &&
+                   py >= y && px < x + width && py < y + height;
+        }
+    };
+
+    struct PointerHit
+    {
+        PointerKind kind = PointerKind::None;
+        PointerRect bounds;
+        Page page = Page::Closed;
+        std::size_t index = 0;
+        Action action = Action::Accept;
+        unsigned tradeOffer = 0;
+        int bossArena = -1;
+        std::string questId;
+        RegionMemories::Key region{0, 0};
+    };
+
+    void InvalidatePointer()
+    {
+        m_PointerReady = false;
+    }
+
+    bool PointerLayoutCurrent(int width, int height) const
+    {
+        return Open() && m_PointerReady && m_PointerWidth == width && m_PointerHeight == height &&
+               m_PointerPage == m_Page && m_PointerAtlas == AtlasOpen();
+    }
+
+    bool HitPointer(float x, float y, int width, int height, PointerHit& hit) const
+    {
+        if (!PointerLayoutCurrent(width, height))
+        {
+            return false;
+        }
+        if (AtlasOpen())
+        {
+            if (!m_PointerGrid.Pick(x, y, hit.region))
+            {
+                return false;
+            }
+            hit.kind = PointerKind::Atlas;
+            return true;
+        }
+        for (std::size_t i = 0; i < m_PointerCount; ++i)
+        {
+            if (m_PointerHits[i].bounds.Contains(x, y))
+            {
+                hit = m_PointerHits[i];
+                return true;
+            }
+        }
+        return false;
+    }
+
+    PointerArea ScrollArea(float x, float y, int width, int height) const
+    {
+        if (!PointerLayoutCurrent(width, height))
+        {
+            return PointerArea::None;
+        }
+        if (AtlasOpen())
+        {
+            RegionMemories::Key region;
+            return m_PointerGrid.Pick(x, y, region) ? PointerArea::Atlas : PointerArea::None;
+        }
+        if ((m_Page == Page::Shop || m_Page == Page::Journal || m_Page == Page::Exploration) &&
+            m_PointerContext.Contains(x, y))
+        {
+            return PointerArea::Context;
+        }
+        return m_PointerList.Contains(x, y)      ? PointerArea::Options
+               : m_PointerDetails.Contains(x, y) ? PointerArea::Details
+                                                 : PointerArea::None;
+    }
+
+    bool MatchesPointerOption(const PointerHit& hit, const std::vector<Option>& options) const
+    {
+        if (hit.kind != PointerKind::Option || hit.index >= options.size())
+        {
+            return false;
+        }
+        const auto& option = options[hit.index];
+        return hit.action == option.action && hit.questId == option.questId &&
+               hit.tradeOffer == option.tradeOffer && hit.bossArena == option.bossArena;
+    }
+
+    void PickAtlas(const RegionMemories::Key& region, const Context& context)
+    {
+        if (!AtlasOpen())
+        {
+            return;
+        }
+        InvalidatePointer();
+        m_AtlasCursor = ExpeditionAtlas::Bound(region);
+        m_Feedback.clear();
+        SelectAtlasRecord(context);
+    }
+
+    void ScrollPointerDetails(int direction)
+    {
+        InvalidatePointer();
+        m_DetailScroll = (std::max)(0, m_DetailScroll + direction * 3);
+    }
+
     bool Open() const
     {
         return m_Page != Page::Closed;
@@ -147,6 +275,7 @@ public:
 
     void FocusAtlas(int target, const Context& context)
     {
+        InvalidatePointer();
         if (!AtlasOpen() || !context.regions)
         {
             return;
@@ -184,6 +313,7 @@ public:
 
     void ToggleAtlas(const Context& context)
     {
+        InvalidatePointer();
         if (m_Page != Page::Exploration)
         {
             return;
@@ -199,6 +329,7 @@ public:
 
     void MoveAtlas(int horizontal, int vertical)
     {
+        InvalidatePointer();
         if (AtlasOpen())
         {
             m_AtlasCursor = ExpeditionAtlas::Bound(
@@ -209,6 +340,7 @@ public:
 
     void SelectAtlasRecord(const Context& context)
     {
+        InvalidatePointer();
         if (!AtlasOpen() || !context.regions)
         {
             return;
@@ -228,11 +360,13 @@ public:
 
     void Confirm()
     {
+        InvalidatePointer();
         m_Confirm = true;
     }
 
     void Toggle(Page page)
     {
+        InvalidatePointer();
         m_AtlasOpen = false;
         m_DetailScroll = 0;
         m_DetailSelection.clear();
@@ -247,6 +381,7 @@ public:
 
     bool Close()
     {
+        InvalidatePointer();
         if (AtlasOpen())
         {
             m_AtlasOpen = false;
@@ -273,6 +408,7 @@ public:
 
     void Navigate(int direction, std::size_t count)
     {
+        InvalidatePointer();
         m_DetailScroll = 0;
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
@@ -291,6 +427,7 @@ public:
 
     void AdjustTradeQuantity(int direction)
     {
+        InvalidatePointer();
         m_SupplyShown = false;
         if (m_Page == Page::Shop)
         {
@@ -316,6 +453,7 @@ public:
 
     void SelectQuest(const std::string& id)
     {
+        InvalidatePointer();
         m_SupplyShown = false;
         for (std::size_t i = 0; i < Quests::Catalog().size(); ++i)
         {
@@ -335,12 +473,14 @@ public:
 
     void SelectRegion(std::size_t index)
     {
+        InvalidatePointer();
         m_RegionIndex = index;
         m_Selected = 0;
     }
 
     void AdjustRegion(int direction, std::size_t count)
     {
+        InvalidatePointer();
         if (count)
         {
             m_RegionIndex = (m_RegionIndex + count + direction) % count;
@@ -352,6 +492,7 @@ public:
 
     void Notify(const std::string& message)
     {
+        InvalidatePointer();
         m_Feedback = message;
         m_DetailScroll = 0;
     }
@@ -757,6 +898,7 @@ public:
 
     void ScrollDetails(int direction)
     {
+        InvalidatePointer();
         if (AtlasOpen())
         {
             m_AtlasZoom = (std::max)(0, (std::min)(2, m_AtlasZoom - direction));
@@ -851,6 +993,12 @@ public:
               const Context& context)
     {
         using namespace GameUi;
+        InvalidatePointer();
+        m_PointerCount = 0;
+        m_PointerWidth = width;
+        m_PointerHeight = height;
+        m_PointerPage = m_Page;
+        m_PointerAtlas = AtlasOpen();
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
         m_TradeQuoteShown.fill(false);
@@ -867,8 +1015,10 @@ public:
         }
         if (AtlasOpen() && context.regions)
         {
-            ExpeditionAtlas::Draw(r, width, height, *context.regions, m_AtlasCursor, m_AtlasZoom,
-                                  context.worldX, context.worldY, context.stageTwo, m_Feedback);
+            m_PointerGrid = ExpeditionAtlas::Draw(r, width, height, *context.regions, m_AtlasCursor,
+                                                  m_AtlasZoom, context.worldX, context.worldY,
+                                                  context.stageTwo, m_Feedback);
+            m_PointerReady = true;
             return;
         }
         const float w = (std::min)(1040.f, width - 32.f), h = (std::min)(760.f, height - 32.f);
@@ -886,6 +1036,13 @@ public:
         for (int i = 0; i < 7; ++i)
         {
             const float tx = x + 16 + i * tabW;
+            if (m_PointerCount < m_PointerHits.size())
+            {
+                auto& hit = m_PointerHits[m_PointerCount++];
+                hit.kind = PointerKind::Tab;
+                hit.bounds = {tx, y + 12, tabW - 4, 30};
+                hit.page = pages[i];
+            }
             if (m_Page == pages[i])
             {
                 r.Rect(tx, y + 12, tabW - 4, 30, Color(.23f, .20f, .23f));
@@ -966,6 +1123,7 @@ public:
                           std::to_string(rpg.Trust());
         }
         Text(r, x + 22, y + 151, contextLine, accent, w - 44);
+        m_PointerContext = {x + 22, y + 130, w - 44, 26};
         const auto options = Options(rpg, level, context);
         if (options.empty())
         {
@@ -976,6 +1134,7 @@ public:
         const float bodyY = y + 166, bottom = y + h - 64;
         const float listW = wide ? 310.f : w - 40;
         const float listH = wide ? bottom - bodyY : (std::max)(84.f, (bottom - bodyY) * .42f);
+        m_PointerList = {x + 20, bodyY, listW, listH};
         const float rowH = wide ? 55.f : 28.f;
         const std::size_t visible =
             (std::max)(std::size_t(1), static_cast<std::size_t>((listH - 18) / rowH));
@@ -984,6 +1143,17 @@ public:
         {
             const auto& item = options[i];
             const float rowY = bodyY + (i - first) * rowH;
+            if (m_PointerCount < m_PointerHits.size())
+            {
+                auto& hit = m_PointerHits[m_PointerCount++];
+                hit.kind = PointerKind::Option;
+                hit.bounds = {x + 20, rowY, listW, rowH - 3};
+                hit.index = i;
+                hit.action = item.action;
+                hit.questId = item.questId;
+                hit.tradeOffer = item.tradeOffer;
+                hit.bossArena = item.bossArena;
+            }
             if (i == selected)
             {
                 r.Rect(x + 20, rowY, listW, rowH - 3, Color(.22f, .20f, .24f));
@@ -1051,6 +1221,7 @@ public:
         const float dx = wide ? x + 354 : x + 22;
         const float dy = wide ? bodyY : bodyY + listH + 8;
         const float dw = wide ? w - 376 : w - 44;
+        m_PointerDetails = {dx, dy, dw, bottom - dy};
         const bool supply = option.action == Action::SupplyDelivery;
         const bool bossPage = m_Page == Page::Bosses && context.combat;
         const float heroH = wide                                           ? 114.f
@@ -1316,12 +1487,22 @@ public:
              m_Confirm ? Danger() : Gold(), w - 44);
         Text(r, x + 22, y + h - 12,
              m_Page == Page::Exploration
-                 ? "↑↓ 선택 · ←→ 지역 · Tab 지도 · PgUp/PgDn 설명 · Esc 닫기"
-                 : "↑↓ 선택   ←→ 의뢰·지역·수량   PgUp/PgDn 설명   Esc 닫기",
+                 ? "클릭 선택·재클릭 실행 · 휠 스크롤 · Tab 지도 · 우클릭 닫기"
+                 : "클릭 선택·재클릭 실행 · 휠 목록/설명 · Esc/우클릭 닫기",
              Muted(), w - 44, .85f);
+        m_PointerReady = true;
     }
 
 private:
+
+    // Small retained hit list: only tabs and visible rows, never pointers into temporary options.
+    std::array<PointerHit, 32> m_PointerHits;
+    std::size_t m_PointerCount = 0;
+    int m_PointerWidth = 0, m_PointerHeight = 0;
+    Page m_PointerPage = Page::Closed;
+    bool m_PointerReady = false, m_PointerAtlas = false;
+    PointerRect m_PointerList, m_PointerDetails, m_PointerContext;
+    ExpeditionAtlas::Grid m_PointerGrid;
 
     int m_DetailScroll = 0;
     int m_DetailPageLines = 1;

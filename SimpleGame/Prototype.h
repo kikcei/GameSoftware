@@ -2544,10 +2544,104 @@ public:
         return rpgMenu.Open() || showHelp;
     }
 
+    void InvalidateRpgPointer()
+    {
+        rpgMenu.InvalidatePointer();
+    }
+
+    void ClickRpgPointer(float x, float y, bool back)
+    {
+        if (!RpgOpen())
+        {
+            return;
+        }
+        if (back)
+        {
+            CloseRpg();
+            return;
+        }
+        if (showHelp)
+        {
+            return;
+        }
+        RpgMenu::PointerHit hit;
+        if (!rpgMenu.HitPointer(x, y, width, height, hit))
+        {
+            return;
+        }
+        if (hit.kind == RpgMenu::PointerKind::Tab)
+        {
+            if (hit.page != rpgMenu.Current())
+            {
+                ToggleRpg(hit.page);
+            }
+            return;
+        }
+        const auto context = MenuContext();
+        if (hit.kind == RpgMenu::PointerKind::Atlas)
+        {
+            rpgMenu.PickAtlas(hit.region, context);
+            return;
+        }
+        const auto options = rpgMenu.Options(legacy.rpg, legacy.combat.level, context);
+        if (!rpgMenu.MatchesPointerOption(hit, options))
+        {
+            rpgMenu.InvalidatePointer();
+            return;
+        }
+        const auto selected = rpgMenu.Selected(options.size());
+        if (hit.index != selected)
+        {
+            // Render the selected description/price before it can be activated by another click.
+            rpgMenu.Navigate(static_cast<int>(hit.index) - static_cast<int>(selected),
+                             options.size());
+            return;
+        }
+        rpgMenu.InvalidatePointer();
+        ActivateRpg(); // Same displayed quote, validation and confirmation as keyboard Enter.
+    }
+
+    void ScrollRpgPointer(float x, float y, int direction)
+    {
+        if (showHelp || !rpgMenu.Open())
+        {
+            return;
+        }
+        const auto area = rpgMenu.ScrollArea(x, y, width, height);
+        if (area == RpgMenu::PointerArea::Atlas)
+        {
+            rpgMenu.ScrollDetails(direction);
+        }
+        else if (area == RpgMenu::PointerArea::Details)
+        {
+            rpgMenu.ScrollPointerDetails(direction);
+        }
+        else if (area == RpgMenu::PointerArea::Context)
+        {
+            AdjustTradeQuantity(direction);
+        }
+        else if (area == RpgMenu::PointerArea::Options)
+        {
+            const auto options = rpgMenu.Options(legacy.rpg, legacy.combat.level, MenuContext());
+            if (options.empty())
+            {
+                return;
+            }
+            const int selected = static_cast<int>(rpgMenu.Selected(options.size()));
+            const int next = (std::max)(
+                0, (std::min)(static_cast<int>(options.size()) - 1, selected + direction));
+            if (next != selected)
+            {
+                rpgMenu.Navigate(next - selected, options.size());
+            }
+        }
+    }
+
     bool CloseRpg()
     {
         if (showHelp)
         {
+            rpgMenu.InvalidatePointer();
             showHelp = false;
             return true;
         }
@@ -3594,6 +3688,7 @@ public:
 
     void Resize(int w, int h)
     {
+        rpgMenu.InvalidatePointer();
         width = w > 0 ? w : 1;
         height = h > 0 ? h : 1;
     }

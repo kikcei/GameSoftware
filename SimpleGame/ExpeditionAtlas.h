@@ -19,6 +19,30 @@ namespace ExpeditionAtlas
         return key;
     }
 
+    struct Grid
+    {
+        float left = 0, top = 0, cell = 0;
+        int columns = 0, rows = 0;
+        Key focus{0, 0};
+
+        bool Pick(float x, float y, Key& key) const
+        {
+            if (!std::isfinite(x) || !std::isfinite(y) || cell <= 0 || x < left || y < top ||
+                x >= left + columns * cell || y >= top + rows * cell)
+            {
+                return false;
+            }
+            const int column = static_cast<int>((x - left) / cell);
+            const int row = static_cast<int>((y - top) / cell);
+            if (column < 0 || column >= columns || row < 0 || row >= rows)
+            {
+                return false;
+            }
+            key = {focus.first + column - columns / 2, focus.second + row - rows / 2};
+            return key == Bound(key);
+        }
+    };
+
     inline Key RegionAt(double x, double y)
     {
         if (!std::isfinite(x) || !std::isfinite(y))
@@ -77,7 +101,7 @@ namespace ExpeditionAtlas
                    : "미탐험 · 직접 걸어서 찾아가면 기록이 남습니다.";
     }
 
-    inline void Draw(Renderer& r, int width, int height, const RegionMemories& memories,
+    inline Grid Draw(Renderer& r, int width, int height, const RegionMemories& memories,
                      const Key& focus, int zoom, double worldX, double worldY, bool indoor,
                      const std::string& feedback)
     {
@@ -262,9 +286,10 @@ namespace ExpeditionAtlas
         Text(r, x + 24, y + h - 64,
              feedback.empty() ? "Enter 기록 열기 · 거점 이동은 수첩에서 별도로 선택" : feedback,
              Sage(), w - 48, .8f);
-        Text(r, x + 24, y + h - 38, "↑↓←→ 탐색 · PgUp 확대 / PgDn 축소 · Enter 기록", Paper(),
-             w - 48, .85f);
-        Text(r, x + 24, y + h - 16, "Home 현재 · End 선택 지역 · T 보고 목적지 · Tab/Esc 수첩",
-             Muted(), w - 48, .8f);
+        Text(r, x + 24, y + h - 38, "칸 클릭/화살표 탐색 · 휠/PgUp/PgDn 확대·축소", Paper(), w - 48,
+             .85f);
+        Text(r, x + 24, y + h - 16, "Home 현재 · End 선택 · T 보고 · Tab/Esc/우클릭 수첩", Muted(),
+             w - 48, .8f);
+        return {left, top, cell, columns, rows, focus};
     }
 } // namespace ExpeditionAtlas

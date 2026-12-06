@@ -37,6 +37,7 @@ namespace
     auto lastTick = Clock::now();
     bool focused = true, iconified = false, resizePending = true, resetSchedule = true;
     int framebufferWidth = 1280, framebufferHeight = 800;
+    double pointerWheel = 0;
 
     struct LoopOptions
     {
@@ -125,6 +126,8 @@ namespace
 
     void ClearKeys()
     {
+        pointerWheel = 0;
+        world.InvalidateRpgPointer();
         for (bool& key : keys)
         {
             key = false;
@@ -510,6 +513,65 @@ namespace
         }
     }
 
+    bool PointerPosition(GLFWwindow* window, float& x, float& y)
+    {
+        if (!renderer || !focused || iconified || resizePending || !world.RpgOpen() ||
+            framebufferWidth <= 0 || framebufferHeight <= 0)
+        {
+            return false;
+        }
+        int logicalWidth = 0, logicalHeight = 0;
+        glfwGetWindowSize(window, &logicalWidth, &logicalHeight);
+        if (logicalWidth <= 0 || logicalHeight <= 0)
+        {
+            return false;
+        }
+        double cursorX = 0, cursorY = 0;
+        glfwGetCursorPos(window, &cursorX, &cursorY);
+        if (!std::isfinite(cursorX) || !std::isfinite(cursorY) || cursorX < 0 || cursorY < 0 ||
+            cursorX >= logicalWidth || cursorY >= logicalHeight)
+        {
+            return false;
+        }
+        // GLFW cursor coordinates use window units; all drawn UI uses framebuffer pixels.
+        x = static_cast<float>(cursorX * framebufferWidth / logicalWidth);
+        y = static_cast<float>(cursorY * framebufferHeight / logicalHeight);
+        return true;
+    }
+
+    void MouseButtonCallback(GLFWwindow* window, int button, int action, int)
+    {
+        if (action != GLFW_PRESS ||
+            (button != GLFW_MOUSE_BUTTON_LEFT && button != GLFW_MOUSE_BUTTON_RIGHT))
+        {
+            return;
+        }
+        pointerWheel = 0;
+        float x = 0, y = 0;
+        if (PointerPosition(window, x, y))
+        {
+            world.ClickRpgPointer(x, y, button == GLFW_MOUSE_BUTTON_RIGHT);
+        }
+    }
+
+    void ScrollCallback(GLFWwindow* window, double, double offset)
+    {
+        float x = 0, y = 0;
+        if (!std::isfinite(offset) || !PointerPosition(window, x, y))
+        {
+            pointerWheel = 0;
+            return;
+        }
+        // Accumulate high-resolution touchpad fractions instead of scrolling per tiny event.
+        pointerWheel += (std::max)(-3.0, (std::min)(3.0, offset));
+        if (std::abs(pointerWheel) >= 1)
+        {
+            const int direction = pointerWheel > 0 ? -1 : 1;
+            pointerWheel = std::fmod(pointerWheel, 1.0);
+            world.ScrollRpgPointer(x, y, direction);
+        }
+    }
+
     void FocusCallback(GLFWwindow*, int state)
     {
         focused = state == GLFW_TRUE;
@@ -692,6 +754,8 @@ int RunApplication(const LoopOptions& options)
     iconified = glfwGetWindowAttrib(window.get(), GLFW_ICONIFIED) == GLFW_TRUE;
     glfwSetFramebufferSizeCallback(window.get(), FramebufferCallback);
     glfwSetKeyCallback(window.get(), KeyCallback);
+    glfwSetMouseButtonCallback(window.get(), MouseButtonCallback);
+    glfwSetScrollCallback(window.get(), ScrollCallback);
     glfwSetWindowFocusCallback(window.get(), FocusCallback);
     glfwSetWindowIconifyCallback(window.get(), IconifyCallback);
     RenderDiagnostics::Get().Event(

@@ -758,7 +758,7 @@ private:
         {
             r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height),
                    Color(.025f, .02f, .04f, .85f));
-            const float hw = (std::min)(720.f, width - 40.f), hh = 432, hx = (width - hw) / 2,
+            const float hw = (std::min)(720.f, width - 40.f), hh = 458, hx = (width - hw) / 2,
                         hy = (height - hh) / 2;
             Panel(r, hx, hy, hw, hh, Gold());
             Icon(r, Glyph::Compass, hx + 32, hy + 34, 18, Gold());
@@ -774,14 +774,15 @@ private:
                 "J 주민 정보   /   M 마을 경로   /   N 미니맵",
                 "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
+                "마우스: 선택 행 재클릭 실행 / 휠 스크롤 / 우클릭 취소",
                 "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·저장 종료",
                 "F9 정보   /   F10 환경 연출   /   F1~8 효과   /   G 격자"};
-            for (int i = 0; i < 12; ++i)
+            for (int i = 0; i < 13; ++i)
             {
                 Text(r, hx + 24, hy + 86 + i * 26, instructions[i], i % 2 ? Muted() : Paper(),
                      hw - 48, hw < 600 ? .85f : 1.f);
             }
-            Text(r, hx + 24, hy + 416, "H 또는 Esc  길잡이 접기", Gold(), hw - 48);
+            Text(r, hx + 24, hy + 442, "H 또는 Esc  길잡이 접기", Gold(), hw - 48);
         }
     }
 
