@@ -1391,6 +1391,11 @@ class Prototype
                 context.regionDestination = RegionDirection(index);
                 context.campTravel = CampTravel::Evaluate(Services(), index, false);
                 context.villageTravel = CampTravel::Evaluate(Services(), index, true);
+                const auto* record = context.regions->At(index);
+                if (record)
+                {
+                    context.campSupply = CampSupply::Current(Services(), record->region);
+                }
             }
         }
         context.relations = &legacy.relationships;
@@ -2285,6 +2290,47 @@ class Prototype
                         r.Ellipse(p.x, p.y - 26 * zoom, 6 * zoom, 6 * zoom,
                                   Color(.83f, .72f, .58f));
                     };
+                    if (phase == RegionMemories::Phase::Settled)
+                    {
+                        const auto request = VillageSupply::Current(
+                            legacy.economy, legacy.rpg, legacy.society,
+                            legacy.journey.Memories().Destination(record->region));
+                        const bool unlocked = request.unlocked, available = request.Available();
+                        const auto glyph = !unlocked           ? GameUi::Glyph::Lock
+                                           : !available        ? GameUi::Glyph::Check
+                                           : request.item == 0 ? GameUi::Glyph::Herb
+                                           : request.item == 1 ? GameUi::Glyph::Crystal
+                                                               : GameUi::Glyph::Flask;
+                        Actor& badge = Place("expedition/supply-badge", "effects", x + 1.1, y - .6,
+                                             ActorLayer::Object);
+                        const unsigned quantity = request.quantity;
+                        badge.onDraw = [this, glyph, unlocked, available,
+                                        quantity](Renderer& r, const Actor& actor)
+                        {
+                            const auto& pose = actor.WorldTransform();
+                            const auto point = Project(pose.x, pose.y);
+                            const float scale = zoom;
+                            r.WorldOverlay(
+                                [point, scale, glyph, unlocked, available,
+                                 quantity](Renderer& overlay)
+                                {
+                                    const auto tint = !unlocked   ? GameUi::Muted()
+                                                      : available ? GameUi::Gold()
+                                                                  : GameUi::Sage();
+                                    GameUi::Icon(overlay, glyph, point.x + 12 * scale,
+                                                 point.y - 48 * scale, 8 * scale, tint);
+                                    if (scale >= .7f)
+                                    {
+                                        GameUi::Text(
+                                            overlay, point.x + 24 * scale, point.y - 43 * scale,
+                                            !unlocked   ? "협력 필요"
+                                            : available ? std::to_string(quantity) + "개 보급"
+                                                        : "보급 확보",
+                                            tint, 110 * scale, .8f * scale);
+                                    }
+                                });
+                        };
+                    }
                 }
             }
         }
@@ -3002,6 +3048,12 @@ public:
             TravelToCamp(option.action == RpgMenu::Action::TravelVillage);
             return;
         }
+        if (option.action == RpgMenu::Action::CampBriefing ||
+            option.action == RpgMenu::Action::CampSupplyDelivery)
+        {
+            UseCampSupply(option.action == RpgMenu::Action::CampSupplyDelivery);
+            return;
+        }
         if (option.action == RpgMenu::Action::CampInteract)
         {
             InteractCamp();
@@ -3209,6 +3261,55 @@ public:
                               message,
                               trade ? VillageSociety::Id(ShopVillage()) : VillageId(chunkX, chunkY),
                               "player");
+            Save();
+        }
+        rpgMenu.Notify(message);
+        Notice(message);
+    }
+
+    void UseCampSupply(bool deliver)
+    {
+        if (rpgMenu.Current() != RpgMenu::Page::Exploration || rpgMenu.AtlasOpen())
+        {
+            return;
+        }
+        const auto& memories = legacy.journey.Memories();
+        const auto* record = memories.At(rpgMenu.SelectedRegion(memories.Count()));
+        if (!record)
+        {
+            return;
+        }
+        const auto current = CampSupply::Current(Services(), record->region);
+        if (!current.counter)
+        {
+            rpgMenu.Notify(current.access);
+            Notice(current.access);
+            return;
+        }
+        if (!deliver)
+        {
+            rpgMenu.Notify(CampSupply::Briefing(current));
+            Notice(std::string(CampSupply::Role(current.kind)) +
+                   ": 연결 마을의 창고 요청을 확인했습니다.");
+            return;
+        }
+        const auto displayed = rpgMenu.DisplayedCampSupply();
+        const auto status =
+            CampSupply::Deliver(legacy.economy, legacy.rpg, legacy.society, current, displayed);
+        const bool changed = status == VillageTrade::Status::Ready;
+        const std::string message =
+            changed
+                ? std::string(VillageSociety::Name(displayed.request.village)) + " 창고에 " +
+                      VillageTrade::Name(static_cast<VillageTrade::Item>(displayed.request.item)) +
+                      " " + std::to_string(displayed.request.quantity) + "개 납품 / 정산 +" +
+                      std::to_string(displayed.request.quote.total) +
+                      "동전 / 다른 창구와 재고를 공유합니다."
+                : VillageTrade::Message(status);
+        if (changed)
+        {
+            monitoring.Record("camp_supply_delivered", message,
+                              VillageSociety::Id(displayed.request.village),
+                              RegionMemories::Id(displayed.region));
             Save();
         }
         rpgMenu.Notify(message);

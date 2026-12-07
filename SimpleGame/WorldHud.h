@@ -433,7 +433,7 @@ private:
             completed = static_cast<int>(record->phase) + 1;
             total = 5;
             objective = record->phase == RegionMemories::Phase::Settled
-                            ? "정착한 신호대·마을 우체국에서 O 거점 이동"
+                            ? "정착 신호대에서 O 보급·방문객 / 거점 이동"
                             : memories.Objective(*record);
             direction = services.RegionDirection(memories.TrackedIndex());
         }

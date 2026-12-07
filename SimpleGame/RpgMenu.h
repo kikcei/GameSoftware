@@ -11,6 +11,7 @@
 #include "BossJournal.h"
 #include "CampTravel.h"
 #include "ExpeditionAtlas.h"
+#include "CampSupply.h"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -72,7 +73,9 @@ public:
         TrackBoss,
         TravelCamp,
         TravelVillage,
-        OpenAtlas
+        OpenAtlas,
+        CampBriefing,
+        CampSupplyDelivery
     };
 
     struct Option
@@ -112,6 +115,7 @@ public:
         CampTravel::Plan campTravel, villageTravel;
         double worldX = 0, worldY = 0;
         bool stageTwo = false;
+        CampSupply::Offer campSupply;
 
         Quests::Access QuestAccess() const
         {
@@ -313,6 +317,7 @@ public:
 
     void ToggleAtlas(const Context& context)
     {
+        m_CampSupplyShown = false;
         InvalidatePointer();
         if (m_Page != Page::Exploration)
         {
@@ -377,6 +382,7 @@ public:
         m_QuantityIndex = 0;
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
+        m_CampSupplyShown = false;
     }
 
     bool Close()
@@ -391,6 +397,7 @@ public:
         }
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
+        m_CampSupplyShown = false;
         if (!Open())
         {
             return false;
@@ -412,6 +419,7 @@ public:
         m_DetailScroll = 0;
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
+        m_CampSupplyShown = false;
         if (count)
         {
             m_Selected = (m_Selected + count + direction) % count;
@@ -429,6 +437,7 @@ public:
     {
         InvalidatePointer();
         m_SupplyShown = false;
+        m_CampSupplyShown = false;
         if (m_Page == Page::Shop)
         {
             m_TradeQuotesReady = false;
@@ -455,6 +464,7 @@ public:
     {
         InvalidatePointer();
         m_SupplyShown = false;
+        m_CampSupplyShown = false;
         for (std::size_t i = 0; i < Quests::Catalog().size(); ++i)
         {
             if (id == Quests::Catalog()[i].id)
@@ -473,6 +483,7 @@ public:
 
     void SelectRegion(std::size_t index)
     {
+        m_CampSupplyShown = false;
         InvalidatePointer();
         m_RegionIndex = index;
         m_Selected = 0;
@@ -480,6 +491,7 @@ public:
 
     void AdjustRegion(int direction, std::size_t count)
     {
+        m_CampSupplyShown = false;
         InvalidatePointer();
         if (count)
         {
@@ -492,6 +504,7 @@ public:
 
     void Notify(const std::string& message)
     {
+        m_CampSupplyShown = false;
         InvalidatePointer();
         m_Feedback = message;
         m_DetailScroll = 0;
@@ -520,6 +533,15 @@ public:
                        Quests::Find(SelectedQuest())->region == m_ShownSupply.village
                    ? m_ShownSupply
                    : VillageSupply::Request{};
+    }
+
+    CampSupply::Offer DisplayedCampSupply() const
+    {
+        return m_CampSupplyShown && m_Page == Page::Exploration && !AtlasOpen() &&
+                       m_CampSupplyRegionIndex == m_RegionIndex &&
+                       m_CampSupplySelection == m_Selected
+                   ? m_ShownCampSupply
+                   : CampSupply::Offer{};
     }
 
     std::vector<Option> Options(const RpgProgress& rpg, int level, const Context& context) const
@@ -574,36 +596,50 @@ public:
             const auto check = context.regions->CheckInteraction(record.region, rpg);
             const bool campAction = check == RegionMemories::Result::Restored ||
                                     check == RegionMemories::Result::Helped;
-            return {{Action::TrackRegion, "이 지역의 흔적 추적",
-                     context.regionDestination + " / " + context.regions->Objective(record) +
-                         " / " + context.regions->BossSummary(record),
-                     index != context.regions->TrackedIndex()},
-                    {Action::CampInteract,
-                     record.phase == RegionMemories::Phase::Unrestored ? "신호대 복구 (약초3·정수1)"
-                                                                       : "방문객의 후속 요청 돕기",
-                     context.regions->Objective(record) +
-                         " / 해당 신호대 2.6타일 이내, 주변 적 6타일 밖에서 확정할 수 있습니다.",
-                     context.campSafe && record.region == context.activeRegion && campAction, true},
-                    {Action::ReportRegion, "마을에 결과 전달하고 보상 받기",
-                     std::string(VillageSociety::Name(destination)) + " 우체국/게시판 / 경험치 " +
-                         std::to_string(context.regions->Experience(record.region)) + " / 동전 " +
-                         std::to_string(context.regions->Coins(record.region)) +
-                         (record.phase == RegionMemories::Phase::Delivery &&
-                                  !rpg.CanGrantCoins(context.regions->Coins(record.region))
-                              ? " / 지갑 한도: 동전을 먼저 사용하세요."
-                              : " / 지역당 한 번"),
-                     context.regions->CanReport(index, context.regionalVillage, rpg)},
-                    {Action::TravelCamp, "정착한 야영지로 이동",
-                     context.campTravel.name + " / " + context.campTravel.reason +
-                         " / 안전한 신호대 또는 인근 길에 도착합니다.",
-                     context.campTravel.ready, true},
-                    {Action::TravelVillage, "연결 마을로 이동",
-                     context.villageTravel.name + " / " + context.villageTravel.reason,
-                     context.villageTravel.ready, true},
-                    {Action::OpenAtlas, "원정 지도 펼치기",
-                     "방문·정착·처치 기록과 현재 위치를 확인합니다. 화살표 탐색 / Enter 기록 열기 "
-                     "/ Tab 수첩",
-                     true}};
+            std::vector<Option> result{
+                {Action::TrackRegion, "이 지역의 흔적 추적",
+                 context.regionDestination + " / " + context.regions->Objective(record) + " / " +
+                     context.regions->BossSummary(record),
+                 index != context.regions->TrackedIndex()},
+                {Action::CampInteract,
+                 record.phase == RegionMemories::Phase::Unrestored ? "신호대 복구 (약초3·정수1)"
+                                                                   : "방문객의 후속 요청 돕기",
+                 context.regions->Objective(record) +
+                     " / 해당 신호대 2.6타일 이내, 주변 적 6타일 밖에서 확정할 수 있습니다.",
+                 context.campSafe && record.region == context.activeRegion && campAction, true},
+                {Action::ReportRegion, "마을에 결과 전달하고 보상 받기",
+                 std::string(VillageSociety::Name(destination)) + " 우체국/게시판 / 경험치 " +
+                     std::to_string(context.regions->Experience(record.region)) + " / 동전 " +
+                     std::to_string(context.regions->Coins(record.region)) +
+                     (record.phase == RegionMemories::Phase::Delivery &&
+                              !rpg.CanGrantCoins(context.regions->Coins(record.region))
+                          ? " / 지갑 한도: 동전을 먼저 사용하세요."
+                          : " / 지역당 한 번"),
+                 context.regions->CanReport(index, context.regionalVillage, rpg)},
+                {Action::TravelCamp, "정착한 야영지로 이동",
+                 context.campTravel.name + " / " + context.campTravel.reason +
+                     " / 안전한 신호대 또는 인근 길에 도착합니다.",
+                 context.campTravel.ready, true},
+                {Action::TravelVillage, "연결 마을로 이동",
+                 context.villageTravel.name + " / " + context.villageTravel.reason,
+                 context.villageTravel.ready, true},
+                {Action::OpenAtlas, "원정 지도 펼치기",
+                 "방문·정착·처치 기록과 현재 위치를 확인합니다. 화살표 탐색 / Enter 기록 열기 "
+                 "/ Tab 수첩",
+                 true}};
+            result.push_back(
+                {Action::CampBriefing, "방문객과 보급 근황 나누기",
+                 CampSupply::Briefing(context.campSupply) +
+                     (context.campSupply.settled ? "\n" + context.campSupply.access : ""),
+                 context.campSupply.counter});
+            result.push_back({Action::CampSupplyDelivery, "연결 마을 보급품 납품",
+                              context.economy && context.society
+                                  ? CampSupply::Describe(context.campSupply, *context.economy, rpg,
+                                                         *context.society)
+                                  : "마을 창고 정보를 확인할 수 없습니다.",
+                              context.campSupply.Ready()});
+            result.back().supply = context.campSupply.request;
+            return result;
         }
         if (m_Page == Page::Skills)
         {
@@ -948,6 +984,7 @@ public:
             return G::Home;
         case Action::Trade:
         case Action::SupplyDelivery:
+        case Action::CampSupplyDelivery:
             return G::Coin;
         case Action::Accept:
         case Action::NpcQuest:
@@ -1001,6 +1038,7 @@ public:
         m_PointerAtlas = AtlasOpen();
         m_TradeQuotesReady = false;
         m_SupplyShown = false;
+        m_CampSupplyShown = false;
         m_TradeQuoteShown.fill(false);
         if (!Open())
         {
@@ -1222,7 +1260,8 @@ public:
         const float dy = wide ? bodyY : bodyY + listH + 8;
         const float dw = wide ? w - 376 : w - 44;
         m_PointerDetails = {dx, dy, dw, bottom - dy};
-        const bool supply = option.action == Action::SupplyDelivery;
+        const bool campSupply = option.action == Action::CampSupplyDelivery;
+        const bool supply = option.action == Action::SupplyDelivery || campSupply;
         const bool bossPage = m_Page == Page::Bosses && context.combat;
         const float heroH = wide                                           ? 114.f
                             : (m_Page == Page::Shop || supply || bossPage) ? 58.f
@@ -1279,17 +1318,30 @@ public:
             Text(r, infoX, dy + (wide ? 74.f : 47.f),
                  request.Available() ? std::to_string(request.quantity) + "개 / 정산 +" +
                                            std::to_string(request.quote.total) + "동전"
-                                     : "현재 보급 충족",
+                 : request.unlocked ? "현재 보급 충족"
+                                    : "보급 창구 해금 전",
                  Gold(), dw - (infoX - dx));
             if (request.Available())
             {
-                m_ShownSupply = request;
-                m_SupplyShown = true;
+                if (campSupply)
+                {
+                    m_ShownCampSupply = context.campSupply;
+                    m_CampSupplyShown = true;
+                    m_CampSupplyRegionIndex = m_RegionIndex;
+                    m_CampSupplySelection = m_Selected;
+                }
+                else
+                {
+                    m_ShownSupply = request;
+                    m_SupplyShown = true;
+                }
                 if (wide)
                 {
                     Bar(r, dx + 4, dy + 88, dw - 8, 5,
                         static_cast<float>(request.target - request.need) / request.target, Sage());
-                    Text(r, dx, dy + 108, "미충족 " + std::to_string(request.need) + "개 / L 보급",
+                    Text(r, dx, dy + 108,
+                         "미충족 " + std::to_string(request.need) +
+                             (campSupply ? "개 / O 야영지 보급" : "개 / L 보급"),
                          Muted(), dw);
                 }
             }
@@ -1358,7 +1410,7 @@ public:
                          std::to_string(option.tradeQuote.capacity),
                      Muted(), dw);
             }
-            else if (m_Page == Page::Exploration && context.regions)
+            else if (m_Page == Page::Exploration && context.regions && !supply)
             {
                 const auto* record = context.regions->At(SelectedRegion(context.regions->Count()));
                 if (record)
@@ -1523,5 +1575,8 @@ private:
     bool m_TradeQuotesReady = false;
     bool m_SupplyShown = false;
     VillageSupply::Request m_ShownSupply;
+    bool m_CampSupplyShown = false;
+    CampSupply::Offer m_ShownCampSupply;
+    std::size_t m_CampSupplyRegionIndex = 0, m_CampSupplySelection = 0;
     std::array<VillageTrade::Quote, 6> m_TradeQuotes;
 };
