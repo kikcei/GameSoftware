@@ -12,6 +12,7 @@
 #include "CampTravel.h"
 #include "ExpeditionAtlas.h"
 #include "CampSupply.h"
+#include "SupplyGuide.h"
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -75,7 +76,9 @@ public:
         TravelVillage,
         OpenAtlas,
         CampBriefing,
-        CampSupplyDelivery
+        CampSupplyDelivery,
+        TrackCampSupply,
+        TrackVillageSupply
     };
 
     struct Option
@@ -116,6 +119,7 @@ public:
         double worldX = 0, worldY = 0;
         bool stageTwo = false;
         CampSupply::Offer campSupply;
+        SupplyGuide::Goal supplyGoal;
 
         Quests::Access QuestAccess() const
         {
@@ -639,6 +643,14 @@ public:
                                   : "마을 창고 정보를 확인할 수 없습니다.",
                               context.campSupply.Ready()});
             result.back().supply = context.campSupply.request;
+            const bool guiding =
+                context.supplyGoal.Matches(true, context.campSupply.request.village, record.region);
+            result.push_back(
+                {Action::TrackCampSupply, guiding ? "보급 길잡이 해제" : "부족 물자 확보 경로 추적",
+                 "현재 보급 요청에 맞춰 약초·정수 채집, 영약 제작과 이 신호대로의 복귀를 "
+                 "안내합니다. "
+                 "수요는 창고·배송에 따라 갱신됩니다. 자동 채집/거래는 없으며 U로 해제합니다.",
+                 guiding || (context.campSupply.settled && context.campSupply.request.unlocked)});
             return result;
         }
         if (m_Page == Page::Skills)
@@ -873,6 +885,14 @@ public:
                      request.Available() && shop && context.marketVillage == definition.region &&
                          request.quote.status == VillageTrade::Status::Ready});
                 result.front().supply = request;
+                const bool guiding = context.supplyGoal.Matches(false, definition.region);
+                result.push_back(
+                    {Action::TrackVillageSupply,
+                     guiding ? "보급 길잡이 해제" : "부족 물자 확보 경로 추적",
+                     "현재 요청의 재료·제작과 이 마을 우체국으로의 복귀를 안내합니다. "
+                     "수요는 계속 갱신되며 실제 납품은 직접 실행합니다. U로 해제합니다.",
+                     guiding || request.unlocked});
+                result.back().supply = request;
             }
             return result;
         }
@@ -973,6 +993,8 @@ public:
         case Action::TrackBoss:
         case Action::BasicDash:
         case Action::TrackRegion:
+        case Action::TrackCampSupply:
+        case Action::TrackVillageSupply:
         case Action::TravelCamp:
         case Action::TravelVillage:
         case Action::OpenAtlas:

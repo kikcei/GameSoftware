@@ -349,11 +349,20 @@ public:
         return "";
     }
 
+    struct MaterialCost
+    {
+        unsigned herbs, essence;
+    };
+
+    static MaterialCost RecipeMaterials(Recipe recipe)
+    {
+        return {recipe == Recipe::Tonic ? 2u : 3u, recipe == Recipe::SpiritFocus ? 2u : 1u};
+    }
+
     bool CanCraft(Recipe recipe) const
     {
-        const unsigned herbs = recipe == Recipe::Tonic ? 2 : 3;
-        const unsigned essence = recipe == Recipe::SpiritFocus ? 2 : 1;
-        if (Herbs() < herbs || Essence() < essence)
+        const auto cost = RecipeMaterials(recipe);
+        if (Herbs() < cost.herbs || Essence() < cost.essence)
         {
             return false;
         }
@@ -381,8 +390,9 @@ public:
         {
             return false;
         }
-        m_Materials[0] -= recipe == Recipe::Tonic ? 2 : 3;
-        m_Materials[1] -= recipe == Recipe::SpiritFocus ? 2 : 1;
+        const auto cost = RecipeMaterials(recipe);
+        m_Materials[0] -= cost.herbs;
+        m_Materials[1] -= cost.essence;
         switch (recipe)
         {
         case Recipe::QuestElixir:

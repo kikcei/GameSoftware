@@ -10,6 +10,7 @@
 #include "CombatPresentation.h"
 #include "WorldAtmosphere.h"
 #include "CampTravel.h"
+#include "SupplyGuide.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -124,6 +125,12 @@ class Prototype
     float victoryRemaining = 0;
     RegionMemories::Key trackedBossRegion{0, 0}, victoryRegion{0, 0};
     bool detailedAtmosphere = true;
+    SupplyGuide::Goal supplyGoal;
+    SupplyGuide::View supplyView;
+    SupplyGuide::Node supplyNode;
+    Key supplyScanCursor{0, 0};
+    bool supplyScanStarted = false;
+    Kind supplySearchKind = Ground;
 
     using QuestDestination = WorldServices::QuestDestination;
 
@@ -179,7 +186,7 @@ class Prototype
 
     WorldHud Hud() const
     {
-        WorldHudFrame frame{notice, fpsLabel, minimapSpans};
+        WorldHudFrame frame{notice, fpsLabel, minimapSpans, supplyView};
         frame.width = width;
         frame.height = height;
         frame.chunkX = chunkX;
@@ -1380,6 +1387,7 @@ class Prototype
         context.regions = &legacy.journey.Memories();
         context.activeRegion = legacy.journey.ActiveRegion();
         context.campSafe = CampSafe();
+        context.supplyGoal = supplyGoal;
         if (rpgMenu.Current() == RpgMenu::Page::Exploration)
         {
             context.worldX = WorldX();
@@ -1988,6 +1996,82 @@ class Prototype
         }
     }
 
+    void RefreshSupplyGuide()
+    {
+        auto view = SupplyGuide::Evaluate(Services(), supplyGoal);
+        if (!view.Gathering())
+        {
+            supplyNode = {};
+            supplyScanStarted = false;
+            supplyView = std::move(view);
+            return;
+        }
+        const Kind wanted = view.step == SupplyGuide::Step::Herb ? Flowers : Crystal;
+        if (wanted != supplySearchKind)
+        {
+            supplySearchKind = wanted;
+            supplyNode = {};
+            supplyScanStarted = false;
+        }
+        const auto readNode = [this, wanted](const Key& key, int index, const Tile& tile)
+        {
+            SupplyGuide::Node node;
+            if (tile.kind != wanted)
+            {
+                return node;
+            }
+            const LegacyState::Harvest harvested{key.first, key.second, index};
+            const bool collected = legacy.harvested.count(harvested) != 0;
+            if (!collected && legacy.harvested.size() >= 1000000)
+            {
+                return node;
+            }
+            node.remaining =
+                collected ? legacy.regrowth.Remaining(harvested, ResourceKind(wanted)) : 0;
+            node.ready = node.remaining <= 0;
+            if (node.ready && !legacy.regrowth.CanSchedule(harvested, ResourceKind(wanted)))
+            {
+                return node;
+            }
+            node.valid = true;
+            node.cx = key.first;
+            node.cy = key.second;
+            node.index = index;
+            node.x = static_cast<double>(key.first) * 16 + index % 16;
+            node.y = static_cast<double>(key.second) * 16 + index / 16;
+            const double dx = static_cast<double>(key.first - chunkX) * 16 + index % 16 - localX;
+            const double dy = static_cast<double>(key.second - chunkY) * 16 + index / 16 - localY;
+            node.distance = dx * dx + dy * dy;
+            return node;
+        };
+        if (supplyNode.valid)
+        {
+            const Key key{supplyNode.cx, supplyNode.cy};
+            const auto found = chunks.find(key);
+            supplyNode = found == chunks.end()
+                             ? SupplyGuide::Node{}
+                             : readNode(key, supplyNode.index, found->second[supplyNode.index]);
+        }
+        // One already-loaded chunk per draw: at most 256 tiles, with no terrain generation.
+        auto found = supplyScanStarted ? chunks.upper_bound(supplyScanCursor) : chunks.begin();
+        if (found == chunks.end())
+        {
+            found = chunks.begin();
+        }
+        if (found != chunks.end())
+        {
+            supplyScanCursor = found->first;
+            supplyScanStarted = true;
+            for (int index = 0; index < 256; ++index)
+            {
+                SupplyGuide::Consider(supplyNode,
+                                      readNode(found->first, index, found->second[index]));
+            }
+        }
+        SupplyGuide::AttachResource(view, supplyNode, Services());
+        supplyView = std::move(view);
+    }
+
     void SyncScene()
     {
         if (resetRegionScene)
@@ -2091,6 +2175,18 @@ class Prototype
         }
 
         RefreshResourceVisuals();
+        RefreshSupplyGuide();
+        if (supplyView.target)
+        {
+            const double x = supplyView.x - static_cast<double>(chunkX) * 16;
+            const double y = supplyView.y - static_cast<double>(chunkY) * 16;
+            if (OnScreen(x, y, 80))
+            {
+                const bool ready = !supplyView.Gathering() || supplyNode.ready;
+                PlaceRing("supply/goal", "effects", x, y, .65f,
+                          ready ? GameUi::Gold() : GameUi::Muted(), ready);
+            }
+        }
         PlaceSprite("player", "characters", localX, localY, {Ground, true});
         for (std::size_t i = 0; i < legacy.society.residents.size(); ++i)
         {
@@ -2976,6 +3072,49 @@ public:
         }
     }
 
+    void ClearSupplyGuide()
+    {
+        if (!supplyGoal.active)
+        {
+            return;
+        }
+        supplyGoal = {};
+        supplyView = {};
+        supplyNode = {};
+        supplyScanStarted = false;
+        rpgMenu.InvalidatePointer();
+        if (rpgMenu.Open())
+        {
+            rpgMenu.Notify("보급 길잡이를 해제했습니다.");
+        }
+        Notice("보급 길잡이를 해제했습니다. 기존 의뢰·토벌 추적은 유지됩니다.");
+    }
+
+    void ActivateSupplyGuide(const RpgMenu::Option& option, const RpgMenu::Context& context)
+    {
+        const bool camp = option.action == RpgMenu::Action::TrackCampSupply;
+        const auto region = camp ? context.campSupply.region : RegionMemories::Key{0, 0};
+        const int village = camp ? context.campSupply.request.village : option.supply.village;
+        if (supplyGoal.Matches(camp, village, region))
+        {
+            ClearSupplyGuide();
+            return;
+        }
+        const auto request =
+            VillageSupply::Current(legacy.economy, legacy.rpg, legacy.society, village);
+        if (!option.enabled || !request.unlocked || (camp && !context.campSupply.settled))
+        {
+            rpgMenu.Notify("정착과 연결 마을의 지역 의뢰·주민 협력을 먼저 확인하세요.");
+            return;
+        }
+        supplyGoal = {true, camp, village, region};
+        supplyNode = {};
+        supplyScanStarted = false;
+        rpgMenu.Notify("보급 길잡이를 켰습니다. 메뉴를 닫으면 채집·제작·납품 위치를 안내합니다. "
+                       "U로 해제합니다.");
+        Notice("보급 물자 확보 길잡이 · 현재 요청에 맞춰 갱신 · U 해제");
+    }
+
     void ActivateRpg()
     {
         if (!rpgMenu.Open() || width < 480 || height < 480)
@@ -2993,6 +3132,12 @@ public:
         if (option.action == RpgMenu::Action::OpenAtlas)
         {
             rpgMenu.ToggleAtlas(context);
+            return;
+        }
+        if (option.action == RpgMenu::Action::TrackCampSupply ||
+            option.action == RpgMenu::Action::TrackVillageSupply)
+        {
+            ActivateSupplyGuide(option, context);
             return;
         }
         if (!legacy.CanSave())

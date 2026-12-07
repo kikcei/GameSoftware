@@ -4,6 +4,7 @@
 #include "WorldServices.h"
 #include "VillageSupply.h"
 #include "WorldAtmosphere.h"
+#include "SupplyGuide.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -24,6 +25,7 @@ struct WorldHudFrame
     const std::string& notice;
     const std::string& fpsLabel;
     const std::vector<WorldMinimapSpan>& minimapSpans;
+    const SupplyGuide::View& supplyGuide;
     int width = 1280, height = 800;
     std::int64_t chunkX = 0, chunkY = 0;
     std::size_t loadedChunks = 0;
@@ -60,6 +62,10 @@ public:
         else if (boss)
         {
             DrawBossEncounter(r, *boss);
+        }
+        else if (supplyGuide.step != SupplyGuide::Step::None)
+        {
+            DrawSupplyGuide(r);
         }
         else if (trackedBoss >= 0 && services.BossTarget(trackedBoss).valid)
         {
@@ -288,6 +294,15 @@ private:
             GameUi::Ring(r, x + static_cast<float>(bx + .5) * scale,
                          y + 32 + static_cast<float>(by + .5) * scale, 7, GameUi::Gold(), 12);
         }
+        if (supplyGuide.target)
+        {
+            const double sx = supplyGuide.x - legacy.journey.OriginX();
+            const double sy = supplyGuide.y - legacy.journey.OriginY();
+            if (LevelOneMap::Contains(sx, sy))
+            {
+                marker(sx, sy, 4, GameUi::Gold());
+            }
+        }
         marker(services.CombatX(), services.CombatY(), 3, Color(1, .97f, .85f));
         if (RegionMemories::External(legacy.journey.ActiveRegion()))
         {
@@ -302,7 +317,10 @@ private:
         }
 
         const auto legend =
-            r.FitText(trackedBoss >= 0 ? "금색 토벌 / 보라 의뢰" : "보라 의뢰 / 청록 신호대", 148);
+            r.FitText(supplyGuide.step != SupplyGuide::Step::None ? "금색 물자 / 보라 의뢰"
+                      : trackedBoss >= 0                          ? "금색 토벌 / 보라 의뢰"
+                                                                  : "보라 의뢰 / 청록 신호대",
+                      148);
         r.Text(x - 10, y + 181, legend.c_str(), GameUi::Muted());
         GameUi::Text(r, x - 10, y + 199, "N 접기  ·  M 마을 경로", GameUi::Gold(), 158, .8f);
     }
@@ -383,6 +401,38 @@ private:
                  std::to_string(legacy.society.migrations),
              Muted(), w - 32, .85f);
         Text(r, x + 16, y + 290, "M 접기 · L 보급/의뢰 · 보라: 목적지", Gold(), w - 32, .8f);
+    }
+
+    void DrawSupplyGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showDiagnostics || (showJournal && width < 850) ||
+            width < 480 || height < 480)
+        {
+            return;
+        }
+        const bool compact = height < 620 || width < 580;
+        const float w = (std::min)(304.f, width - 240.f), x = 20, y = 194;
+        const auto glyph = supplyGuide.step == SupplyGuide::Step::Herb      ? Glyph::Herb
+                           : supplyGuide.step == SupplyGuide::Step::Essence ? Glyph::Crystal
+                           : supplyGuide.step == SupplyGuide::Step::Craft   ? Glyph::Flask
+                           : supplyGuide.step == SupplyGuide::Step::Secured ? Glyph::Check
+                                                                            : Glyph::Compass;
+        Panel(r, x, y, w, compact ? 88.f : 124.f, Gold());
+        Icon(r, glyph, x + 18, y + 18, 10, Gold());
+        Text(r, x + 35, y + 24, supplyGuide.title, Paper(), w - 48, .9f);
+        if (!compact)
+        {
+            const float progress =
+                supplyGuide.required ? static_cast<float>(supplyGuide.owned) / supplyGuide.required
+                : supplyGuide.step == SupplyGuide::Step::Secured ? 1.f
+                                                                 : 0.f;
+            Bar(r, x + 18, y + 45, w - 36, 5, progress, Sage());
+        }
+        Text(r, x + 14, y + (compact ? 46.f : 74.f), supplyGuide.task, Paper(), w - 28, .85f);
+        Text(r, x + 14, y + (compact ? 66.f : 98.f), supplyGuide.direction, Muted(), w - 28, .8f);
+        Text(r, x + 14, y + (compact ? 82.f : 118.f), "수요는 계속 갱신 · U 해제", Gold(), w - 28,
+             .75f);
     }
 
     void DrawFarmingGuide(Renderer& r) const
@@ -772,7 +822,7 @@ private:
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
                 "C 연금술 제작   /   B 마을 교역소",
                 "J 주민 정보   /   M 마을 경로   /   N 미니맵",
-                "R 마을 귀환   /   Q 사거리   /   1·2·3 감정",
+                "R 귀환 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
                 "마우스: 선택 행 재클릭 실행 / 휠 스크롤 / 우클릭 취소",
                 "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·저장 종료",

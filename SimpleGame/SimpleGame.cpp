@@ -351,6 +351,11 @@ namespace
             {
                 return;
             }
+            if (key == GLFW_KEY_U)
+            {
+                world.ClearSupplyGuide();
+                return;
+            }
 
             if (world.RpgOpen())
             {
