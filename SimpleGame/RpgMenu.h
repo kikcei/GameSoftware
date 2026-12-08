@@ -13,6 +13,7 @@
 #include "ExpeditionAtlas.h"
 #include "CampSupply.h"
 #include "SupplyGuide.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -78,7 +79,8 @@ public:
         CampBriefing,
         CampSupplyDelivery,
         TrackCampSupply,
-        TrackVillageSupply
+        TrackVillageSupply,
+        TrackResident
     };
 
     struct Option
@@ -91,6 +93,7 @@ public:
         VillageTrade::Quote tradeQuote;
         VillageSupply::Request supply;
         int bossArena = -1;
+        int residentId = -1;
     };
 
     struct Context
@@ -120,6 +123,7 @@ public:
         bool stageTwo = false;
         CampSupply::Offer campSupply;
         SupplyGuide::Goal supplyGoal;
+        int trackedResident = -1;
 
         Quests::Access QuestAccess() const
         {
@@ -165,6 +169,7 @@ public:
         Action action = Action::Accept;
         unsigned tradeOffer = 0;
         int bossArena = -1;
+        int residentId = -1;
         std::string questId;
         RegionMemories::Key region{0, 0};
     };
@@ -235,7 +240,8 @@ public:
         }
         const auto& option = options[hit.index];
         return hit.action == option.action && hit.questId == option.questId &&
-               hit.tradeOffer == option.tradeOffer && hit.bossArena == option.bossArena;
+               hit.tradeOffer == option.tradeOffer && hit.bossArena == option.bossArena &&
+               hit.residentId == option.residentId;
     }
 
     void PickAtlas(const RegionMemories::Key& region, const Context& context)
@@ -548,6 +554,31 @@ public:
                    : CampSupply::Offer{};
     }
 
+    void AppendResidentOption(std::vector<Option>& options, unsigned id, const RpgProgress& rpg,
+                              const Context& context) const
+    {
+        const auto* resident = context.society ? context.society->FindResident(id) : nullptr;
+        if (!resident)
+        {
+            return;
+        }
+        const bool tracked = context.trackedResident == static_cast<int>(id);
+        std::string detail = context.society->RoutineDescription(*resident);
+        if (context.relations)
+        {
+            const int score = context.relations->Score(*resident, rpg);
+            detail += " 현재 관계: " + std::string(NpcRelationships::Label(score)) + " " +
+                      std::to_string(score) + ". ";
+        }
+        detail += "메뉴를 닫으면 실제 이동 위치를 안내합니다. 가까이 다가가 E로 대화하세요. "
+                  "Backspace로 인물 안내를 해제합니다. 대화·중재·보고는 직접 실행합니다.";
+        options.push_back({Action::TrackResident,
+                           VillageSociety::ResidentName(*resident) +
+                               (tracked ? " · 인물 길잡이 해제" : " · 위치 추적"),
+                           detail, true});
+        options.back().residentId = static_cast<int>(id);
+    }
+
     std::vector<Option> Options(const RpgProgress& rpg, int level, const Context& context) const
     {
         using Recipe = RpgProgress::Recipe;
@@ -803,6 +834,13 @@ public:
                          speakerInRange && canReconcile, true});
                 }
             }
+            AppendResidentOption(result, resident.id, rpg, context);
+            if (const auto* story = WorldStories::ForResident(resident.id))
+            {
+                AppendResidentOption(result,
+                                     resident.id == story->giver ? story->partner : story->giver,
+                                     rpg, context);
+            }
             return result;
         }
         if (m_Page == Page::Shop)
@@ -893,6 +931,33 @@ public:
                      "수요는 계속 갱신되며 실제 납품은 직접 실행합니다. U로 해제합니다.",
                      guiding || request.unlocked});
                 result.back().supply = request;
+            }
+            const auto* story = WorldStories::At(definition.region);
+            if (story)
+            {
+                AppendResidentOption(result, story->giver, rpg, context);
+                AppendResidentOption(result, story->partner, rpg, context);
+            }
+            else
+            {
+                std::vector<unsigned> contacts;
+                if (definition.contact == Quests::Contact::Erin)
+                {
+                    contacts.push_back(RpgProgress::GiverId);
+                }
+                for (const auto& objective : definition.objectives)
+                {
+                    if (objective.kind == Quests::Goal::NamedTalk &&
+                        std::find(contacts.begin(), contacts.end(), objective.subject) ==
+                            contacts.end())
+                    {
+                        contacts.push_back(objective.subject);
+                    }
+                }
+                for (const auto id : contacts)
+                {
+                    AppendResidentOption(result, id, rpg, context);
+                }
             }
             return result;
         }
@@ -995,6 +1060,7 @@ public:
         case Action::TrackRegion:
         case Action::TrackCampSupply:
         case Action::TrackVillageSupply:
+        case Action::TrackResident:
         case Action::TravelCamp:
         case Action::TravelVillage:
         case Action::OpenAtlas:
@@ -1213,6 +1279,7 @@ public:
                 hit.questId = item.questId;
                 hit.tradeOffer = item.tradeOffer;
                 hit.bossArena = item.bossArena;
+                hit.residentId = item.residentId;
             }
             if (i == selected)
             {

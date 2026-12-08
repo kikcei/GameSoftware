@@ -5,6 +5,7 @@
 #include "VillageSupply.h"
 #include "WorldAtmosphere.h"
 #include "SupplyGuide.h"
+#include "NpcGuide.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -26,6 +27,7 @@ struct WorldHudFrame
     const std::string& fpsLabel;
     const std::vector<WorldMinimapSpan>& minimapSpans;
     const SupplyGuide::View& supplyGuide;
+    const NpcGuide::View& npcGuide;
     int width = 1280, height = 800;
     std::int64_t chunkX = 0, chunkY = 0;
     std::size_t loadedChunks = 0;
@@ -62,6 +64,10 @@ public:
         else if (boss)
         {
             DrawBossEncounter(r, *boss);
+        }
+        else if (npcGuide.active)
+        {
+            DrawNpcGuide(r);
         }
         else if (supplyGuide.step != SupplyGuide::Step::None)
         {
@@ -294,7 +300,16 @@ private:
             GameUi::Ring(r, x + static_cast<float>(bx + .5) * scale,
                          y + 32 + static_cast<float>(by + .5) * scale, 7, GameUi::Gold(), 12);
         }
-        if (supplyGuide.target)
+        if (npcGuide.target)
+        {
+            const double nx = npcGuide.x - legacy.journey.OriginX();
+            const double ny = npcGuide.y - legacy.journey.OriginY();
+            if (LevelOneMap::Contains(nx, ny))
+            {
+                marker(nx, ny, 5, GameUi::Sage());
+            }
+        }
+        else if (supplyGuide.target)
         {
             const double sx = supplyGuide.x - legacy.journey.OriginX();
             const double sy = supplyGuide.y - legacy.journey.OriginY();
@@ -317,9 +332,10 @@ private:
         }
 
         const auto legend =
-            r.FitText(supplyGuide.step != SupplyGuide::Step::None ? "금색 물자 / 보라 의뢰"
-                      : trackedBoss >= 0                          ? "금색 토벌 / 보라 의뢰"
-                                                                  : "보라 의뢰 / 청록 신호대",
+            r.FitText(npcGuide.active                               ? "연녹 인물 / 보라 의뢰"
+                      : supplyGuide.step != SupplyGuide::Step::None ? "금색 물자 / 보라 의뢰"
+                      : trackedBoss >= 0                            ? "금색 토벌 / 보라 의뢰"
+                                                                    : "보라 의뢰 / 청록 신호대",
                       148);
         r.Text(x - 10, y + 181, legend.c_str(), GameUi::Muted());
         GameUi::Text(r, x - 10, y + 199, "N 접기  ·  M 마을 경로", GameUi::Gold(), 158, .8f);
@@ -432,6 +448,41 @@ private:
         Text(r, x + 14, y + (compact ? 46.f : 74.f), supplyGuide.task, Paper(), w - 28, .85f);
         Text(r, x + 14, y + (compact ? 66.f : 98.f), supplyGuide.direction, Muted(), w - 28, .8f);
         Text(r, x + 14, y + (compact ? 82.f : 118.f), "수요는 계속 갱신 · U 해제", Gold(), w - 28,
+             .75f);
+    }
+
+    void DrawNpcGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showDiagnostics || (showJournal && width < 850) ||
+            width < 480 || height < 480)
+        {
+            return;
+        }
+        const bool compact = height < 620 || width < 580;
+        const float x = 20, y = 194, w = (std::min)(304.f, width - 240.f);
+        Panel(r, x, y, w, compact ? 88.f : 124.f, Sage());
+        const float cx = x + 24, cy = y + 25;
+        Ring(r, cx, cy, 13, Sage(), 12);
+        const double dx = npcGuide.x - services.WorldX(), dy = npcGuide.y - services.WorldY();
+        const double sx = dx - dy, sy = (dx + dy) * .5;
+        const double length = std::hypot(sx, sy);
+        if (length > .01)
+        {
+            r.Line({cx, cy},
+                   {cx + static_cast<float>(sx / length) * 11,
+                    cy + static_cast<float>(sy / length) * 11},
+                   2, Sage());
+        }
+        else
+        {
+            Icon(r, Glyph::Talk, cx, cy, 9, Sage());
+        }
+        Text(r, x + 44, y + 24, npcGuide.title, Paper(), w - 58, .9f);
+        Text(r, x + 14, y + (compact ? 46.f : 55.f), npcGuide.activity, Muted(), w - 28, .8f);
+        Text(r, x + 14, y + (compact ? 66.f : 82.f), npcGuide.direction,
+             npcGuide.near ? Gold() : Paper(), w - 28, .8f);
+        Text(r, x + 14, y + (compact ? 82.f : 113.f), "Backspace 인물 안내 해제", Sage(), w - 28,
              .75f);
     }
 
@@ -699,9 +750,11 @@ private:
         if (hint.empty())
         {
             const int rune = services.NearRuinsRune();
-            hint = rune >= 0 ? (legacy.rpg.Journal().RuinsAttuned(static_cast<unsigned>(rune))
-                                    ? "이 문양에는 복원의 불씨가 남아 있습니다."
-                                    : "E  연금원의 문양 확인·안정화  /  L 복원 의뢰")
+            hint = npcGuide.near && !services.NearPortal()
+                       ? "E  " + npcGuide.title + "와 대화 · 추적 인물 우선"
+                   : rune >= 0 ? (legacy.rpg.Journal().RuinsAttuned(static_cast<unsigned>(rune))
+                                      ? "이 문양에는 복원의 불씨가 남아 있습니다."
+                                      : "E  연금원의 문양 확인·안정화  /  L 복원 의뢰")
                    : services.NearPortal()
                        ? (legacy.journey.StageTwo() ? "E  마을로 귀환"
                                                     : "E  봉인된 연금원으로 · 권장 Lv.6~10")
@@ -821,7 +874,7 @@ private:
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
                 "C 연금술 제작   /   B 마을 교역소",
-                "J 주민 정보   /   M 마을 경로   /   N 미니맵",
+                "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
                 "R 귀환 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
                 "마우스: 선택 행 재클릭 실행 / 휠 스크롤 / 우클릭 취소",

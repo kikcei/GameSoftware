@@ -356,6 +356,11 @@ namespace
                 world.ClearSupplyGuide();
                 return;
             }
+            if (key == GLFW_KEY_BACKSPACE)
+            {
+                world.ClearNpcGuide();
+                return;
+            }
 
             if (world.RpgOpen())
             {

@@ -11,6 +11,7 @@
 #include "WorldAtmosphere.h"
 #include "CampTravel.h"
 #include "SupplyGuide.h"
+#include "NpcGuide.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -127,6 +128,8 @@ class Prototype
     bool detailedAtmosphere = true;
     SupplyGuide::Goal supplyGoal;
     SupplyGuide::View supplyView;
+    int trackedResident = -1;
+    NpcGuide::View npcView;
     SupplyGuide::Node supplyNode;
     Key supplyScanCursor{0, 0};
     bool supplyScanStarted = false;
@@ -186,7 +189,7 @@ class Prototype
 
     WorldHud Hud() const
     {
-        WorldHudFrame frame{notice, fpsLabel, minimapSpans, supplyView};
+        WorldHudFrame frame{notice, fpsLabel, minimapSpans, supplyView, npcView};
         frame.width = width;
         frame.height = height;
         frame.chunkX = chunkX;
@@ -1388,6 +1391,7 @@ class Prototype
         context.activeRegion = legacy.journey.ActiveRegion();
         context.campSafe = CampSafe();
         context.supplyGoal = supplyGoal;
+        context.trackedResident = trackedResident;
         if (rpgMenu.Current() == RpgMenu::Page::Exploration)
         {
             context.worldX = WorldX();
@@ -2176,7 +2180,17 @@ class Prototype
 
         RefreshResourceVisuals();
         RefreshSupplyGuide();
-        if (supplyView.target)
+        npcView = NpcGuide::Evaluate(Services(), trackedResident);
+        if (npcView.target)
+        {
+            const double x = npcView.x - static_cast<double>(chunkX) * 16;
+            const double y = npcView.y - static_cast<double>(chunkY) * 16;
+            if (OnScreen(x, y, 80))
+            {
+                PlaceRing("npc/goal", "effects", x, y, .7f, GameUi::Sage(), true);
+            }
+        }
+        if (supplyView.target && !npcView.active)
         {
             const double x = supplyView.x - static_cast<double>(chunkX) * 16;
             const double y = supplyView.y - static_cast<double>(chunkY) * 16;
@@ -3107,12 +3121,53 @@ public:
             rpgMenu.Notify("정착과 연결 마을의 지역 의뢰·주민 협력을 먼저 확인하세요.");
             return;
         }
+        trackedResident = -1;
+        npcView = {};
         supplyGoal = {true, camp, village, region};
         supplyNode = {};
         supplyScanStarted = false;
         rpgMenu.Notify("보급 길잡이를 켰습니다. 메뉴를 닫으면 채집·제작·납품 위치를 안내합니다. "
                        "U로 해제합니다.");
         Notice("보급 물자 확보 길잡이 · 현재 요청에 맞춰 갱신 · U 해제");
+    }
+
+    void ClearNpcGuide()
+    {
+        if (trackedResident < 0)
+        {
+            return;
+        }
+        trackedResident = -1;
+        npcView = {};
+        rpgMenu.InvalidatePointer();
+        if (rpgMenu.Open())
+        {
+            rpgMenu.Notify("인물 길잡이를 해제했습니다. 기존 보급·토벌·의뢰 추적은 유지됩니다.");
+        }
+        Notice("인물 길잡이를 해제했습니다.");
+    }
+
+    void ActivateNpcGuide(const RpgMenu::Option& option)
+    {
+        if (option.residentId == trackedResident)
+        {
+            ClearNpcGuide();
+            return;
+        }
+        const auto* resident =
+            option.residentId >= 0
+                ? legacy.society.FindResident(static_cast<unsigned>(option.residentId))
+                : nullptr;
+        if (!resident || !option.enabled)
+        {
+            rpgMenu.Notify("주민 정보를 찾을 수 없습니다. 의뢰나 대화를 다시 열어 주세요.");
+            return;
+        }
+        trackedResident = option.residentId;
+        npcView = NpcGuide::Evaluate(Services(), trackedResident);
+        rpgMenu.Notify("인물 길잡이를 켰습니다. Esc로 메뉴를 닫고 표식을 따라가세요. "
+                       "Backspace로 해제합니다. 다른 추적은 유지됩니다.");
+        Notice(VillageSociety::ResidentName(*resident) + " · 현재 위치 추적 · Backspace 해제");
     }
 
     void ActivateRpg()
@@ -3132,6 +3187,11 @@ public:
         if (option.action == RpgMenu::Action::OpenAtlas)
         {
             rpgMenu.ToggleAtlas(context);
+            return;
+        }
+        if (option.action == RpgMenu::Action::TrackResident)
+        {
+            ActivateNpcGuide(option);
             return;
         }
         if (option.action == RpgMenu::Action::TrackCampSupply ||
@@ -3694,6 +3754,25 @@ public:
         rpgMenu.Notify(message);
     }
 
+    bool OpenResidentDialogue(unsigned id)
+    {
+        const auto* resident = legacy.society.FindResident(id);
+        if (legacy.journey.StageTwo() || !resident ||
+            std::hypot(resident->position.x - WorldX(), resident->position.y - WorldY()) >= 2.4)
+        {
+            return false;
+        }
+        selectedResident = static_cast<int>(resident - legacy.society.residents.data());
+        ToggleRpg(RpgMenu::Page::Dialogue);
+        dialogueResident = resident->id;
+        legacy.society.HoldDialogue(resident->id);
+        if (legacy.CanSave() && ObserveRelationship(*resident))
+        {
+            Save();
+        }
+        return true;
+    }
+
     void Interact()
     {
         if (NearPortal())
@@ -3743,6 +3822,10 @@ public:
                     : "E: 입구 포털에서 귀환 / 수비대장 자리에서 봉인 해제. R: 마을 귀환.");
             return;
         }
+        if (trackedResident >= 0 && OpenResidentDialogue(static_cast<unsigned>(trackedResident)))
+        {
+            return;
+        }
         if (NearCamp())
         {
             ToggleRpg(RpgMenu::Page::Exploration);
@@ -3779,15 +3862,7 @@ public:
         }
         if (citizen >= 0)
         {
-            selectedResident = citizen;
-            const auto& resident = legacy.society.residents[citizen];
-            ToggleRpg(RpgMenu::Page::Dialogue);
-            dialogueResident = resident.id;
-            legacy.society.HoldDialogue(resident.id);
-            if (legacy.CanSave() && ObserveRelationship(resident))
-            {
-                Save();
-            }
+            OpenResidentDialogue(legacy.society.residents[citizen].id);
             return;
         }
         const int village = VillageSociety::At(WorldX(), WorldY());
