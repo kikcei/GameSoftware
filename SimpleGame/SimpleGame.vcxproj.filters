@@ -47,6 +47,8 @@
     <ClInclude Include="CampSupply.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SupplyGuide.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="NpcGuide.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="LivingWorld.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldScenery.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="CombatPresentation.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SaveWriter.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="HuntingJourney.h"><Filter>헤더 파일</Filter></ClInclude>

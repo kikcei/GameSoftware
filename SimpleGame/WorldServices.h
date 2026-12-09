@@ -382,7 +382,8 @@ public:
         }
         for (const auto& enemy : legacy.combat.enemies)
         {
-            if (enemy.health > 0 && (!enemy.boss || legacy.combat.bossAwakened) &&
+            if (enemy.health > 0 &&
+                (!enemy.boss || enemy.worldBoss || legacy.combat.bossAwakened) &&
                 std::hypot(enemy.x - CombatX(), enemy.y - CombatY()) <= 6)
             {
                 return false;

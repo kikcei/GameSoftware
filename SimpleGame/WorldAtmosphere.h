@@ -2,6 +2,7 @@
 
 #include "GameUi.h"
 #include "WorldEnvironment.h"
+#include "WorldScenery.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -84,6 +85,7 @@ namespace WorldAtmosphere
         }
         const float w = static_cast<float>(width), h = static_cast<float>(height);
         const float focus = combatFocus ? .35f : 1.f;
+        WorldScenery::Sky(r, view, width, height, focus);
         const double time = std::fmod(view.elapsed, 1024.0);
         if (view.indoor)
         {

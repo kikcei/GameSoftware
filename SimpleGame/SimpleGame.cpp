@@ -361,6 +361,15 @@ namespace
                 world.ClearNpcGuide();
                 return;
             }
+            if (key == GLFW_KEY_Y)
+            {
+                world.ToggleLivingWorld();
+                return;
+            }
+            if (world.LivingWorldOpen())
+            {
+                return;
+            }
 
             if (world.RpgOpen())
             {

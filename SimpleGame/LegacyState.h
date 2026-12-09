@@ -26,6 +26,7 @@
 #include "NpcRelationships.h"
 #include "VillageEconomy.h"
 #include "ResourceRegrowth.h"
+#include "LivingWorld.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -36,7 +37,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 22;
+    static constexpr int CurrentVersion = 23;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -113,6 +114,7 @@ public:
     NpcRelationships relationships;
     VillageSociety society;
     VillageEconomy economy;
+    LivingWorld livingWorld;
     std::map<std::string, Models::Appearance> appearances;
 
     ~LegacyState()
@@ -197,6 +199,7 @@ public:
         NpcRelationships loadedRelationships;
         VillageSociety loadedSociety;
         VillageEconomy loadedEconomy;
+        LivingWorld loadedLivingWorld;
         std::map<std::string, Models::Appearance> loadedAppearances;
         std::string magic;
         unsigned seed = 0;
@@ -313,6 +316,11 @@ public:
             loadedEconomy.Initialize();
         }
 
+        if (ok && version >= 23)
+        {
+            ok = loadedLivingWorld.Read(in);
+        }
+
         if (ok && version >= 4)
         {
             std::string marker;
@@ -373,6 +381,7 @@ public:
         journey.Initialize(combat.seed);
         society = std::move(loadedSociety);
         economy = std::move(loadedEconomy);
+        livingWorld = std::move(loadedLivingWorld);
         appearances = std::move(loadedAppearances);
         if (version < 5)
         {
@@ -406,6 +415,7 @@ private:
         PlayerSkills skills;
         VillageSociety society;
         VillageEconomy economy;
+        LivingWorld livingWorld;
         NpcRelationships relationships;
         std::map<std::string, Models::Appearance> appearances;
 
@@ -413,8 +423,8 @@ private:
             : player(state.player), mood(state.mood), harvested(state.harvested),
               regrowth(state.regrowth.SnapshotForSave()), combat(state.combat),
               journey(state.journey.SnapshotForSave()), rpg(state.rpg), skills(state.skills),
-              society(state.society), economy(state.economy), relationships(state.relationships),
-              appearances(state.appearances)
+              society(state.society), economy(state.economy), livingWorld(state.livingWorld),
+              relationships(state.relationships), appearances(state.appearances)
         {
         }
 
@@ -437,6 +447,7 @@ private:
             society.Write(out);
             relationships.Write(out);
             economy.Write(out);
+            livingWorld.Write(out);
             out << "APPEARANCES_V1 " << appearances.size() << '\n';
             for (const auto& pair : appearances)
             {

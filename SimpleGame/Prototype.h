@@ -12,6 +12,7 @@
 #include "CampTravel.h"
 #include "SupplyGuide.h"
 #include "NpcGuide.h"
+#include "WorldScenery.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -73,6 +74,7 @@ class Prototype
         bool player;
         int enemy = -1;
         int resident = -1;
+        int hunter = -1;
     };
 
     SceneGraph scene;
@@ -107,6 +109,9 @@ class Prototype
     std::shared_ptr<const Monitoring::Labels> monitoringLabels;
     bool showVillageMap = false, showMinimap = true;
     bool showHelp = false, showDiagnostics = false;
+    bool showLivingWorld = false;
+    WorldAtmosphere::View frameEnvironment;
+    unsigned sceneryBudget = 0;
     LevelOneMap farmingMap;
 
     using MinimapSpan = WorldMinimapSpan;
@@ -200,6 +205,7 @@ class Prototype
         frame.showHelp = showHelp;
         frame.showDiagnostics = showDiagnostics;
         frame.showJournal = showJournal;
+        frame.showLivingWorld = showLivingWorld;
         frame.menuOpen = rpgMenu.Open();
         frame.selectedResident = selectedResident;
         frame.noticeTimer = noticeTimer;
@@ -208,13 +214,15 @@ class Prototype
         frame.victoryCount = victoryCount;
         frame.victoryRemaining =
             victoryRegion == legacy.journey.ActiveRegion() ? victoryRemaining : 0;
-        frame.atmosphere = Atmosphere();
+        frame.atmosphere = frameEnvironment;
         frame.detailedAtmosphere = detailedAtmosphere;
         return {Services(), frame};
     }
 
     void RefreshCombatRegion()
     {
+        legacy.livingWorld.Capture(legacy.combat, legacy.journey.ActiveRegion(),
+                                   legacy.regrowth.Elapsed());
         if (legacy.journey.Select(legacy.combat, chunkX, chunkY))
         {
             UpdateBossGuide();
@@ -517,7 +525,8 @@ class Prototype
         }
         for (const auto& enemy : legacy.combat.enemies)
         {
-            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened) ||
+            if (enemy.health <= 0 ||
+                (enemy.boss && !enemy.worldBoss && !legacy.combat.bossAwakened) ||
                 (legacy.journey.StageTwo() && enemy.bossArena == 2 &&
                  !legacy.combat.FinalSealOpen()))
             {
@@ -949,6 +958,15 @@ class Prototype
             {
                 Diamond(r, p, 48 * scale + .35f, 24 * scale + .2f, c);
             }
+            if (detailedAtmosphere && !legacy.journey.StageTwo() && !tile.road && !tile.plaza &&
+                !tile.market && !tile.bossClearing && tile.kind == Ground)
+            {
+                const auto wx = chunkX * 16 + static_cast<std::int64_t>(pose.x) + i % 16;
+                const auto wy = chunkY * 16 + static_cast<std::int64_t>(pose.y) + i / 16;
+                const auto hash = Mix(static_cast<std::uint64_t>(wx) * 0x9e3779b97f4a7c15ULL ^
+                                      static_cast<std::uint64_t>(wy) * 0xbf58476d1ce4e5b9ULL);
+                WorldScenery::Ground(r, p, scale, hash, frameEnvironment, sceneryBudget);
+            }
             if (grid)
             {
                 r.Line({p.x - 48 * scale, p.y}, {p.x, p.y - 24 * scale}, 1,
@@ -993,9 +1011,34 @@ class Prototype
         if (o.kind != Flowers)
         {
             const float shadow = o.kind == House || o.kind == Shop ? 42 : 19;
-            r.Ellipse(x + 4 * s, y + 3 * s, shadow * s, 8 * s, Color(.025f, .04f, .05f, .38f));
+            if (detailedAtmosphere)
+            {
+                const float tall = o.kind == Tree                      ? 85.f
+                                   : o.kind == House || o.kind == Shop ? 70.f
+                                                                       : 42.f;
+                WorldScenery::Shadow(r, p, s, tall, frameEnvironment);
+            }
+            else
+            {
+                r.Ellipse(x + 4 * s, y + 3 * s, shadow * s, 8 * s, Color(.025f, .04f, .05f, .38f));
+            }
         }
 
+        if (actor.model && o.kind == Tree)
+        {
+            const auto seed = Mix(
+                static_cast<std::uint64_t>(chunkX * 16 + static_cast<std::int64_t>(transform.x)) ^
+                static_cast<std::uint64_t>(chunkY * 16 + static_cast<std::int64_t>(transform.y)) *
+                    0x9e3779b97f4a7c15ULL);
+            actor.model->autoLocomotion = false;
+            actor.model->heading =
+                static_cast<float>(seed % 628) * .01f +
+                (detailedAtmosphere
+                     ? static_cast<float>(std::sin(
+                           std::fmod(frameEnvironment.elapsed, 2048.0) * 1.7 + seed % 317)) *
+                           .012f
+                     : 0);
+        }
         if (actor.model &&
             r.ModelSystem().Queue(
                 *actor.model,
@@ -1068,10 +1111,12 @@ class Prototype
                    barWidth * (std::max)(0.f, (std::min)(1.f, hp)), 3 * s,
                    enemy.boss ? Color(.90f, .30f, .21f) : Color(.70f, .40f, .59f));
         }
-        else if (o.player || o.resident >= 0)
+        else if (o.player || o.resident >= 0 || o.hunter >= 0)
         {
             const bool citizen = o.resident >= 0;
-            int mood = citizen ? legacy.society.residents[o.resident].personality : legacy.mood;
+            int mood = citizen         ? legacy.society.residents[o.resident].personality
+                       : o.hunter >= 0 ? o.hunter % 3
+                                       : legacy.mood;
             Color feeling = mood == 1
                                 ? Color(.62f, .51f, .83f)
                                 : (mood == 2 ? Color(.96f, .72f, .35f) : Color(.65f, .94f, .78f));
@@ -1102,13 +1147,23 @@ class Prototype
         else if (o.kind == Tree)
         {
             r.Rect(x - 4 * s, y - 33 * s, 8 * s, 33 * s, Color(.24f, .20f, .17f));
+            const auto windSeed = Mix(
+                static_cast<std::uint64_t>(chunkX * 16 + static_cast<std::int64_t>(transform.x)) ^
+                static_cast<std::uint64_t>(chunkY * 16 + static_cast<std::int64_t>(transform.y)) *
+                    0x9e3779b97f4a7c15ULL);
+            const float sway =
+                detailedAtmosphere
+                    ? static_cast<float>(std::sin(
+                          std::fmod(frameEnvironment.elapsed, 2048.0) * 1.7 + windSeed % 317)) *
+                          1.8f * s
+                    : 0;
 
             for (int k = 0; k < 3; ++k)
             {
                 float base = y - (15 + k * 19) * s, half = (28 - k * 6) * s;
-                r.Triangle({x, base - 43 * s}, {x - half, base}, {x + half, base},
+                r.Triangle({x + sway, base - 43 * s}, {x - half, base}, {x + half, base},
                            Color(.12f + k * .016f, .24f + k * .02f, .22f + k * .02f));
-                r.Triangle({x, base - 43 * s}, {x, base}, {x + half, base},
+                r.Triangle({x + sway, base - 43 * s}, {x, base}, {x + half, base},
                            Color(.09f, .18f + k * .016f, .19f));
             }
         }
@@ -1579,6 +1634,8 @@ class Prototype
 
     void RecordCombatChanges(const CombatObservation& before)
     {
+        legacy.livingWorld.Capture(legacy.combat, legacy.journey.ActiveRegion(),
+                                   legacy.regrowth.Elapsed());
         legacy.journey.RememberCombat(legacy.combat);
         for (const auto& enemy : legacy.combat.TakeVisualDefeats())
         {
@@ -1680,9 +1737,19 @@ class Prototype
                      SpriteAppearance appearance)
     {
         Actor& actor = Place(name, parent, x, y, ActorLayer::Object);
+        if (appearance.kind == Tree)
+        {
+            std::uint64_t seed = 2166136261u;
+            for (const unsigned char byte : name)
+            {
+                seed = (seed ^ byte) * 16777619u;
+            }
+            actor.transform.scale = .9 + (seed % 24) * .01;
+        }
         if (modelAssets && modelAssets->Ready())
         {
-            const bool character = appearance.player || appearance.resident >= 0;
+            const bool character =
+                appearance.player || appearance.resident >= 0 || appearance.hunter >= 0;
             const std::string& identity = name;
             if (character)
             {
@@ -1715,7 +1782,9 @@ class Prototype
                     const auto& enemy = legacy.combat.enemies[appearance.enemy];
                     role = legacy.journey.StageTwo() ? (enemy.boss ? "stage2_boss" : "stage2_mob")
                                                      : (enemy.boss ? "boss" : "mob");
-                    variant = enemy.boss ? static_cast<unsigned>(enemy.bossArena) : enemy.id;
+                    variant = enemy.worldBoss ? static_cast<unsigned>(enemy.worldBoss)
+                              : enemy.boss    ? static_cast<unsigned>(enemy.bossArena)
+                                              : enemy.id;
                 }
                 else
                 {
@@ -2202,6 +2271,65 @@ class Prototype
             }
         }
         PlaceSprite("player", "characters", localX, localY, {Ground, true});
+        for (unsigned i = 0; i < legacy.livingWorld.patrols.size(); ++i)
+        {
+            const auto patrol = legacy.livingWorld.patrols[i];
+            if (!patrol.active || patrol.health <= 0 || legacy.journey.StageTwo() ||
+                !legacy.livingWorld.PatrolsIn(legacy.journey.ActiveRegion()))
+            {
+                continue;
+            }
+            const double x = patrol.x + CombatOffsetX(), y = patrol.y + CombatOffsetY();
+            if (!OnScreen(x, y, 160))
+            {
+                continue;
+            }
+            const std::string name = "world/patrol/" + std::to_string(patrol.village);
+            PlaceSprite(name, "residents", x, y,
+                        {Ground, false, -1, -1, static_cast<int>(patrol.village)});
+            if (auto* actor = scene.Find(name))
+            {
+                if (actor->model)
+                {
+                    actor->model->combatant = true;
+                    actor->model->actionClip = patrol.cooldown > .65f ? "Attack_Slash" : "";
+                    actor->model->actionLoop = false;
+                    actor->model->actionTime = (std::max)(0.f, 1.2f - patrol.cooldown);
+                }
+            }
+            const auto hunter = legacy.livingWorld.hunters[patrol.village];
+            auto& badge = Place(name + "/badge", "residents", x, y, ActorLayer::Object);
+            badge.onDraw = [this, patrol, hunter](Renderer& r, const Actor& object)
+            {
+                const auto& pose = object.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                const float scale = zoom;
+                r.WorldOverlay(
+                    [p, scale, patrol, hunter](Renderer& overlay)
+                    {
+                        const auto color = patrol.returning ? GameUi::Gold() : GameUi::Sage();
+                        GameUi::Bar(overlay, p.x - 22 * scale, p.y - 62 * scale, 44 * scale,
+                                    3 * scale, patrol.health / hunter.MaxHealth(), color);
+                        GameUi::Text(overlay, p.x - 50 * scale, p.y - 72 * scale,
+                                     std::string(patrol.returning ? "철수 " : "순찰 ") + "Lv." +
+                                         std::to_string(hunter.Level()) + " / 무기 +" +
+                                         std::to_string(hunter.weapon),
+                                     color, 130 * scale, .7f);
+                        const float swing =
+                            patrol.cooldown > .65f
+                                ? static_cast<float>(
+                                      std::sin((1.2f - patrol.cooldown) / .55f * 3.141592654))
+                                : 0;
+                        overlay.Line(
+                            {p.x + 17 * scale, p.y - 16 * scale},
+                            {p.x + (23 + swing * 18) * scale, p.y - (49 - swing * 30) * scale},
+                            (hunter.weapon > 0 ? 3.f : 2.f) * scale,
+                            hunter.weapon > 0 ? GameUi::Gold() : GameUi::Paper());
+                        overlay.Line({p.x + 12 * scale, p.y - 24 * scale},
+                                     {p.x + 24 * scale, p.y - 22 * scale}, 2 * scale, color);
+                    });
+            };
+        }
         for (std::size_t i = 0; i < legacy.society.residents.size(); ++i)
         {
             const auto& resident = legacy.society.residents[i];
@@ -2243,7 +2371,8 @@ class Prototype
         for (std::size_t i = 0; i < legacy.combat.enemies.size(); ++i)
         {
             const auto& enemy = legacy.combat.enemies[i];
-            if (enemy.health <= 0 || (enemy.boss && !legacy.combat.bossAwakened) ||
+            if (enemy.health <= 0 ||
+                (enemy.boss && !enemy.worldBoss && !legacy.combat.bossAwakened) ||
                 (legacy.journey.StageTwo() && enemy.bossArena == 2 &&
                  !legacy.combat.FinalSealOpen()))
             {
@@ -2253,6 +2382,12 @@ class Prototype
             double y = enemy.y + CombatOffsetY();
             std::string name = "enemy/" + std::to_string(enemy.id);
             PlaceSprite(name, "enemies", x, y, {Ground, false, static_cast<int>(i)});
+            scene.Find(name)->transform.scale = enemy.worldBoss == 2 ? 1.65 : 1;
+            if (enemy.worldBoss)
+            {
+                PlaceRing(name + "/dominion", "effects", x, y, enemy.worldBoss == 2 ? 1.8f : 1.1f,
+                          enemy.worldBoss == 2 ? GameUi::Danger() : GameUi::Gold(), true);
+            }
             if (enemy.telegraph > 0)
             {
                 if (enemy.boss)
@@ -2565,6 +2700,7 @@ class Prototype
             {
                 view.DrawWorld(r);
             }
+            view.DrawLivingWorldStatus(r);
             view.DrawSaveWarning(r);
         };
         scene.EndSync();
@@ -2650,6 +2786,8 @@ public:
 
     void Save()
     {
+        legacy.livingWorld.Capture(legacy.combat, legacy.journey.ActiveRegion(),
+                                   legacy.regrowth.Elapsed());
         legacy.journey.RememberCombat(legacy.combat);
         legacy.player = PlayerPosition();
         savePending = !legacy.Save();
@@ -2697,7 +2835,19 @@ public:
 
     bool RpgOpen() const
     {
-        return rpgMenu.Open() || showHelp;
+        return rpgMenu.Open() || showHelp || showLivingWorld;
+    }
+
+    void ToggleLivingWorld()
+    {
+        showLivingWorld = !showLivingWorld;
+        showJournal = false;
+        rpgMenu.InvalidatePointer();
+    }
+
+    bool LivingWorldOpen() const
+    {
+        return showLivingWorld;
     }
 
     void InvalidateRpgPointer()
@@ -2716,7 +2866,7 @@ public:
             CloseRpg();
             return;
         }
-        if (showHelp)
+        if (showHelp || showLivingWorld)
         {
             return;
         }
@@ -2759,7 +2909,7 @@ public:
 
     void ScrollRpgPointer(float x, float y, int direction)
     {
-        if (showHelp || !rpgMenu.Open())
+        if (showHelp || showLivingWorld || !rpgMenu.Open())
         {
             return;
         }
@@ -2795,6 +2945,12 @@ public:
 
     bool CloseRpg()
     {
+        if (showLivingWorld && !showHelp)
+        {
+            showLivingWorld = false;
+            rpgMenu.InvalidatePointer();
+            return true;
+        }
         if (showHelp)
         {
             rpgMenu.InvalidatePointer();
@@ -2811,6 +2967,7 @@ public:
 
     void ToggleRpg(RpgMenu::Page page)
     {
+        showLivingWorld = false;
         legacy.society.ReleaseDialogue();
         showJournal = false;
         showHelp = false;
@@ -3523,6 +3680,8 @@ public:
 
     void TravelToCamp(bool village)
     {
+        legacy.livingWorld.Capture(legacy.combat, legacy.journey.ActiveRegion(),
+                                   legacy.regrowth.Elapsed());
         if (rpgMenu.Current() != RpgMenu::Page::Exploration || !rpgMenu.Confirming())
         {
             return;
@@ -3598,6 +3757,8 @@ public:
 
     void UsePortal()
     {
+        legacy.livingWorld.Capture(legacy.combat, legacy.journey.ActiveRegion(),
+                                   legacy.regrowth.Elapsed());
         if (!legacy.CanSave() || legacy.combat.PlayerDead())
         {
             Notice("저장 상태와 생존 상태를 확인한 뒤 포털을 사용하세요.");
@@ -3663,7 +3824,8 @@ public:
         }
         for (const auto& enemy : legacy.combat.enemies)
         {
-            if (enemy.health > 0 && (!enemy.boss || legacy.combat.bossAwakened) &&
+            if (enemy.health > 0 &&
+                (!enemy.boss || enemy.worldBoss || legacy.combat.bossAwakened) &&
                 std::hypot(enemy.x - CombatX(), enemy.y - CombatY()) <= 6)
             {
                 Notice("문양을 안정화하려면 주변 6타일의 적을 먼저 정리하세요.");
@@ -4031,6 +4193,8 @@ public:
 
     void Home()
     {
+        legacy.livingWorld.Capture(legacy.combat, legacy.journey.ActiveRegion(),
+                                   legacy.regrowth.Elapsed());
         chunkX = chunkY = 0;
         localX = 8;
         localY = 11;
@@ -4290,7 +4454,18 @@ public:
         {
             const auto before = ObserveCombat();
             legacy.skills.Update(dt);
+            legacy.livingWorld.Prepare(legacy.combat, farmingMap, legacy.journey.ActiveRegion(),
+                                       legacy.regrowth.Elapsed(), CombatX(), CombatY());
             legacy.combat.Update(dt, CombatX(), CombatY(), farmingMap, &legacy.rpg, &legacy.skills);
+            legacy.livingWorld.UpdatePatrols(dt, legacy.combat, farmingMap,
+                                             legacy.journey.ActiveRegion(),
+                                             legacy.regrowth.Elapsed(), CombatX(), CombatY());
+            const auto worldNotice = legacy.livingWorld.TakeNotice();
+            if (!worldNotice.empty())
+            {
+                Notice(worldNotice);
+                monitoring.Record("living_world", worldNotice);
+            }
             legacy.journey.CollectProgress(legacy.combat, farmingMap, CombatX(), CombatY());
             RecordCombatChanges(before);
 
@@ -4314,6 +4489,8 @@ public:
 
     void Draw(Renderer& r)
     {
+        frameEnvironment = Atmosphere();
+        sceneryBudget = 0;
         RecordFrame();
         const auto start = FrameClock::now();
         const auto createdBefore = scene.CreatedCount();
@@ -4325,17 +4502,35 @@ public:
         r.Begin();
         if (detailedAtmosphere && !rpgMenu.Open() && !showHelp)
         {
-            const auto atmosphere = Atmosphere();
+            const auto atmosphere = frameEnvironment;
             const int frameWidth = width, frameHeight = height;
             const float frameZoom = zoom;
-            const bool combatFocus = InHunting() && legacy.combat.bossAwakened &&
-                                     LevelOneMap::BossArenaAt(CombatX(), CombatY()) >= 0;
+            const auto& disaster = legacy.livingWorld.calamity;
+            const double remaining = disaster.due - legacy.regrowth.Elapsed();
+            const float danger =
+                disaster.active ? (disaster.region == legacy.journey.ActiveRegion() ? 1.f : .15f)
+                : disaster.due > 0 && remaining >= 0 && remaining < 120
+                    ? static_cast<float>(1 - remaining / 120) * .45f
+                    : 0;
+            const bool roamingFocus =
+                std::any_of(legacy.combat.enemies.begin(), legacy.combat.enemies.end(),
+                            [this](const LevelOneCombat::Enemy& enemy)
+                            {
+                                return enemy.worldBoss &&
+                                       std::hypot(enemy.x - CombatX(), enemy.y - CombatY()) < 16;
+                            });
+            const bool combatFocus =
+                InHunting() &&
+                (roamingFocus || (legacy.combat.bossAwakened &&
+                                  LevelOneMap::BossArenaAt(CombatX(), CombatY()) >= 0));
             // Queue before actor overlays so damage numbers and skill feedback stay above it.
             r.WorldOverlay(
-                [atmosphere, frameWidth, frameHeight, frameZoom, combatFocus](Renderer& overlay)
+                [atmosphere, frameWidth, frameHeight, frameZoom, combatFocus,
+                 danger](Renderer& overlay)
                 {
                     WorldAtmosphere::Draw(overlay, atmosphere, frameWidth, frameHeight, frameZoom,
                                           combatFocus);
+                    WorldScenery::Calamity(overlay, atmosphere, frameWidth, frameHeight, danger);
                 });
         }
         r.SetUpdateProfile(gameplayMs, societyMs, monitorMs);

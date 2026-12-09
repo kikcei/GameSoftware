@@ -33,6 +33,7 @@ struct WorldHudFrame
     std::size_t loadedChunks = 0;
     bool showVillageMap = false, showMinimap = true;
     bool showHelp = false, showDiagnostics = false, showJournal = false, menuOpen = false;
+    bool showLivingWorld = false;
     int selectedResident = -1;
     float noticeTimer = 0;
     int trackedBoss = -1, victoryBoss = -1;
@@ -117,7 +118,66 @@ public:
         GameUi::Text(r, x + 38, 35, legacy.saveStatus, GameUi::Danger(), w - 50);
     }
 
+    void DrawLivingWorldStatus(Renderer& r) const
+    {
+        if (!showLivingWorld || showHelp || width < 480 || height < 480)
+        {
+            return;
+        }
+        using namespace GameUi;
+        r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height),
+               Color(.015f, .025f, .035f, .86f));
+        const float w = (std::min)(820.f, width - 40.f), h = (std::min)(470.f, height - 40.f);
+        const float x = (width - w) / 2, y = (height - h) / 2;
+        Panel(r, x, y, w, h, Sage());
+        Icon(r, Glyph::Compass, x + 28, y + 29, 15, Sage());
+        Text(r, x + 56, y + 34, "살아 있는 야생 · 세계 현황", Paper(), w - 76, 1.15f);
+        const auto& world = legacy.livingWorld;
+        Text(r, x + 22, y + 64,
+             "야생 세대 " + std::to_string(world.Generation()) + " · 몬스터 체력 배율 " +
+                 std::to_string(world.Toughness()).substr(0, 5) + " · 공격 배율 " +
+                 std::to_string(world.Strength()).substr(0, 5),
+             Gold(), w - 44, .85f);
+        Text(r, x + 22, y + 96, RaidStatus(world.champion, "배회 지배자"), Paper(), w - 44, .85f);
+        Text(r, x + 22, y + 124, RaidStatus(world.calamity, "재앙의 마왕"), Danger(), w - 44, .85f);
+        Text(r, x + 22, y + 160, "마을 순찰대 · 실제 사냥 성공으로 성장", Sage(), w - 44);
+        for (unsigned i = 0; i < world.hunters.size(); ++i)
+        {
+            const auto& hunter = world.hunters[i];
+            if (i % 2 == 0)
+            {
+                r.Rect(x + 16, y + 172 + i * 26, w - 32, 25, Color(.12f, .17f, .18f, .6f));
+            }
+            Icon(r, Glyph::Blade, x + 30, y + 184 + i * 26, 8, hunter.weapon ? Gold() : Muted());
+            Text(r, x + 46, y + 190 + i * 26,
+                 std::string(VillageSociety::Name(i)) + " · Lv." + std::to_string(hunter.Level()) +
+                     " · " + hunter.WeaponName() + "+" + std::to_string(hunter.weapon) +
+                     " · 사냥 " + std::to_string(hunter.kills) + " · 공격 " +
+                     std::to_string(static_cast<unsigned>(hunter.Damage())),
+                 Paper(), w - 68, .85f);
+        }
+        Text(r, x + 22, y + h - 43, "의뢰 완료와 무관하게 침공·퇴각·다음 세대가 이어집니다.",
+             Muted(), w - 44, .85f);
+        Text(r, x + 22, y + h - 18, "Y / Esc 접기 · 침공 중에는 안전한 마을로 피신하세요.", Gold(),
+             w - 44, .8f);
+    }
+
 private:
+
+    std::string RaidStatus(const LivingWorld::Raid& raid, const char* name) const
+    {
+        const double now = legacy.regrowth.Elapsed();
+        const auto seconds = static_cast<long long>(
+            std::ceil((std::max)(0.0, (raid.active ? raid.until : raid.due) - now)));
+        if (!raid.active)
+        {
+            return std::string(name) + " · 다음 침공 " + std::to_string(seconds) + "초";
+        }
+        return std::string(name) + " · 월드 (" +
+               std::to_string(std::llround(raid.region.first * 80.0 + raid.x)) + "," +
+               std::to_string(std::llround(raid.region.second * 80.0 + raid.y)) + ") · 퇴각 " +
+               std::to_string(seconds) + "초";
+    }
 
     void DrawBossVictory(Renderer& r) const
     {
@@ -191,20 +251,27 @@ private:
 
     const LevelOneCombat::Enemy* ActiveBoss() const
     {
-        if (!services.InHunting() || !legacy.combat.bossAwakened)
+        if (!services.InHunting())
         {
             return nullptr;
         }
         const int arena = LevelOneMap::BossArenaAt(services.CombatX(), services.CombatY());
+        const LevelOneCombat::Enemy* found = nullptr;
         for (const auto& enemy : legacy.combat.enemies)
         {
             if (enemy.boss && enemy.health > 0 && enemy.bossArena == arena &&
+                (enemy.worldBoss
+                     ? std::hypot(enemy.x - services.CombatX(), enemy.y - services.CombatY()) < 16
+                     : legacy.combat.bossAwakened) &&
                 !(legacy.journey.StageTwo() && arena == 2 && !legacy.combat.FinalSealOpen()))
             {
-                return &enemy;
+                if (!found || enemy.worldBoss > found->worldBoss)
+                {
+                    found = &enemy;
+                }
             }
         }
-        return nullptr;
+        return found;
     }
 
     void DrawBossEncounter(Renderer& r, const LevelOneCombat::Enemy& boss) const
@@ -220,7 +287,10 @@ private:
         const bool enraged = boss.health <= boss.maxHealth * .5f;
         const Color tint = enraged ? Danger() : Gold();
         Panel(r, x, y, w, compact ? 80.f : 112.f, tint);
-        const char* name = BossJournal::Name(legacy.journey.StageTwo(), boss.bossArena);
+        const char* name = boss.worldBoss == 2 ? "재앙의 마왕 · 피신 권고"
+                           : boss.worldBoss == 1
+                               ? "배회 지배자 · 반복 침공"
+                               : BossJournal::Name(legacy.journey.StageTwo(), boss.bossArena);
         Icon(r, Glyph::Crystal, x + 19, y + 23, 10, tint);
         Text(r, x + 38, y + 28, name, Paper(), w - 160);
         Text(r, x + w - 116, y + 28, enraged ? "2단계 · 각성" : "1단계 · 탐색", tint, 105, .8f);
@@ -318,6 +388,19 @@ private:
                 marker(sx, sy, 4, GameUi::Gold());
             }
         }
+        if (!legacy.journey.StageTwo())
+        {
+            for (const auto* raid : {&legacy.livingWorld.champion, &legacy.livingWorld.calamity})
+            {
+                if (raid->active && raid->region == legacy.journey.ActiveRegion())
+                {
+                    GameUi::Icon(
+                        r, GameUi::Glyph::Star, x + static_cast<float>(raid->x + .5) * scale,
+                        y + 32 + static_cast<float>(raid->y + .5) * scale, 6,
+                        raid == &legacy.livingWorld.calamity ? GameUi::Danger() : GameUi::Gold());
+                }
+            }
+        }
         marker(services.CombatX(), services.CombatY(), 3, Color(1, .97f, .85f));
         if (RegionMemories::External(legacy.journey.ActiveRegion()))
         {
@@ -338,7 +421,7 @@ private:
                                                                     : "보라 의뢰 / 청록 신호대",
                       148);
         r.Text(x - 10, y + 181, legend.c_str(), GameUi::Muted());
-        GameUi::Text(r, x - 10, y + 199, "N 접기  ·  M 마을 경로", GameUi::Gold(), 158, .8f);
+        GameUi::Text(r, x - 10, y + 199, "Y 침공 · N 접기 · M 경로", GameUi::Gold(), 158, .8f);
     }
 
     void DrawVillageGuide(Renderer& r) const
@@ -566,6 +649,13 @@ private:
                                   std::to_string(LevelOneMap::BossArenaCount)
                             : "각성까지 " + std::to_string(combat.kills) + " / " +
                                   std::to_string(combat.BossKillsRequired());
+            if (combat.bossDefeated)
+            {
+                heading = "끝나지 않는 야생";
+                objective = "야생 세대 " + std::to_string(legacy.livingWorld.Generation()) +
+                            " · Y 세계 현황";
+                direction = RaidStatus(legacy.livingWorld.champion, "배회 지배자");
+            }
         }
         Panel(r, x, y, w, 124, Sage());
         Icon(r, glyph, x + 21, y + 24, 12, Sage());
@@ -745,7 +835,8 @@ private:
                 Key(r, sx + 2, height - 49.f, keys[i]);
             }
         }
-        Text(r, width - 210.f, height - 17.f, "P 토벌 · H 조작 · F9 정보", Muted(), 200, .8f);
+        Text(r, width - 270.f, height - 17.f, "Y 세계 · P 토벌 · H 조작 · F9 정보", Muted(), 260,
+             .8f);
         std::string hint = noticeTimer > 0 ? notice : "";
         if (hint.empty())
         {
@@ -873,7 +964,7 @@ private:
                 "E  주민·사물과 상호작용, 채집, 신호대, 포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
-                "C 연금술 제작   /   B 마을 교역소",
+                "C 연금술 제작   /   B 마을 교역소   /   Y 세계·순찰대",
                 "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
                 "R 귀환 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",

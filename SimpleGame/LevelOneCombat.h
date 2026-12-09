@@ -70,7 +70,7 @@ public:
     {
         if (bossDefeated)
         {
-            return "레벨 완료! 파밍과 탐험을 이어가세요.";
+            return "첫 토벌의 기록이 남았습니다. 성장하는 야생과 월드 침공을 살펴보세요.";
         }
         if (!HasLearned(Lesson::AutoAim))
         {
@@ -122,7 +122,133 @@ public:
         BossTactics::Pattern pattern = BossTactics::Pattern::None;
         unsigned attackTurn = 0;                // Encounter-local, like in-flight projectiles.
         float visualAttack = -1, visualHit = 0; // Presentation only, not serialized.
+        // World ecology owns recurring encounters. Their compact state is saved separately.
+        int worldBoss = 0, lastHunter = -1;
+        bool playerHit = false, evolved = false;
+        float toughness = 1, strength = 1;
     };
+
+    struct EcologyDefeat
+    {
+        unsigned species = 0;
+        int worldBoss = 0, hunter = -1;
+    };
+
+    void ConfigureEcology(float toughness, float strength)
+    {
+        m_EcologyHealth = toughness;
+        m_EcologyDamage = strength;
+        for (auto& enemy : enemies)
+        {
+            Evolve(enemy);
+        }
+    }
+
+    std::vector<EcologyDefeat> TakeEcologyDefeats()
+    {
+        std::vector<EcologyDefeat> result;
+        result.swap(m_EcologyDefeats);
+        return result;
+    }
+
+    void CalamityHazard(double x, double y, float damage, const LevelOneMap& map)
+    {
+        if (!map.CombatArea(x, y, .2) || !map.IsWalkable(x, y, .2) ||
+            LevelOneMap::BossArenaAt(x, y) >= 0 || projectiles.size() >= 256)
+        {
+            return;
+        }
+        Projectile hazard;
+        hazard.x = x;
+        hazard.y = y;
+        hazard.hazard = hazard.hostile = true;
+        hazard.worldBoss = 2;
+        hazard.warning = 1.4f;
+        hazard.radius = 2.1f;
+        hazard.remaining = 2.2f;
+        hazard.damage = damage;
+        projectiles.push_back(hazard);
+    }
+
+    bool SpawnWorldBoss(int kind, double x, double y, float fraction, float toughness,
+                        float strength, const LevelOneMap& map, bool restoring = false)
+    {
+        if (StageTwo() || (kind != 1 && kind != 2) || !map.CombatArea(x, y, .3) ||
+            !map.IsWalkable(x, y, .3) || LevelOneMap::BossArenaAt(x, y, .3) >= 0)
+        {
+            return false;
+        }
+        if (std::any_of(enemies.begin(), enemies.end(),
+                        [kind](const Enemy& e)
+                        {
+                            return e.worldBoss == kind;
+                        }))
+        {
+            return true;
+        }
+        if (!restoring && std::any_of(enemies.begin(), enemies.end(),
+                                      [x, y](const Enemy& e)
+                                      {
+                                          return DistanceSquared(x, y, e.x, e.y) < 9;
+                                      }))
+        {
+            return false;
+        }
+        Enemy boss;
+        boss.id = AllocateEnemyId();
+        boss.x = boss.aimX = x;
+        boss.y = boss.aimY = y;
+        boss.boss = boss.evolved = true;
+        boss.worldBoss = kind;
+        boss.health = 360.f * fraction;
+        boss.maxHealth = 360;
+        boss.toughness = toughness;
+        boss.strength = strength;
+        boss.attackCooldown = 3;
+        enemies.push_back(boss);
+        m_Dirty = true;
+        return true;
+    }
+
+    void WithdrawWorldBoss(int kind)
+    {
+        const auto before = enemies.size();
+        enemies.erase(std::remove_if(enemies.begin(), enemies.end(),
+                                     [kind](const Enemy& e)
+                                     {
+                                         return e.worldBoss == kind;
+                                     }),
+                      enemies.end());
+        if (before != enemies.size())
+        {
+            // No defeat callback, loot or quest progress on a timed retreat.
+            projectiles.erase(std::remove_if(projectiles.begin(), projectiles.end(),
+                                             [kind](const Projectile& p)
+                                             {
+                                                 return p.hostile && p.worldBoss == kind;
+                                             }),
+                              projectiles.end());
+            m_Dirty = true;
+        }
+    }
+
+    float NpcStrike(unsigned id, unsigned hunter, float damage, double x, double y)
+    {
+        for (auto& enemy : enemies)
+        {
+            if (!enemy.boss && enemy.id == id && enemy.health > 0 &&
+                DistanceSquared(x, y, enemy.x, enemy.y) <= 2.56)
+            {
+                enemy.lastHunter = static_cast<int>(hunter);
+                ApplyEnemyDamage(enemy, damage, x, y, false);
+                const float counter = enemy.health > 0 ? 9.f * enemy.strength : 0;
+                RemoveDefeatedEnemies();
+                m_Dirty = true;
+                return counter;
+            }
+        }
+        return 0;
+    }
 
     static float BossAttackTime(const Enemy& enemy)
     {
@@ -163,6 +289,7 @@ public:
         float radius = .85f;
         FocusKind focus = FocusKind::Simple;
         bool skill = false;
+        int worldBoss = 0;
     };
 
     struct HitNotice
@@ -230,7 +357,8 @@ public:
 
     bool BossArenaDefeated(int arena) const
     {
-        return (m_DefeatedBosses & (1u << arena)) != 0;
+        return arena >= 0 && arena < LevelOneMap::BossArenaCount &&
+               (m_DefeatedBosses & (1u << arena)) != 0;
     }
 
     int BossesDefeated() const
@@ -254,7 +382,8 @@ public:
         enemies.erase(std::remove_if(enemies.begin(), enemies.end(),
                                      [this](const Enemy& enemy)
                                      {
-                                         return enemy.boss && BossArenaDefeated(enemy.bossArena);
+                                         return enemy.boss && !enemy.worldBoss &&
+                                                BossArenaDefeated(enemy.bossArena);
                                      }),
                       enemies.end());
         // These were rewarded when originally defeated. Restoration never calls the reward path.
@@ -678,20 +807,30 @@ public:
 
     void Write(std::ostream& out) const
     {
-        out << "LEVEL_ONE_V6 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
+        out << "LEVEL_ONE_V7 " << seed << ' ' << initialized << ' ' << level << ' ' << experience
             << ' ' << weaponRank << ' ' << kills << ' ' << health << ' ' << bossAwakened << ' '
             << bossDefeated << ' ' << m_Random << ' ' << m_NextId << ' ' << m_SpawnTimer << ' '
             << m_LearnedLessons << ' ' << m_DefeatedBosses << ' ' << renown << ' ' << m_Wilderness
             << ' ' << m_ExperienceFraction << ' ' << m_RewardCycle << ' ' << m_StageTwoSeals
             << '\n';
-        out << enemies.size() << '\n';
+        out << std::count_if(enemies.begin(), enemies.end(),
+                             [](const Enemy& e)
+                             {
+                                 return !e.worldBoss;
+                             })
+            << '\n';
 
         for (const Enemy& enemy : enemies)
         {
+            if (enemy.worldBoss)
+            {
+                continue;
+            }
             out << enemy.id << ' ' << enemy.x << ' ' << enemy.y << ' ' << enemy.health << ' '
                 << enemy.maxHealth << ' ' << enemy.boss << ' ' << enemy.attackCooldown << ' '
                 << enemy.telegraph << ' ' << enemy.aimX << ' ' << enemy.aimY << ' '
-                << enemy.bossArena << '\n';
+                << enemy.bossArena << ' ' << enemy.toughness << ' ' << enemy.strength << ' '
+                << enemy.playerHit << ' ' << enemy.lastHunter << '\n';
         }
 
         out << drops.size() << '\n';
@@ -713,7 +852,8 @@ public:
               loaded.bossAwakened >> loaded.bossDefeated >> loaded.m_Random >> loaded.m_NextId >>
               loaded.m_SpawnTimer) ||
             (marker != "LEVEL_ONE_V1" && marker != "LEVEL_ONE_V2" && marker != "LEVEL_ONE_V3" &&
-             marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5" && marker != "LEVEL_ONE_V6") ||
+             marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5" && marker != "LEVEL_ONE_V6" &&
+             marker != "LEVEL_ONE_V7") ||
             loaded.level < 1 || loaded.level > 50 || loaded.experience < 0 ||
             loaded.experience >= loaded.ExperienceNeeded() || loaded.weaponRank < 0 ||
             loaded.weaponRank > 20 || loaded.kills < 0 || loaded.kills > 1000000 ||
@@ -727,7 +867,8 @@ public:
         }
 
         const bool hasArenas = marker == "LEVEL_ONE_V3" || marker == "LEVEL_ONE_V4" ||
-                               marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6";
+                               marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6" ||
+                               marker == "LEVEL_ONE_V7";
         if (marker != "LEVEL_ONE_V1")
         {
             if (!(in >> loaded.m_LearnedLessons) ||
@@ -768,7 +909,8 @@ public:
             return false;
         }
 
-        if ((marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6") &&
+        if ((marker == "LEVEL_ONE_V4" || marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6" ||
+             marker == "LEVEL_ONE_V7") &&
             (!(in >> loaded.renown >> loaded.m_Wilderness >> loaded.m_ExperienceFraction >>
                loaded.m_RewardCycle) ||
              !InRange(loaded.renown, 0, 1e100) || !InRange(loaded.m_ExperienceFraction, 0, 1) ||
@@ -776,11 +918,12 @@ public:
         {
             return false;
         }
-        if (marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5" && marker != "LEVEL_ONE_V6")
+        if (marker != "LEVEL_ONE_V4" && marker != "LEVEL_ONE_V5" && marker != "LEVEL_ONE_V6" &&
+            marker != "LEVEL_ONE_V7")
         {
             loaded.m_RewardCycle = static_cast<unsigned>(loaded.kills % 12);
         }
-        if (marker == "LEVEL_ONE_V6" &&
+        if ((marker == "LEVEL_ONE_V6" || marker == "LEVEL_ONE_V7") &&
             (!(in >> loaded.m_StageTwoSeals) || loaded.m_StageTwoSeals > 3 ||
              (!loaded.StageTwo() && loaded.m_StageTwoSeals) ||
              (loaded.m_StageTwoSeals & loaded.m_DefeatedBosses) != loaded.m_StageTwoSeals ||
@@ -811,10 +954,12 @@ public:
                 !InRange(enemy.maxHealth, 1, loaded.StageTwo() ? 2000 : 360) ||
                 !InRange(enemy.health, 0.001, enemy.maxHealth) ||
                 !InRange(enemy.attackCooldown, 0, 5) || !InRange(enemy.telegraph, 0, 0.91) ||
-                !ValidPosition(enemy.aimX, enemy.aimY) || (enemy.boss && enemy.maxHealth != 360) ||
+                !ValidPosition(enemy.aimX, enemy.aimY) ||
+                (enemy.boss && enemy.maxHealth != 360 &&
+                 (!loaded.StageTwo() || (enemy.maxHealth != 1000 && enemy.maxHealth != 1800))) ||
                 (!enemy.boss &&
-                 (enemy.maxHealth > 52 || (!loaded.StageTwo() && enemy.telegraph != 0) ||
-                  enemy.telegraph > .65f)))
+                 (enemy.maxHealth > (loaded.StageTwo() ? 360 : 52) ||
+                  (!loaded.StageTwo() && enemy.telegraph != 0) || enemy.telegraph > .65f)))
             {
                 return false;
             }
@@ -832,6 +977,23 @@ public:
                 enemy.boss != (enemy.bossArena >= 0))
             {
                 return false;
+            }
+            if (loaded.StageTwo() && enemy.boss && enemy.maxHealth != 360 &&
+                enemy.maxHealth != (enemy.bossArena == 2 ? 1800.f : 1000.f))
+            {
+                return false;
+            }
+            enemy.playerHit = enemy.health < enemy.maxHealth;
+            if (marker == "LEVEL_ONE_V7")
+            {
+                if (!(in >> enemy.toughness >> enemy.strength >> enemy.playerHit >>
+                      enemy.lastHunter) ||
+                    !InRange(enemy.toughness, 1, 1e9) || !InRange(enemy.strength, 1, 1e6) ||
+                    enemy.lastHunter < -1 || enemy.lastHunter > 6)
+                {
+                    return false;
+                }
+                enemy.evolved = true;
             }
             if (enemy.boss)
             {
@@ -862,7 +1024,10 @@ public:
 
             if (!(in >> drop.x >> drop.y >> kind >> drop.value >> drop.attracted) ||
                 !ValidPosition(drop.x, drop.y) || kind < 0 ||
-                kind > ((marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6") ? 4 : 2) ||
+                kind > ((marker == "LEVEL_ONE_V5" || marker == "LEVEL_ONE_V6" ||
+                         marker == "LEVEL_ONE_V7")
+                            ? 4
+                            : 2) ||
                 !InRange(drop.value, 0, 1e100) || drop.value == 0 ||
                 (kind >= 3 && std::floor(drop.value) != drop.value))
             {
@@ -946,7 +1111,7 @@ private:
                 !InsideCombatZone(enemy.bossArena, enemy.x, enemy.y) ||
                 !map.IsWalkable(enemy.x, enemy.y, .24))
             {
-                if (enemy.boss)
+                if (enemy.boss && !enemy.worldBoss)
                 {
                     const auto arena = LevelOneMap::BossArena(enemy.bossArena);
                     enemy.x = arena.x;
@@ -977,6 +1142,37 @@ private:
     unsigned m_DefeatedBosses = 0;
     unsigned m_StageTwoSeals = 0;
     std::vector<Enemy> m_VisualDefeats;
+    std::vector<EcologyDefeat> m_EcologyDefeats;
+    float m_EcologyHealth = 1, m_EcologyDamage = 1;
+
+    void Evolve(Enemy& enemy)
+    {
+        if (!StageTwo() && !enemy.worldBoss &&
+            (!enemy.evolved || (enemy.health == enemy.maxHealth && !enemy.playerHit)))
+        {
+            enemy.toughness = (std::max)(enemy.toughness, m_EcologyHealth);
+            enemy.strength = (std::max)(enemy.strength, m_EcologyDamage);
+            enemy.evolved = true;
+        }
+    }
+
+    unsigned AllocateEnemyId()
+    {
+        if (m_NextId < MaxNextId)
+        {
+            return m_NextId++;
+        }
+        unsigned id = 4;
+        while (std::any_of(enemies.begin(), enemies.end(),
+                           [id](const Enemy& e)
+                           {
+                               return e.id == id;
+                           }))
+        {
+            ++id;
+        }
+        return id;
+    }
 
     void Learn(Lesson lesson)
     {
@@ -1041,7 +1237,8 @@ private:
 
     bool CanEngage(const Enemy& enemy, int arena) const
     {
-        return enemy.health > 0 && enemy.bossArena == arena && (!enemy.boss || bossAwakened) &&
+        return enemy.health > 0 && enemy.bossArena == arena &&
+               (!enemy.boss || bossAwakened || enemy.worldBoss) &&
                !(StageTwo() && enemy.bossArena == 2 && !FinalSealOpen());
     }
 
@@ -1049,7 +1246,7 @@ private:
     {
         for (auto& enemy : enemies)
         {
-            if (!enemy.boss || enemy.bossArena == keepArena)
+            if (!enemy.boss || enemy.worldBoss || enemy.bossArena == keepArena)
             {
                 continue;
             }
@@ -1059,6 +1256,8 @@ private:
                 m_Dirty = true;
             }
             enemy.health = enemy.maxHealth;
+            enemy.playerHit = false;
+            enemy.lastHunter = -1;
             enemy.x = enemy.aimX = center.x;
             enemy.y = enemy.aimY = center.y;
             enemy.attackCooldown = 2;
@@ -1105,13 +1304,14 @@ private:
     {
         const auto center = LevelOneMap::BossArena(arena);
         Enemy boss;
-        boss.id = m_NextId++;
+        boss.id = AllocateEnemyId();
         boss.x = boss.aimX = center.x;
         boss.y = boss.aimY = center.y;
         boss.health = boss.maxHealth = StageTwo() ? (arena == 2 ? 1800.f : 1000.f) : 360.f;
         boss.boss = true;
         boss.bossArena = arena;
         boss.attackCooldown = 2;
+        Evolve(boss);
         enemies.push_back(boss);
     }
 
@@ -1183,23 +1383,7 @@ private:
     void AddRegular(double x, double y)
     {
         Enemy enemy;
-        enemy.id = m_NextId;
-        if (m_NextId >= MaxNextId)
-        {
-            enemy.id = 4;
-            while (std::any_of(enemies.begin(), enemies.end(),
-                               [&](const Enemy& other)
-                               {
-                                   return other.id == enemy.id;
-                               }))
-            {
-                ++enemy.id;
-            }
-        }
-        else
-        {
-            ++m_NextId;
-        }
+        enemy.id = AllocateEnemyId();
         enemy.x = enemy.aimX = x;
         enemy.y = enemy.aimY = y;
         enemy.maxHealth = 36.f + static_cast<float>((NextRandom() >> 16) % 3) * 8.f;
@@ -1208,6 +1392,7 @@ private:
             enemy.maxHealth = enemy.id % 3 == 2 ? 360.f : 210.f;
         }
         enemy.health = enemy.maxHealth;
+        Evolve(enemy);
         enemies.push_back(enemy);
     }
 
@@ -1303,7 +1488,7 @@ private:
 
         if (!StraightPath(enemy.x, enemy.y, playerX, playerY, map, 0.24, enemy.bossArena))
         {
-            if (enemy.boss)
+            if (enemy.boss && !enemy.worldBoss)
             {
                 return;
             }
@@ -1446,7 +1631,7 @@ private:
                     if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, nx, ny,
                                                fraction) < .64)
                     {
-                        HurtPlayer(StageTwo() ? 32.f : 24.f, playerX, playerY);
+                        HurtPlayer((StageTwo() ? 32.f : 24.f) * enemy.strength, playerX, playerY);
                     }
                     enemy.x = nx;
                     enemy.y = ny;
@@ -1480,6 +1665,12 @@ private:
             enemy.pattern = BossTactics::Select(StageTwo(), enemy.bossArena,
                                                 enemy.health <= enemy.maxHealth * .5f, distance,
                                                 enemy.attackTurn);
+            if (enemy.worldBoss)
+            {
+                const Pattern cycle[] = {Pattern::Charge, Pattern::Ring,  Pattern::Roots,
+                                         Pattern::Volley, Pattern::Sweep, Pattern::Ring};
+                enemy.pattern = cycle[enemy.attackTurn % 6];
+            }
             enemy.attackTurn = (enemy.attackTurn + 1) % 6;
             enemy.aimX = playerX;
             enemy.aimY = playerY;
@@ -1544,8 +1735,8 @@ private:
                         for (int i = -1; i <= 1; ++i)
                         {
                             AddProjectile(enemy.x, enemy.y, std::cos(angle + i * .16),
-                                          std::sin(angle + i * .16), 7, 14, 24, true,
-                                          enemy.bossArena);
+                                          std::sin(angle + i * .16), 7, 14, 24 * enemy.strength,
+                                          true, enemy.bossArena);
                         }
                     }
                     else if (enemy.id % 3 == 0)
@@ -1554,7 +1745,7 @@ private:
                     }
                     else if (distance < 1.7)
                     {
-                        HurtPlayer(24.f, playerX, playerY);
+                        HurtPlayer(24.f * enemy.strength, playerX, playerY);
                     }
                     enemy.attackCooldown = 2.4f;
                 }
@@ -1575,7 +1766,7 @@ private:
                         if (SegmentDistanceSquared(playerX, playerY, enemy.x, enemy.y, nx, ny,
                                                    fraction) < .55)
                         {
-                            HurtPlayer(22.f, playerX, playerY);
+                            HurtPlayer(22.f * enemy.strength, playerX, playerY);
                         }
                         enemy.x = nx;
                         enemy.y = ny;
@@ -1606,7 +1797,7 @@ private:
             }
             if (!StageTwo() && distance < .75 && enemy.attackCooldown <= 0)
             {
-                HurtPlayer(9.f, playerX, playerY);
+                HurtPlayer(9.f * enemy.strength, playerX, playerY);
                 enemy.attackCooldown = .9f;
             }
         }
@@ -1668,7 +1859,7 @@ private:
     }
 
     void AddProjectile(double x, double y, double dx, double dy, double speed, float range,
-                       float damage, bool hostile, int arena, bool skill = false)
+                       float damage, bool hostile, int arena, bool skill = false, int worldBoss = 0)
     {
         Projectile shot;
         shot.x = x;
@@ -1681,6 +1872,7 @@ private:
         shot.arena = arena;
         shot.focus = m_Build.focus;
         shot.skill = skill;
+        shot.worldBoss = worldBoss;
         projectiles.push_back(shot);
     }
 
@@ -1701,7 +1893,8 @@ private:
                 const double direction =
                     ring ? angle + i * 6.283185307 / count : angle + (i - 2) * .18;
                 AddProjectile(boss.x, boss.y, std::cos(direction), std::sin(direction),
-                              ring ? 4.2 : 5.5, 15, ring ? 22.f : 20.f, true, boss.bossArena);
+                              ring ? 4.2 : 5.5, 15, (ring ? 22.f : 20.f) * boss.strength, true,
+                              boss.bossArena, false, boss.worldBoss);
             }
         }
         else
@@ -1720,8 +1913,9 @@ private:
                 hazard.remaining = sweep ? .6f : 2.f;
                 hazard.warning = sweep ? .12f : .55f;
                 hazard.radius = sweep ? 2.1f : .85f;
-                hazard.damage = sweep ? 28.f : 18.f;
+                hazard.damage = (sweep ? 28.f : 18.f) * boss.strength;
                 hazard.arena = boss.bossArena;
+                hazard.worldBoss = boss.worldBoss;
                 hazard.hostile = hazard.hazard = true;
                 projectiles.push_back(hazard);
             }
@@ -1834,8 +2028,15 @@ private:
                           projectiles.end());
     }
 
-    float ApplyEnemyDamage(Enemy& enemy, float damage, double sourceX, double sourceY)
+    float ApplyEnemyDamage(Enemy& enemy, float damage, double sourceX, double sourceY,
+                           bool player = true)
     {
+        enemy.playerHit = enemy.playerHit || player;
+        if (player)
+        {
+            enemy.lastHunter = -1;
+        }
+        damage /= enemy.toughness;
         if (StageTwo() && (enemy.boss ? enemy.bossArena == 2 : enemy.id % 3 == 2) &&
             Guarding(enemy))
         {
@@ -1855,8 +2056,8 @@ private:
             enemy.health = 0;
         }
         const float dealt = before - enemy.health;
-        RecordHit(enemy.x, enemy.y, dealt, false);
-        return dealt;
+        RecordHit(enemy.x, enemy.y, dealt * enemy.toughness, false);
+        return dealt * enemy.toughness;
     }
 
     void RecordHit(double x, double y, float damage, bool player)
@@ -1946,6 +2147,16 @@ private:
                 continue;
             }
 
+            if (!StageTwo())
+            {
+                m_EcologyDefeats.push_back({enemy.id % 3, enemy.worldBoss, enemy.lastHunter});
+            }
+            if (enemy.lastHunter >= 0 && !enemy.playerHit)
+            {
+                m_Dirty = true;
+                continue;
+            }
+
             if (StageTwo())
             {
                 if (m_VisualDefeats.size() >= 32)
@@ -1956,11 +2167,14 @@ private:
             }
             if (enemy.boss)
             {
-                m_DefeatedBosses |= 1u << enemy.bossArena;
-                bossDefeated = m_DefeatedBosses == AllBosses;
-                if (bossDefeated)
+                if (!enemy.worldBoss)
                 {
-                    Learn(Lesson::Boss);
+                    m_DefeatedBosses |= 1u << enemy.bossArena;
+                    bossDefeated = m_DefeatedBosses == AllBosses;
+                    if (bossDefeated)
+                    {
+                        Learn(Lesson::Boss);
+                    }
                 }
                 AddDrop(enemy.x, enemy.y, DropKind::Soulstone, StageTwo() ? 300 : 150);
                 AddDrop(enemy.x + 0.25, enemy.y, DropKind::Weapon, 3);

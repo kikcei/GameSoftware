@@ -19,7 +19,7 @@ namespace CampTravel
     {
         for (const auto& enemy : combat.enemies)
         {
-            if (enemy.health > 0 && (!enemy.boss || combat.bossAwakened) &&
+            if (enemy.health > 0 && (!enemy.boss || enemy.worldBoss || combat.bossAwakened) &&
                 std::hypot(enemy.x - x, enemy.y - y) <= distance)
             {
                 return false;

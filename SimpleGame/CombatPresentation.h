@@ -67,7 +67,9 @@ namespace CombatPresentation
                 const double x = sweep ? enemy.x : enemy.aimX + ox[i],
                              y = sweep ? enemy.y : enemy.aimY + oy[i];
                 if (!map.CombatArea(x, y, .24) ||
-                    !LevelOneMap::InBossArena(enemy.bossArena, x, y) || !map.IsWalkable(x, y, .24))
+                    (enemy.bossArena >= 0 ? !LevelOneMap::InBossArena(enemy.bossArena, x, y)
+                                          : LevelOneMap::BossArenaAt(x, y) >= 0) ||
+                    !map.IsWalkable(x, y, .24))
                 {
                     continue;
                 }
