@@ -132,6 +132,8 @@ public:
     {
         unsigned species = 0;
         int worldBoss = 0, hunter = -1;
+        bool playerCredit = false, regular = false;
+        double x = 0, y = 0;
     };
 
     void ConfigureEcology(float toughness, float strength)
@@ -2149,7 +2151,8 @@ private:
 
             if (!StageTwo())
             {
-                m_EcologyDefeats.push_back({enemy.id % 3, enemy.worldBoss, enemy.lastHunter});
+                m_EcologyDefeats.push_back({enemy.id % 3, enemy.worldBoss, enemy.lastHunter,
+                                            enemy.playerHit, !enemy.boss, enemy.x, enemy.y});
             }
             if (enemy.lastHunter >= 0 && !enemy.playerHit)
             {

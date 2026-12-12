@@ -320,7 +320,8 @@ namespace
             }
 
             if (key == GLFW_KEY_I || key == GLFW_KEY_L || key == GLFW_KEY_C || key == GLFW_KEY_B ||
-                key == GLFW_KEY_K || key == GLFW_KEY_O || key == GLFW_KEY_P)
+                key == GLFW_KEY_K || key == GLFW_KEY_O || key == GLFW_KEY_P ||
+                (key == GLFW_KEY_T && (world.LivingWorldOpen() || !world.AtlasOpen())))
             {
                 world.ToggleRpg(key == GLFW_KEY_I   ? RpgMenu::Page::Inventory
                                 : key == GLFW_KEY_L ? RpgMenu::Page::Journal
@@ -328,6 +329,7 @@ namespace
                                 : key == GLFW_KEY_B ? RpgMenu::Page::Shop
                                 : key == GLFW_KEY_O ? RpgMenu::Page::Exploration
                                 : key == GLFW_KEY_P ? RpgMenu::Page::Bosses
+                                : key == GLFW_KEY_T ? RpgMenu::Page::Patrol
                                                     : RpgMenu::Page::Skills);
                 return;
             }

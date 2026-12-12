@@ -13,6 +13,8 @@
 #include "ExpeditionAtlas.h"
 #include "CampSupply.h"
 #include "SupplyGuide.h"
+#include "PatrolContracts.h"
+#include "ConvoyRoadEvents.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -33,7 +35,8 @@ public:
         Dialogue,
         Skills,
         Exploration,
-        Bosses
+        Bosses,
+        Patrol
     };
     enum class Action
     {
@@ -80,7 +83,17 @@ public:
         CampSupplyDelivery,
         TrackCampSupply,
         TrackVillageSupply,
-        TrackResident
+        TrackResident,
+        OpenPatrol,
+        PatrolTalk,
+        PatrolAccept,
+        PatrolReport,
+        PatrolPartner,
+        PatrolStartEscort,
+        PatrolReportEscort,
+        PatrolRecall,
+        PatrolTrack,
+        PatrolReserve
     };
 
     struct Option
@@ -94,6 +107,8 @@ public:
         VillageSupply::Request supply;
         int bossArena = -1;
         int residentId = -1;
+        int patrolVillage = -1;
+        PatrolContracts::Offer escortOffer;
     };
 
     struct Context
@@ -124,6 +139,12 @@ public:
         CampSupply::Offer campSupply;
         SupplyGuide::Goal supplyGoal;
         int trackedResident = -1;
+        const PatrolContracts* patrolContracts = nullptr;
+        const ConvoyRoadEvents* roadEvents = nullptr;
+        double roadElapsed = 0;
+        const LivingWorld* livingWorld = nullptr;
+        PatrolContracts::Location patrolLocation;
+        bool nearPatrol = false, patrolSafe = false;
 
         Quests::Access QuestAccess() const
         {
@@ -170,6 +191,8 @@ public:
         unsigned tradeOffer = 0;
         int bossArena = -1;
         int residentId = -1;
+        int patrolVillage = -1, escortSlot = -1;
+        unsigned escortTrip = 0;
         std::string questId;
         RegionMemories::Key region{0, 0};
     };
@@ -241,7 +264,9 @@ public:
         const auto& option = options[hit.index];
         return hit.action == option.action && hit.questId == option.questId &&
                hit.tradeOffer == option.tradeOffer && hit.bossArena == option.bossArena &&
-               hit.residentId == option.residentId;
+               hit.residentId == option.residentId && hit.patrolVillage == option.patrolVillage &&
+               hit.escortSlot == option.escortOffer.slot &&
+               hit.escortTrip == option.escortOffer.trip;
     }
 
     void PickAtlas(const RegionMemories::Key& region, const Context& context)
@@ -381,6 +406,7 @@ public:
 
     void Toggle(Page page)
     {
+        m_EscortShown = false;
         InvalidatePointer();
         m_AtlasOpen = false;
         m_DetailScroll = 0;
@@ -397,6 +423,7 @@ public:
 
     bool Close()
     {
+        m_EscortShown = false;
         InvalidatePointer();
         if (AtlasOpen())
         {
@@ -425,6 +452,7 @@ public:
 
     void Navigate(int direction, std::size_t count)
     {
+        m_EscortShown = false;
         InvalidatePointer();
         m_DetailScroll = 0;
         m_TradeQuotesReady = false;
@@ -514,10 +542,41 @@ public:
 
     void Notify(const std::string& message)
     {
+        m_EscortShown = false;
         m_CampSupplyShown = false;
         InvalidatePointer();
         m_Feedback = message;
         m_DetailScroll = 0;
+    }
+
+    int SelectedPatrol() const
+    {
+        return m_PatrolVillage;
+    }
+
+    void SelectPatrol(int village)
+    {
+        m_PatrolVillage = (std::max)(0, (std::min)(6, village));
+        m_Selected = 0;
+        m_Confirm = false;
+        m_EscortShown = false;
+        m_DetailScroll = 0;
+        m_Feedback.clear();
+        InvalidatePointer();
+    }
+
+    void AdjustPatrol(int direction)
+    {
+        SelectPatrol((m_PatrolVillage + 7 + direction) % 7);
+    }
+
+    PatrolContracts::Offer DisplayedEscort() const
+    {
+        return m_EscortShown && m_Page == Page::Patrol &&
+                       m_ShownEscort.village == m_PatrolVillage &&
+                       m_ShownEscortSelection == m_Selected
+                   ? m_ShownEscort
+                   : PatrolContracts::Offer{};
     }
 
     VillageTrade::Quote DisplayedTrade(unsigned offer, unsigned quantity, int village) const
@@ -583,6 +642,79 @@ public:
     {
         using Recipe = RpgProgress::Recipe;
         const bool bench = context.bench, shop = context.shop;
+        if (m_Page == Page::Patrol)
+        {
+            if (!context.patrolContracts || !context.livingWorld || !context.society ||
+                !context.economy)
+            {
+                return {{Action::PatrolTalk, "순찰대 정보를 불러올 수 없습니다.", "Esc로 닫으세요.",
+                         false}};
+            }
+            const int village = SelectedPatrol();
+            const auto& service = *context.patrolContracts;
+            const auto& record = service.records[village];
+            const auto& hunter = context.livingWorld->hunters[village];
+            const bool near = context.nearPatrol;
+            const auto offer = service.Candidate(village, *context.economy, *context.society);
+            const std::string briefing =
+                service.Describe(village) + "\nLv." + std::to_string(hunter.Level()) + " / " +
+                hunter.WeaponName() + " +" + std::to_string(hunter.weapon) +
+                "\n화물은 기존 배달부가 실제 운반합니다. 배치와 보고는 같은 순찰대 가까이에서 "
+                "실행하세요." +
+                (context.roadEvents ? context.roadEvents->Describe(village, context.roadElapsed)
+                                    : "");
+            std::vector<Option> result{
+                {Action::PatrolTalk, record.met ? "지난 순찰과 물자길 이야기" : "순찰대와 인사하기",
+                 briefing, near},
+                {Action::PatrolAccept, "공동 정찰 의뢰 수락",
+                 "이 순찰대와 일반 몹 3마리의 전투에 함께 참여하세요. 순찰대 12타일 안에서 "
+                 "플레이어가 공격한 적만 인정합니다. 기존 의뢰/드롭 보상은 유지합니다.",
+                 near && record.hunt == PatrolContracts::Hunt::Offered},
+                {Action::PatrolReport, "공동 정찰 결과 보고",
+                 briefing +
+                     "\n협력 이후 실제 보급 호송이 열립니다. 추가 XP·동전은 지급하지 않습니다.",
+                 near && record.hunt == PatrolContracts::Hunt::Ready},
+                {Action::PatrolPartner, "이 순찰대와 다음 사냥 동행",
+                 "다음 야외 정찰에서 이 마을의 순찰대가 함께합니다. 다른 순찰대의 성장/의뢰 진행은 "
+                 "보존합니다.",
+                 near && record.hunt != PatrolContracts::Hunt::Offered &&
+                     service.Reserved() != village && service.preferred != village},
+                {Action::PatrolStartEscort, "실물 보급 화물 호위 시작",
+                 offer.reason + "\n우체국 근처의 순찰대와 접수하세요. 대화/지도만 열어 두거나 거점 "
+                                "이동으로 건너뛴 구간은 동행으로 계산하지 않습니다.",
+                 near && !context.patrolLocation.field && !context.patrolLocation.escorting &&
+                     context.patrolSafe && offer.ready},
+                {Action::PatrolReportEscort, "호송 도착 결과 보고·복귀", briefing,
+                 near && service.Reserved() == village &&
+                     service.escort.duty == PatrolContracts::Duty::Report},
+                {Action::PatrolRecall, "호위 복귀 요청·출발 예약 취소",
+                 "순찰대는 실제 길을 따라 복귀합니다. 화물·배달부·창고 재고는 기존 운송을 계속하며 "
+                 "변경하지 않습니다.",
+                 near && service.Reserved() == village &&
+                     (service.escort.duty == PatrolContracts::Duty::Outbound ||
+                      service.escort.duty == PatrolContracts::Duty::Waiting)},
+                {Action::PatrolTrack,
+                 service.tracking ? "순찰 의뢰 길잡이 해제" : "순찰 의뢰 길잡이 켜기",
+                 "공동 정찰 또는 현재 호송의 순찰대를 안내합니다. 다른 의뢰/보급/토벌 추적은 "
+                 "유지합니다.",
+                 service.Busy() ||
+                     (service.preferred >= 0 &&
+                      (service.records[service.preferred].hunt == PatrolContracts::Hunt::Active ||
+                       service.records[service.preferred].hunt == PatrolContracts::Hunt::Ready))},
+                {Action::PatrolReserve, "다음 실제 보급 출발 호위 예약",
+                 "우체국에서 다음 실제 화물의 호위를 예약합니다. 이웃 마을의 협력·재고 조건이 맞아 "
+                 "물자가 출발할 때 순찰대가 실제로 합류합니다. 물자를 새로 만들거나 즉시 배송하지 "
+                 "않습니다.",
+                 near && !context.patrolLocation.field && !context.patrolLocation.escorting &&
+                     context.patrolSafe && record.hunt == PatrolContracts::Hunt::Trusted &&
+                     !service.Busy()}};
+            for (auto& option : result)
+            {
+                option.patrolVillage = village;
+            }
+            result[4].escortOffer = offer;
+            return result;
+        }
         if (m_Page == Page::Bosses)
         {
             if (!context.combat)
@@ -959,6 +1091,12 @@ public:
                     AppendResidentOption(result, id, rpg, context);
                 }
             }
+            result.push_back(
+                {Action::OpenPatrol, "순찰대 협력 의뢰 살펴보기",
+                 "정찰 동행에서 실제 보급 화물의 호송으로 이어집니다. T에서도 열 수 있습니다.",
+                 true});
+            result.back().patrolVillage =
+                definition.region >= 0 ? definition.region : context.marketVillage;
             return result;
         }
         if (m_Page == Page::Crafting)
@@ -1037,6 +1175,17 @@ public:
         case Action::Elixir:
         case Action::CraftTonic:
             return G::Flask;
+        case Action::PatrolTalk:
+            return G::Talk;
+        case Action::PatrolAccept:
+        case Action::PatrolPartner:
+        case Action::PatrolStartEscort:
+        case Action::PatrolReserve:
+        case Action::PatrolRecall:
+            return G::Shield;
+        case Action::PatrolReport:
+        case Action::PatrolReportEscort:
+            return G::Check;
         case Action::LearnBolt:
         case Action::BasicSurge:
         case Action::Power:
@@ -1061,6 +1210,8 @@ public:
         case Action::TrackCampSupply:
         case Action::TrackVillageSupply:
         case Action::TrackResident:
+        case Action::OpenPatrol:
+        case Action::PatrolTrack:
         case Action::TravelCamp:
         case Action::TravelVillage:
         case Action::OpenAtlas:
@@ -1117,6 +1268,7 @@ public:
     void Draw(Renderer& r, int width, int height, const RpgProgress& rpg, int level,
               const Context& context)
     {
+        m_EscortShown = false;
         using namespace GameUi;
         InvalidatePointer();
         m_PointerCount = 0;
@@ -1155,11 +1307,11 @@ public:
                                                     : Sage();
         Panel(r, x, y, w, h, accent);
         const Page pages[] = {Page::Inventory, Page::Skills, Page::Journal, Page::Exploration,
-                              Page::Crafting,  Page::Shop,   Page::Bosses};
+                              Page::Crafting,  Page::Shop,   Page::Bosses,  Page::Patrol};
         const char* tabs[] = {"I 소지품", "K 주술", "L 의뢰", "O 탐험",
-                              "C 연금",   "B 교역", "P 토벌"};
-        const float tabW = (w - 32) / 7;
-        for (int i = 0; i < 7; ++i)
+                              "C 연금",   "B 교역", "P 토벌", "T 순찰"};
+        const float tabW = (w - 32) / 8;
+        for (int i = 0; i < 8; ++i)
         {
             const float tx = x + 16 + i * tabW;
             if (m_PointerCount < m_PointerHits.size())
@@ -1186,6 +1338,7 @@ public:
             : m_Page == Page::Skills      ? "공명의 주술"
             : m_Page == Page::Exploration ? "세계에 남긴 흔적"
             : m_Page == Page::Bosses      ? "수호자의 기록"
+            : m_Page == Page::Patrol      ? PatrolContracts::Name(SelectedPatrol())
                                           : "여행자의 소지품";
         Text(r, x + 22, y + 78, title, Paper(), w - 190, 1.25f);
         Chip(r, Glyph::Coin, x + w - 156, y + 53, 140, std::to_string(rpg.Coins()));
@@ -1203,7 +1356,15 @@ public:
                           : Gold());
         }
         std::string contextLine;
-        if (m_Page == Page::Bosses && context.combat)
+        if (m_Page == Page::Patrol && context.patrolContracts)
+        {
+            contextLine =
+                std::string(VillageSociety::Name(SelectedPatrol())) +
+                " / ← → 순찰대 선택 / 공동 정찰 " +
+                std::to_string(context.patrolContracts->records[SelectedPatrol()].marks) + "/3" +
+                (context.nearPatrol ? " / 대화 가능" : " / 원격 열람 · 가까이 다가가세요");
+        }
+        else if (m_Page == Page::Bosses && context.combat)
         {
             contextLine = "현재 사냥터 토벌 " + std::to_string(context.combat->BossesDefeated()) +
                           " / 3  ·  Enter 길잡이 설정/해제";
@@ -1257,6 +1418,12 @@ public:
         }
         const auto selected = Selected(options.size());
         const auto& option = options[selected];
+        if (m_Page == Page::Patrol && option.action == Action::PatrolStartEscort)
+        {
+            m_ShownEscort = option.escortOffer;
+            m_ShownEscortSelection = m_Selected;
+            m_EscortShown = true;
+        }
         const float bodyY = y + 166, bottom = y + h - 64;
         const float listW = wide ? 310.f : w - 40;
         const float listH = wide ? bottom - bodyY : (std::max)(84.f, (bottom - bodyY) * .42f);
@@ -1280,6 +1447,9 @@ public:
                 hit.tradeOffer = item.tradeOffer;
                 hit.bossArena = item.bossArena;
                 hit.residentId = item.residentId;
+                hit.patrolVillage = item.patrolVillage;
+                hit.escortSlot = item.escortOffer.slot;
+                hit.escortTrip = item.escortOffer.trip;
             }
             if (i == selected)
             {
@@ -1662,6 +1832,10 @@ private:
     std::size_t m_RegionIndex = 0;
     std::string m_Feedback;
     bool m_TradeQuotesReady = false;
+    int m_PatrolVillage = 0;
+    bool m_EscortShown = false;
+    PatrolContracts::Offer m_ShownEscort;
+    std::size_t m_ShownEscortSelection = 0;
     bool m_SupplyShown = false;
     VillageSupply::Request m_ShownSupply;
     bool m_CampSupplyShown = false;

@@ -27,6 +27,8 @@
 #include "VillageEconomy.h"
 #include "ResourceRegrowth.h"
 #include "LivingWorld.h"
+#include "PatrolContracts.h"
+#include "ConvoyRoadEvents.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -37,7 +39,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 23;
+    static constexpr int CurrentVersion = 25;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -115,6 +117,8 @@ public:
     VillageSociety society;
     VillageEconomy economy;
     LivingWorld livingWorld;
+    PatrolContracts patrolContracts;
+    ConvoyRoadEvents roadEvents;
     std::map<std::string, Models::Appearance> appearances;
 
     ~LegacyState()
@@ -200,6 +204,8 @@ public:
         VillageSociety loadedSociety;
         VillageEconomy loadedEconomy;
         LivingWorld loadedLivingWorld;
+        PatrolContracts loadedPatrolContracts;
+        ConvoyRoadEvents loadedRoadEvents;
         std::map<std::string, Models::Appearance> loadedAppearances;
         std::string magic;
         unsigned seed = 0;
@@ -320,6 +326,21 @@ public:
         {
             ok = loadedLivingWorld.Read(in);
         }
+        if (ok && version >= 24)
+        {
+            ok = loadedPatrolContracts.Read(in) &&
+                 loadedPatrolContracts.Validate(loadedEconomy, loadedSociety);
+        }
+        else if (ok)
+        {
+            loadedPatrolContracts.SeedCargo(loadedEconomy);
+        }
+
+        if (ok && version >= 25)
+        {
+            ok = loadedRoadEvents.Read(in) &&
+                 loadedRoadEvents.Validate(loadedPatrolContracts, loadedEconomy, loadedSociety);
+        }
 
         if (ok && version >= 4)
         {
@@ -382,6 +403,8 @@ public:
         society = std::move(loadedSociety);
         economy = std::move(loadedEconomy);
         livingWorld = std::move(loadedLivingWorld);
+        patrolContracts = std::move(loadedPatrolContracts);
+        roadEvents = std::move(loadedRoadEvents);
         appearances = std::move(loadedAppearances);
         if (version < 5)
         {
@@ -416,6 +439,8 @@ private:
         VillageSociety society;
         VillageEconomy economy;
         LivingWorld livingWorld;
+        PatrolContracts patrolContracts;
+        ConvoyRoadEvents roadEvents;
         NpcRelationships relationships;
         std::map<std::string, Models::Appearance> appearances;
 
@@ -424,6 +449,7 @@ private:
               regrowth(state.regrowth.SnapshotForSave()), combat(state.combat),
               journey(state.journey.SnapshotForSave()), rpg(state.rpg), skills(state.skills),
               society(state.society), economy(state.economy), livingWorld(state.livingWorld),
+              patrolContracts(state.patrolContracts), roadEvents(state.roadEvents),
               relationships(state.relationships), appearances(state.appearances)
         {
         }
@@ -448,6 +474,8 @@ private:
             relationships.Write(out);
             economy.Write(out);
             livingWorld.Write(out);
+            patrolContracts.Write(out);
+            roadEvents.Write(out);
             out << "APPEARANCES_V1 " << appearances.size() << '\n';
             for (const auto& pair : appearances)
             {

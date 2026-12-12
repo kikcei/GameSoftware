@@ -140,6 +140,12 @@ public:
         return dialogueResident >= 0 && id == static_cast<unsigned>(dialogueResident);
     }
 
+    // Derived each social frame from the bounded, saved road incident. Never serialized here.
+    void HoldRoadCourier(int id)
+    {
+        roadCourier = id;
+    }
+
     static Position Center(int village)
     {
         return {WorldStories::CenterX(village), static_cast<double>(StreetY)};
@@ -255,6 +261,13 @@ public:
     static Position PostOffice(int village)
     {
         return {WorldStories::PostX(village), StreetY - 3.0};
+    }
+
+    static std::array<Position, 4> EscortRoad(int source, int destination)
+    {
+        const auto start = PostStop(source), end = PostStop(destination);
+        const double lane = TravelLane(source, destination);
+        return {{start, {start.x, lane}, {end.x, lane}, end}};
     }
 
     static int At(double x, double y)
@@ -751,6 +764,7 @@ private:
     double accumulator = 0, newsTimer = 0, gossipTimer = 0;
     std::vector<Event> events;
     int dialogueResident = -1; // Transient: loading never leaves a resident held by a closed menu.
+    int roadCourier = -1;
     // Derived cache only: existing state/route fields remain the entire saved routine.
     bool environmentReady = false;
     double environmentSecond = -1;
@@ -1299,7 +1313,9 @@ private:
     {
         for (auto& resident : residents)
         {
-            if (InPlayerDialogue(resident.id) || resident.route.empty())
+            if (InPlayerDialogue(resident.id) || resident.route.empty() ||
+                (roadCourier >= 0 && resident.id == static_cast<unsigned>(roadCourier) &&
+                 resident.courier && resident.state == State::CourierOut))
             {
                 continue;
             }

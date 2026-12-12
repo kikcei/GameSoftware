@@ -28,12 +28,14 @@ struct WorldHudFrame
     const std::vector<WorldMinimapSpan>& minimapSpans;
     const SupplyGuide::View& supplyGuide;
     const NpcGuide::View& npcGuide;
+    const PatrolContracts::Guide& patrolGuide;
     int width = 1280, height = 800;
     std::int64_t chunkX = 0, chunkY = 0;
     std::size_t loadedChunks = 0;
     bool showVillageMap = false, showMinimap = true;
     bool showHelp = false, showDiagnostics = false, showJournal = false, menuOpen = false;
     bool showLivingWorld = false;
+    bool roadAlert = false;
     int selectedResident = -1;
     float noticeTimer = 0;
     int trackedBoss = -1, victoryBoss = -1;
@@ -66,9 +68,17 @@ public:
         {
             DrawBossEncounter(r, *boss);
         }
+        else if (roadAlert && patrolGuide.active)
+        {
+            DrawPatrolGuide(r);
+        }
         else if (npcGuide.active)
         {
             DrawNpcGuide(r);
+        }
+        else if (patrolGuide.active)
+        {
+            DrawPatrolGuide(r);
         }
         else if (supplyGuide.step != SupplyGuide::Step::None)
         {
@@ -158,8 +168,8 @@ public:
         }
         Text(r, x + 22, y + h - 43, "의뢰 완료와 무관하게 침공·퇴각·다음 세대가 이어집니다.",
              Muted(), w - 44, .85f);
-        Text(r, x + 22, y + h - 18, "Y / Esc 접기 · 침공 중에는 안전한 마을로 피신하세요.", Gold(),
-             w - 44, .8f);
+        Text(r, x + 22, y + h - 18, "Y / Esc 접기 · T 순찰 의뢰 · 침공 중 마을로 피신하세요.",
+             Gold(), w - 44, .8f);
     }
 
 private:
@@ -569,6 +579,34 @@ private:
              .75f);
     }
 
+    void DrawPatrolGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showDiagnostics || (showJournal && width < 850) ||
+            width < 480 || height < 480)
+        {
+            return;
+        }
+        const float x = 20, y = 194, w = (std::min)(304.f, width - 240.f);
+        Panel(r, x, y, w, 108, Sage());
+        Icon(r, Glyph::Shield, x + 18, y + 20, 11, Sage());
+        const double dx = patrolGuide.x - services.WorldX(), dy = patrolGuide.y - services.WorldY();
+        const double sx = dx - dy, sy = (dx + dy) * .5, length = std::hypot(sx, sy);
+        if (length > .01)
+        {
+            r.Line({x + 18, y + 20},
+                   {x + 18 + static_cast<float>(sx / length) * 13,
+                    y + 20 + static_cast<float>(sy / length) * 13},
+                   2, Gold());
+        }
+        Text(r, x + 37, y + 25, patrolGuide.title, Paper(), w - 50, .85f);
+        Text(r, x + 14, y + 53, patrolGuide.task, Gold(), w - 28, .8f);
+        Text(r, x + 14, y + 78, patrolGuide.direction, Muted(), w - 28, .75f);
+        Text(r, x + 14, y + 99,
+             roadAlert ? "두 표식에서 E 정비 · T 도로 현황" : "T 순찰 의뢰 · 가까이서 E 대화",
+             Sage(), w - 28, .75f);
+    }
+
     void DrawFarmingGuide(Renderer& r) const
     {
         using namespace GameUi;
@@ -964,7 +1002,7 @@ private:
                 "E  주민·사물과 상호작용, 채집, 신호대, 포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
-                "C 연금술 제작   /   B 마을 교역소   /   Y 세계·순찰대",
+                "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계 현황",
                 "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
                 "R 귀환 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",

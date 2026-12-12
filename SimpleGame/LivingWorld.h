@@ -8,6 +8,7 @@
 #include <ostream>
 #include <string>
 #include <utility>
+#include <vector>
 
 // Persistent ecology and two bounded, active-region patrols. No quest completion gate.
 class LivingWorld
@@ -65,6 +66,36 @@ public:
     std::array<Hunter, 7> hunters;
     std::array<Patrol, 2> patrols;
     Raid champion, calamity;
+    int preferredVillage = -1, reservedVillage = -1; // Transient service directives.
+
+    void AssignPatrols(int preferred, int reserved)
+    {
+        if (preferredVillage != preferred && preferred >= 0 &&
+            std::none_of(patrols.begin(), patrols.end(),
+                         [preferred](const Patrol& p)
+                         {
+                             return p.active && static_cast<int>(p.village) == preferred;
+                         }))
+        {
+            patrols = {};
+        }
+        for (auto& patrol : patrols)
+        {
+            if (patrol.active && static_cast<int>(patrol.village) == reserved)
+            {
+                patrol = {};
+            }
+        }
+        preferredVillage = preferred;
+        reservedVillage = reserved;
+    }
+
+    std::vector<unsigned> TakeJointHunts()
+    {
+        std::vector<unsigned> result;
+        result.swap(jointHunts);
+        return result;
+    }
 
     unsigned Generation() const
     {
@@ -93,10 +124,24 @@ public:
         return patrolBound && patrolRegion == region;
     }
 
-    void Capture(LevelOneCombat& combat, const Key& region, double now)
+    void Capture(LevelOneCombat& combat, const Key& region, double now, double playerX,
+                 double playerY)
     {
         for (const auto& defeat : combat.TakeEcologyDefeats())
         {
+            if (defeat.regular && defeat.playerCredit && PatrolsIn(region))
+            {
+                for (const auto& patrol : patrols)
+                {
+                    if (patrol.active && patrol.health > 0 && !patrol.returning &&
+                        std::hypot(patrol.x - defeat.x, patrol.y - defeat.y) <= 12 &&
+                        std::hypot(patrol.x - playerX, patrol.y - playerY) <= 12 &&
+                        jointHunts.size() < 64)
+                    {
+                        jointHunts.push_back(patrol.village);
+                    }
+                }
+            }
             auto& count = deaths[defeat.species % 3];
             count = (std::min)(1000000000u, count + 1);
             if (defeat.hunter >= 0 && defeat.hunter < 7)
@@ -149,7 +194,7 @@ public:
             champion.due = now + 180;
             calamity.due = now + 1800;
         }
-        Capture(combat, region, now);
+        Capture(combat, region, now, playerX, playerY);
         peakPower = (std::max)(peakPower, combat.Damage() * .7f / combat.FireCooldown());
         peakHealth = (std::max)(peakHealth, combat.MaxHealth());
         for (const auto& hunter : hunters)
@@ -265,6 +310,15 @@ public:
                                               7 +
                                           i) %
                     7;
+                if (preferredVillage >= 0)
+                {
+                    patrol.village = (static_cast<unsigned>(preferredVillage) + i) % 7;
+                }
+                while (static_cast<int>(patrol.village) == reservedVillage ||
+                       (i > 0 && patrols[0].active && patrol.village == patrols[0].village))
+                {
+                    patrol.village = (patrol.village + 1) % 7;
+                }
                 patrol.x = patrol.homeX = patrol.nextX = x;
                 patrol.y = patrol.homeY = patrol.nextY = y;
                 patrol.health = hunters[patrol.village].MaxHealth();
@@ -322,7 +376,7 @@ public:
                     {
                         patrol.recovery = 45;
                     }
-                    Capture(combat, region, now);
+                    Capture(combat, region, now, playerX, playerY);
                 }
                 continue;
             }
@@ -432,6 +486,7 @@ private:
     float peakPower = 18, peakHealth = 100;
     std::array<double, 2> spawnRetry{{0, 0}};
     std::string notice;
+    std::vector<unsigned> jointHunts;
 
     static bool Range(double value, double low, double high)
     {

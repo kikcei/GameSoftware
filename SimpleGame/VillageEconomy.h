@@ -49,6 +49,7 @@ public:
         std::string type, message;
         int village = 0;
         unsigned courier = 0;
+        unsigned delivered = 0;
     };
 
     static constexpr std::size_t CourierCount = WorldStories::VillageCount * 2;
@@ -245,7 +246,7 @@ public:
                       (load.quantity
                            ? " / 창고 공간 부족, " + std::to_string(load.quantity) + "개 반송"
                            : ""),
-                  destination, carrier->id};
+                  destination, carrier->id, delivered};
         return true;
     }
 
