@@ -2953,6 +2953,13 @@ public:
         saveTimer = 0;
     }
 
+    bool SaveCheckpoint()
+    {
+        Save();
+        // A rejected snapshot must not report success from an older completed write.
+        return !savePending && legacy.WaitForSave();
+    }
+
     bool FlushSave()
     {
         return legacy.FlushSave();

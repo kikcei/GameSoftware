@@ -54,7 +54,7 @@ public:
         // Move the replaced job into the parameter so its data is destroyed after the lock.
         m_Latest.swap(snapshot);
         ++m_Status.requested;
-        m_Changed.notify_one();
+        m_Changed.notify_all();
         return true;
     }
 
@@ -64,12 +64,26 @@ public:
         return m_Status;
     }
 
+    // Wait for this generation's first result without stopping later saves or retries.
+    bool Flush()
+    {
+        std::unique_lock<std::mutex> guard(m_Mutex);
+        const auto generation = m_Status.requested;
+        m_Changed.wait(guard,
+                       [this, generation]
+                       {
+                           return m_Stopping || m_Status.committed >= generation ||
+                                  (m_Status.failed && m_Attempted >= generation);
+                       });
+        return m_Status.committed >= generation;
+    }
+
     bool Finish()
     {
         {
             std::lock_guard<std::mutex> guard(m_Mutex);
             m_Stopping = true;
-            m_Changed.notify_one();
+            m_Changed.notify_all();
         }
         if (m_Worker.joinable())
         {
@@ -98,6 +112,7 @@ private:
     std::thread m_Worker;
     Snapshot m_Latest;
     Status m_Status;
+    std::uint64_t m_Attempted = 0;
 
     bool Attempt(const Snapshot& snapshot, double& serializeMs, double& writeMs)
     {
@@ -182,6 +197,8 @@ private:
             {
                 m_Status.committed = generation;
             }
+            m_Attempted = generation;
+            m_Changed.notify_all();
             // Releasing a large captured state must not block the game thread's Poll/Submit.
             guard.unlock();
             snapshot = Snapshot();

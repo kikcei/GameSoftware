@@ -15,6 +15,7 @@ but WITHOUT ANY WARRANTY.
 #include <GLFW/glfw3.h>
 #include "Renderer.h"
 #include "Prototype.h"
+#include "TitleScreen.h"
 #include "RenderDiagnostics.h"
 #include <chrono>
 #include <iostream>
@@ -32,6 +33,10 @@ namespace
 {
     Renderer* renderer = nullptr;
     Prototype world;
+    TitleScreen title;
+    bool worldStarted = false;
+    bool exitPrepared = false;
+    TitleScreen::Command pendingTitleCommand = TitleScreen::Command::None;
     bool keys[GLFW_KEY_LAST + 1] = {};
     using Clock = std::chrono::steady_clock;
     auto lastTick = Clock::now();
@@ -127,6 +132,7 @@ namespace
     void ClearKeys()
     {
         pointerWheel = 0;
+        title.InvalidatePointer();
         world.InvalidateRpgPointer();
         for (bool& key : keys)
         {
@@ -169,13 +175,21 @@ namespace
 
     void Cleanup()
     {
-        if (renderer)
+        if (renderer && worldStarted)
         {
-            world.Save();
-            if (!world.FlushSave())
+            try
             {
-                std::cerr << "[Save] Final snapshot write failed. Check save status and free disk "
-                             "space.\n";
+                const bool captured = exitPrepared || world.SaveCheckpoint();
+                const bool flushed = world.FlushSave();
+                if (!captured || !flushed)
+                {
+                    std::cerr << "[Save] Final snapshot write failed. Check save status and free "
+                                 "disk space.\n";
+                }
+            }
+            catch (const std::exception& error)
+            {
+                std::cerr << "[Save] Final snapshot error: " << error.what() << '\n';
             }
         }
 
@@ -284,7 +298,14 @@ namespace
         if (renderer)
         {
             const auto start = Clock::now();
-            world.Draw(*renderer);
+            if (title.Active())
+            {
+                title.Draw(*renderer, framebufferWidth, framebufferHeight);
+            }
+            else
+            {
+                world.Draw(*renderer);
+            }
             const auto drawn = Clock::now();
             glfwSwapBuffers(window);
             const auto swapped = Clock::now();
@@ -296,6 +317,7 @@ namespace
 
     void Resize(int w, int h)
     {
+        title.InvalidatePointer();
         if (renderer)
         {
             renderer->Resize(w, h);
@@ -304,7 +326,91 @@ namespace
         world.Resize(w, h);
     }
 
-    void KeyDown(GLFWwindow* window, int key)
+    void ApplyTitleCommand(TitleScreen::Command command)
+    {
+        if (command != TitleScreen::Command::None &&
+            pendingTitleCommand == TitleScreen::Command::None)
+        {
+            pendingTitleCommand = command;
+            title.InvalidatePointer();
+        }
+    }
+
+    void PauseGame()
+    {
+        title.OpenPause();
+        ClearKeys();
+        lastTick = Clock::now();
+        resetSchedule = true;
+        RenderDiagnostics::Get().Event("application_phase=pause");
+    }
+
+    void ProcessTitleCommand(GLFWwindow* window)
+    {
+        using Command = TitleScreen::Command;
+        const auto command = pendingTitleCommand;
+        pendingTitleCommand = Command::None;
+        if (command == Command::None)
+        {
+            return;
+        }
+        if (command == Command::Start || command == Command::Resume)
+        {
+            const bool firstStart = !worldStarted;
+            if (firstStart)
+            {
+                if (command != Command::Start)
+                {
+                    return;
+                }
+                world.OpenSave(&renderer->ModelSystem().Assets());
+                renderer->ModelSystem().Warmup(world.ModelAppearances());
+                worldStarted = true;
+            }
+            title.Dismiss();
+            RenderDiagnostics::Get().Event(firstStart ? "title_start_game" : "title_resume_game");
+        }
+        else if (!worldStarted)
+        {
+            if (command == Command::Exit)
+            {
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+            }
+        }
+        else
+        {
+            bool saved = false;
+            try
+            {
+                saved = world.SaveCheckpoint();
+            }
+            catch (const std::exception& error)
+            {
+                RenderDiagnostics::Get().Event(std::string("save_checkpoint_error reason=") +
+                                               error.what());
+            }
+            if (!saved)
+            {
+                title.ShowSaveError();
+                RenderDiagnostics::Get().Event("save_checkpoint_failed");
+            }
+            else if (command == Command::Home)
+            {
+                title.OpenHome();
+                RenderDiagnostics::Get().Event("application_phase=title_resume_available");
+            }
+            else
+            {
+                exitPrepared = true;
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+            }
+        }
+        ClearKeys();
+        lastTick = Clock::now();
+        resetSchedule = true;
+    }
+
+    void KeyDown(int key)
     {
         if (!keys[key])
         {
@@ -313,7 +419,7 @@ namespace
             {
                 if (!world.CloseRpg())
                 {
-                    glfwSetWindowShouldClose(window, GLFW_TRUE);
+                    PauseGame();
                 }
 
                 return;
@@ -505,7 +611,7 @@ namespace
         }
     }
 
-    void KeyCallback(GLFWwindow* window, int key, int, int action, int)
+    void KeyCallback(GLFWwindow*, int key, int, int action, int)
     {
         if (key < 0 || key > GLFW_KEY_LAST || action == GLFW_REPEAT)
         {
@@ -520,6 +626,40 @@ namespace
         {
             return;
         }
+        if (title.Active())
+        {
+            if (keys[key])
+            {
+                return;
+            }
+            keys[key] = true;
+            using Input = TitleScreen::Input;
+            if (key == GLFW_KEY_UP || key == GLFW_KEY_W)
+            {
+                title.Key(Input::Up);
+            }
+            else if (key == GLFW_KEY_DOWN || key == GLFW_KEY_S || key == GLFW_KEY_TAB)
+            {
+                title.Key(Input::Down);
+            }
+            else if (key == GLFW_KEY_LEFT)
+            {
+                title.Key(Input::Left);
+            }
+            else if (key == GLFW_KEY_RIGHT)
+            {
+                title.Key(Input::Right);
+            }
+            else if (key == GLFW_KEY_ESCAPE)
+            {
+                ApplyTitleCommand(title.Key(Input::Back));
+            }
+            else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE)
+            {
+                ApplyTitleCommand(title.Key(Input::Confirm));
+            }
+            return;
+        }
         if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F8)
         {
             if (!keys[key])
@@ -530,14 +670,15 @@ namespace
         }
         else
         {
-            KeyDown(window, key);
+            KeyDown(key);
         }
     }
 
     bool PointerPosition(GLFWwindow* window, float& x, float& y)
     {
-        if (!renderer || !focused || iconified || resizePending || !world.RpgOpen() ||
-            framebufferWidth <= 0 || framebufferHeight <= 0)
+        if (!renderer || !focused || iconified || resizePending ||
+            (!title.Active() && !world.RpgOpen()) || framebufferWidth <= 0 ||
+            framebufferHeight <= 0)
         {
             return false;
         }
@@ -571,12 +712,25 @@ namespace
         float x = 0, y = 0;
         if (PointerPosition(window, x, y))
         {
-            world.ClickRpgPointer(x, y, button == GLFW_MOUSE_BUTTON_RIGHT);
+            if (title.Active())
+            {
+                ApplyTitleCommand(title.Click(x, y, framebufferWidth, framebufferHeight,
+                                              button == GLFW_MOUSE_BUTTON_RIGHT));
+            }
+            else
+            {
+                world.ClickRpgPointer(x, y, button == GLFW_MOUSE_BUTTON_RIGHT);
+            }
         }
     }
 
     void ScrollCallback(GLFWwindow* window, double, double offset)
     {
+        if (title.Active())
+        {
+            pointerWheel = 0;
+            return;
+        }
         float x = 0, y = 0;
         if (!std::isfinite(offset) || !PointerPosition(window, x, y))
         {
@@ -615,11 +769,32 @@ namespace
         resetSchedule = true;
     }
 
+    void CloseCallback(GLFWwindow* window)
+    {
+        if (!worldStarted || exitPrepared)
+        {
+            return;
+        }
+        // Native close requests must also keep the session alive if saving fails.
+        glfwSetWindowShouldClose(window, GLFW_FALSE);
+        if (!title.Active())
+        {
+            PauseGame();
+        }
+        pendingTitleCommand = TitleScreen::Command::SaveExit;
+        title.InvalidatePointer();
+    }
+
     void Tick(bool active)
     {
         const auto now = Clock::now();
         const float elapsed = std::chrono::duration<float>(now - lastTick).count();
         lastTick = now;
+        if (title.Active())
+        {
+            title.Update(active ? elapsed : 0.f);
+            return;
+        }
         const bool playing = active && !world.RpgOpen();
         const float dt = playing ? (std::min)(elapsed, .05f) : 0.f;
         const bool fast = playing && (keys[GLFW_KEY_LEFT_SHIFT] || keys[GLFW_KEY_RIGHT_SHIFT]);
@@ -643,6 +818,12 @@ namespace
             const auto eventsStart = Clock::now();
             glfwPollEvents();
             loop.eventMs += Milliseconds(eventsStart, Clock::now());
+            if (glfwWindowShouldClose(window))
+            {
+                break;
+            }
+            // Loading and save waits happen on the main loop, never inside GLFW callbacks.
+            ProcessTitleCommand(window);
             if (glfwWindowShouldClose(window))
             {
                 break;
@@ -679,6 +860,14 @@ namespace
                 resizePending = false;
             }
             const auto updateStart = Clock::now();
+            if (active && title.Active())
+            {
+                float x = 0, y = 0;
+                if (PointerPosition(window, x, y))
+                {
+                    title.Hover(x, y, framebufferWidth, framebufferHeight);
+                }
+            }
             Tick(active);
             loop.updateMs = Milliseconds(updateStart, Clock::now());
             loop.focused = active;
@@ -769,8 +958,6 @@ int RunApplication(const LoopOptions& options)
         return 1;
     }
     world.Resize(framebufferWidth, framebufferHeight);
-    world.OpenSave(&renderer->ModelSystem().Assets());
-    renderer->ModelSystem().Warmup(world.ModelAppearances());
     focused = glfwGetWindowAttrib(window.get(), GLFW_FOCUSED) == GLFW_TRUE;
     iconified = glfwGetWindowAttrib(window.get(), GLFW_ICONIFIED) == GLFW_TRUE;
     glfwSetFramebufferSizeCallback(window.get(), FramebufferCallback);
@@ -779,6 +966,7 @@ int RunApplication(const LoopOptions& options)
     glfwSetScrollCallback(window.get(), ScrollCallback);
     glfwSetWindowFocusCallback(window.get(), FocusCallback);
     glfwSetWindowIconifyCallback(window.get(), IconifyCallback);
+    glfwSetWindowCloseCallback(window.get(), CloseCallback);
     RenderDiagnostics::Get().Event(
         std::string("framework=GLFW version=") + glfwGetVersionString() +
         " glew=2.1.0_static vsync=" + std::to_string(options.swapInterval) +
@@ -794,9 +982,11 @@ int RunApplication(const LoopOptions& options)
         " framebuffer=" + std::to_string(framebufferWidth) + "x" +
         std::to_string(framebufferHeight) + " content_scale=" + std::to_string(scaleX) + "," +
         std::to_string(scaleY));
-    std::cout << "WASD 이동 | 자동 조준·공격·습득 | Q 사거리 | E 교감·채집 | R 광장 | N 미니맵 | M "
+    RenderDiagnostics::Get().Event("application_phase=title");
+    std::cout << "표지: 게임 시작하기 / 조작법 / 나가기 | WASD 이동 | 자동 조준·공격·습득 | Q "
+                 "사거리 | E 교감·채집 | R 광장 | N 미니맵 | M "
                  "마을 | "
-                 "F8 모델 전환 | Esc 저장·종료\n";
+                 "F8 모델 전환 | Esc 메뉴 닫기·일시정지\n";
     RunLoop(window.get(), options);
     return 0;
 }

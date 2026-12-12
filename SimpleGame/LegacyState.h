@@ -560,6 +560,17 @@ public:
         }
     }
 
+    bool WaitForSave()
+    {
+        if (!writable || !writer)
+        {
+            return false;
+        }
+        const bool success = writer->Flush();
+        PollSave();
+        return success;
+    }
+
     bool FlushSave()
     {
         if (!writer)
