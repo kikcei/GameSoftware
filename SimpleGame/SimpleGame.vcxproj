@@ -185,6 +185,7 @@
     <ClInclude Include="RpgMenu.h" />
     <ClInclude Include="GameUi.h" />
     <ClInclude Include="TitleScreen.h" />
+    <ClInclude Include="CalamityGuide.h" />
     <ClInclude Include="WorldServices.h" />
     <ClInclude Include="WorldHud.h" />
     <ClInclude Include="ResourceRegrowth.h" />

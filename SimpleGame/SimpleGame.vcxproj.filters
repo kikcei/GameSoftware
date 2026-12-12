@@ -59,6 +59,7 @@
     <ClInclude Include="RpgMenu.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="GameUi.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="TitleScreen.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="CalamityGuide.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="WorldServices.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="WorldHud.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ResourceRegrowth.h"><Filter>헤더 파일</Filter></ClInclude>

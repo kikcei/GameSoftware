@@ -6,6 +6,7 @@
 #include "WorldAtmosphere.h"
 #include "SupplyGuide.h"
 #include "NpcGuide.h"
+#include "CalamityGuide.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -60,13 +61,22 @@ public:
         DrawInterface(r);
         const auto* boss = ActiveBoss();
         const bool victory = !boss && victoryRemaining > 0 && BossJournal::Valid(victoryBoss);
-        if (victory)
+        const auto calamity = CalamityGuide::Evaluate(services);
+        if (boss)
+        {
+            DrawBossEncounter(r, *boss, calamity);
+            if (calamity.urgent && width >= 1100)
+            {
+                DrawCalamityGuide(r, calamity, true);
+            }
+        }
+        else if (calamity.urgent)
+        {
+            DrawCalamityGuide(r, calamity);
+        }
+        else if (victory)
         {
             DrawBossVictory(r);
-        }
-        else if (boss)
-        {
-            DrawBossEncounter(r, *boss);
         }
         else if (roadAlert && patrolGuide.active)
         {
@@ -92,12 +102,13 @@ public:
         {
             DrawFarmingGuide(r);
         }
-        if (!boss && !victory && (showMinimap || showVillageMap))
+        if ((calamity.urgent || (!boss && !victory)) && (showMinimap || showVillageMap))
         {
-            DrawLevelMap(r);
+            DrawLevelMap(r, calamity);
         }
-        if (!boss && !victory)
+        if (!calamity.urgent && !boss && !victory)
         {
+            DrawCalamityStatus(r, calamity);
             DrawQuestTracker(r);
         }
     }
@@ -173,6 +184,68 @@ public:
     }
 
 private:
+
+    void DrawCalamityGuide(Renderer& r, const CalamityGuide::View& guide,
+                           bool besideBoss = false) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showDiagnostics || showJournal || width < 480 || height < 480)
+        {
+            return;
+        }
+        const bool exposed = guide.phase == CalamityGuide::Phase::Exposed;
+        const auto tint = exposed ? Danger() : Gold();
+        const bool compact = height < 620 && (besideBoss || width < 1100);
+        const float w = besideBoss ? 304.f : (std::min)(500.f, width - 40.f);
+        const float centerX = (width - w) / 2;
+        const float x = besideBoss ? 20.f : width >= 1100 ? (std::max)(340.f, centerX) : centerX;
+        const float y = besideBoss || width < 1100 ? 194.f : 20.f;
+        Panel(r, x, y, w, compact ? 84.f : 132.f, tint);
+        Icon(r, Glyph::Shield, x + 25, y + 25, 14, tint);
+        if (guide.target)
+        {
+            const double dx = guide.x - services.WorldX(), dy = guide.y - services.WorldY();
+            const double sx = dx - dy, sy = (dx + dy) * .5, length = std::hypot(sx, sy);
+            if (length > .01)
+            {
+                r.Line({x + 25, y + 25},
+                       {x + 25 + static_cast<float>(sx / length) * 17,
+                        y + 25 + static_cast<float>(sy / length) * 17},
+                       2, Sage());
+            }
+        }
+        Text(r, x + 51, y + 28, guide.title, Paper(), w - 67, 1.05f);
+        Text(r, x + 16, y + 54, guide.task, tint, w - 32, .9f);
+        Text(r, x + 16, y + 78, guide.direction, Muted(), w - 32, .8f);
+        if (!compact)
+        {
+            Text(r, x + 16, y + 103,
+                 exposed ? "파동 갱신 " + std::to_string(guide.stormSeconds) +
+                               "초 · 붉은 바닥 예고를 피하세요"
+                         : "출현 장소가 확보되면 침공합니다 · Y 세계 현황",
+                 Paper(), w - 32, .8f);
+            Text(r, x + 16, y + 124,
+                 exposed ? "생존 우선 · 의뢰·인물·보급 추적은 유지됩니다"
+                         : "광장과 성문 안쪽에서 다음 원정을 준비하세요",
+                 Sage(), w - 32, .75f);
+        }
+    }
+
+    void DrawCalamityStatus(Renderer& r, const CalamityGuide::View& guide) const
+    {
+        if (guide.phase == CalamityGuide::Phase::None || menuOpen || showHelp || showDiagnostics ||
+            showJournal || width < 1100 || height < 480)
+        {
+            return;
+        }
+        using namespace GameUi;
+        const float w = 420, x = (width - w) / 2;
+        const auto tint = guide.phase == CalamityGuide::Phase::Sheltered ? Sage() : Gold();
+        Panel(r, x, 20, w, 70, tint);
+        Icon(r, Glyph::Shield, x + 23, 43, 12, tint);
+        Text(r, x + 46, 47, guide.title, Paper(), w - 62, .9f);
+        Text(r, x + 16, 76, guide.task, tint, w - 32, .8f);
+    }
 
     std::string RaidStatus(const LivingWorld::Raid& raid, const char* name) const
     {
@@ -284,26 +357,40 @@ private:
         return found;
     }
 
-    void DrawBossEncounter(Renderer& r, const LevelOneCombat::Enemy& boss) const
+    void DrawBossEncounter(Renderer& r, const LevelOneCombat::Enemy& boss,
+                           const CalamityGuide::View& calamity) const
     {
         using namespace GameUi;
         if (showHelp || showDiagnostics || showJournal || width < 480 || height < 480)
         {
             return;
         }
-        const float w = (std::min)(500.f, width - 40.f), x = (width - w) / 2;
+        const float w = (std::min)(500.f, width - 40.f);
+        const float x =
+            calamity.urgent && width >= 1100 ? (std::max)(340.f, (width - w) / 2) : (width - w) / 2;
         const float y = width >= 1100 ? 20.f : 194.f;
         const bool compact = width < 1100 && height < 540;
         const bool enraged = boss.health <= boss.maxHealth * .5f;
         const Color tint = enraged ? Danger() : Gold();
         Panel(r, x, y, w, compact ? 80.f : 112.f, tint);
-        const char* name = boss.worldBoss == 2 ? "재앙의 마왕 · 피신 권고"
+        std::string name = boss.worldBoss == 2 ? "재앙의 마왕 · 피신 권고"
                            : boss.worldBoss == 1
                                ? "배회 지배자 · 반복 침공"
                                : BossJournal::Name(legacy.journey.StageTwo(), boss.bossArena);
+        if (calamity.urgent && compact)
+        {
+            name += " · R 귀환";
+        }
         Icon(r, Glyph::Crystal, x + 19, y + 23, 10, tint);
         Text(r, x + 38, y + 28, name, Paper(), w - 160);
-        Text(r, x + w - 116, y + 28, enraged ? "2단계 · 각성" : "1단계 · 탐색", tint, 105, .8f);
+        Text(
+            r, x + w - 116, y + 28,
+            calamity.urgent
+                ? std::string(calamity.phase == CalamityGuide::Phase::Exposed ? "퇴각 " : "재앙 ") +
+                      std::to_string(calamity.seconds) + "초"
+            : enraged ? "2단계 · 각성"
+                      : "1단계 · 탐색",
+            tint, 105, .8f);
         Bar(r, x + 16, y + 39, w - 32, 9, boss.health / boss.maxHealth, tint);
         r.Rect(x + w / 2, y + 37, 1, 13, Paper());
         const bool warning = boss.telegraph > 0;
@@ -320,15 +407,16 @@ private:
         if (!compact)
         {
             Text(r, x + 16, y + 94,
-                 warning || charging ? BossTactics::Advice(boss.pattern)
-                                     : "Space 회피  ·  F 공명 파열  ·  X 보호막",
+                 calamity.urgent       ? calamity.task
+                 : warning || charging ? BossTactics::Advice(boss.pattern)
+                                       : "Space 회피  ·  F 공명 파열  ·  X 보호막",
                  Muted(), w - 32, .85f);
         }
         Bar(r, x + 16, y + (compact ? 75 : 102), w - 32, 2,
             warning ? 1 - boss.telegraph / BossAttackTiming::Windup : 0, Danger());
     }
 
-    void DrawLevelMap(Renderer& r) const
+    void DrawLevelMap(Renderer& r, const CalamityGuide::View& calamity) const
     {
         if (menuOpen || showHelp)
         {
@@ -411,6 +499,13 @@ private:
                 }
             }
         }
+        if (calamity.urgent && calamity.target)
+        {
+            marker(calamity.x, calamity.y, 4, GameUi::Sage());
+            GameUi::Ring(r, x + static_cast<float>(calamity.x + .5) * scale,
+                         y + 32 + static_cast<float>(calamity.y + .5) * scale, 7, GameUi::Sage(),
+                         12);
+        }
         marker(services.CombatX(), services.CombatY(), 3, Color(1, .97f, .85f));
         if (RegionMemories::External(legacy.journey.ActiveRegion()))
         {
@@ -425,7 +520,8 @@ private:
         }
 
         const auto legend =
-            r.FitText(npcGuide.active                               ? "연녹 인물 / 보라 의뢰"
+            r.FitText(calamity.urgent && calamity.target            ? "연녹 대피 / 붉은 재앙"
+                      : npcGuide.active                             ? "연녹 인물 / 보라 의뢰"
                       : supplyGuide.step != SupplyGuide::Step::None ? "금색 물자 / 보라 의뢰"
                       : trackedBoss >= 0                            ? "금색 토벌 / 보라 의뢰"
                                                                     : "보라 의뢰 / 청록 신호대",
