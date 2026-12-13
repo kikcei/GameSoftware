@@ -220,7 +220,7 @@ public:
         const float x = (width - w) / 2, y = (height - h) / 2;
         Panel(r, x, y, w, h, Sage());
         Icon(r, Glyph::Compass, x + 28, y + 29, 15, Sage());
-        Text(r, x + 56, y + 34, "살아 있는 야생 · 세계 현황", Paper(), w - 76, 1.15f);
+        Text(r, x + 56, y + 34, "살아 있는 세계 · 현황 관측", Paper(), w - 76, 1.15f);
         const auto& world = legacy.livingWorld;
         Text(r, x + 22, y + 64,
              "야생 세대 " + std::to_string(world.Generation()) + " · 몬스터 체력 배율 " +
@@ -235,20 +235,37 @@ public:
             const auto& hunter = world.hunters[i];
             if (i % 2 == 0)
             {
-                r.Rect(x + 16, y + 172 + i * 26, w - 32, 25, Color(.12f, .17f, .18f, .6f));
+                r.Rect(x + 16, y + 172 + i * 23, w - 32, 22, Color(.12f, .17f, .18f, .6f));
             }
-            Icon(r, Glyph::Blade, x + 30, y + 184 + i * 26, 8, hunter.weapon ? Gold() : Muted());
-            Text(r, x + 46, y + 190 + i * 26,
+            Icon(r, Glyph::Blade, x + 30, y + 184 + i * 23, 8, hunter.weapon ? Gold() : Muted());
+            Text(r, x + 46, y + 190 + i * 23,
                  std::string(VillageSociety::Name(i)) + " · Lv." + std::to_string(hunter.Level()) +
                      " · " + hunter.WeaponName() + "+" + std::to_string(hunter.weapon) +
                      " · 사냥 " + std::to_string(hunter.kills) + " · 공격 " +
                      std::to_string(static_cast<unsigned>(hunter.Damage())),
                  Paper(), w - 68, .85f);
         }
-        Text(r, x + 22, y + h - 43, "의뢰 완료와 무관하게 침공·퇴각·다음 세대가 이어집니다.",
-             Muted(), w - 44, .85f);
-        Text(r, x + 22, y + h - 18, "Y / Esc 접기 · T 순찰 의뢰 · 침공 중 마을로 피신하세요.",
-             Gold(), w - 44, .8f);
+        const auto& society = legacy.society;
+        Text(r, x + 22, y + h - 72,
+             "주민 " + std::to_string(society.residents.size()) + " · 관계 " +
+                 std::to_string(society.bonds.All().size()) + "쌍 · 교류 " +
+                 std::to_string(society.conversations) + "회 · 편지 도착 " +
+                 std::to_string(society.lettersDelivered),
+             Sage(), w - 44, .78f);
+        const auto& recovery = legacy.cargoRecovery;
+        const std::string transport =
+            legacy.convoyAmbush.Active()
+                ? "습격자 " + std::to_string(legacy.convoyAmbush.battle.enemies.size()) + "명"
+            : legacy.roadEvents.Active()    ? "도로 정비 중"
+            : recovery.Active()             ? "화물 수습 중"
+            : legacy.patrolContracts.Busy() ? "호송 협력 중"
+                                            : "호위 배정 없음";
+        Text(r, x + 22, y + h - 49,
+             "물자길 · " + transport + " · 미인계 " + std::to_string(recovery.Outstanding()) +
+                 "개 · 직접 운반 " + std::to_string(recovery.Carried()) + "개",
+             Muted(), w - 44, .78f);
+        Text(r, x + 22, y + h - 18,
+             "Y / Esc 접기 · T 순찰 의뢰 · 의뢰 뒤에도 세계는 계속 변합니다.", Gold(), w - 44, .8f);
     }
 
 private:
@@ -1439,7 +1456,7 @@ private:
                 "E 주변 상호작용 / 주민·자원 이름 클릭: 대화·채집 / 신호대·포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
-                "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계 현황",
+                "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계·사회 관측",
                 "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
                 "R 귀환 / 5 거점 휴식 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "6 최근 귀환 요약 / 메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
