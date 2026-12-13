@@ -39,6 +39,7 @@ struct WorldHudFrame
     bool roadAlert = false;
     int selectedResident = -1;
     float noticeTimer = 0;
+    float tonicFeedback = 0;
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
     float victoryRemaining = 0;
@@ -858,7 +859,12 @@ private:
             r.Rect(0, 7, 7, height - 14.f, flash);
             r.Rect(width - 7.f, 7, 7, height - 14.f, flash);
         }
-        Panel(r, x, y, w, 130);
+        const bool alive = !combat.PlayerDead();
+        const bool critical = alive && combat.health <= combat.MaxHealth() * .3f;
+        const bool tonicReady = alive && legacy.CanSave() && legacy.rpg.Tonics() > 0 &&
+                                combat.health < combat.MaxHealth();
+        const Color healthTint = tonicFeedback > 0 ? Sage() : critical ? Danger() : Gold();
+        Panel(r, x, y, w, 130, healthTint);
         Ring(r, x + 32, y + 35, 21, Gold(), 12);
         Icon(r, Glyph::Crystal, x + 32, y + 32, 14, Violet());
         Text(r, x + 20, y + 65, std::to_string(combat.level), Paper(), 37, 1.1f);
@@ -879,9 +885,15 @@ private:
         Text(r, x + 66, y + 26, district, Gold(), w - 82);
         const std::string health = std::to_string(static_cast<int>(combat.health)) + " / " +
                                    std::to_string(static_cast<int>(combat.MaxHealth()));
-        Text(r, x + 66, y + 49, "체력  " + health, Paper(), w - 82, .85f);
+        Text(r, x + 66, y + 49, "체력  " + health, critical ? Danger() : Paper(), w - 176, .85f);
+        const char* recoveryHint = !alive              ? "회복 대기"
+                                   : tonicFeedback > 0 ? "영약 회복"
+                                   : tonicReady        ? "4 영약"
+                                   : critical          ? "R 귀환"
+                                                       : "";
+        Text(r, x + w - 94, y + 49, recoveryHint, healthTint, 78, .78f);
         Bar(r, x + 68, y + 56, w - 86, 11, combat.health / combat.MaxHealth(),
-            Color(.66f, .24f, .29f));
+            tonicFeedback > 0 ? Sage() : Color(.66f, .24f, .29f));
         Text(r, x + 66, y + 86,
              "마력  " + std::to_string(static_cast<int>(legacy.skills.Mana())) + " / 100", Muted(),
              w - 82, .85f);
@@ -894,7 +906,10 @@ private:
         Panel(r, x, y + 140, w, 33);
         Chip(r, Glyph::Coin, x + 9, y + 143, 104, std::to_string(legacy.rpg.Coins()));
         Chip(r, Glyph::Herb, x + 112, y + 143, 88, std::to_string(legacy.rpg.Herbs()), Sage());
-        Chip(r, Glyph::Flask, x + 208, y + 143, 84, std::to_string(legacy.rpg.Tonics()), Violet());
+        const Color tonicTint = tonicReady ? (critical ? Danger() : Sage()) : Muted();
+        Icon(r, Glyph::Flask, x + 220, y + 156, 10, tonicTint);
+        Text(r, x + 238, y + 162, std::to_string(legacy.rpg.Tonics()), tonicTint, 30, .85f);
+        Key(r, x + 272, y + 145, "4", tonicTint, 22);
 
         const float gap = 6, slotW = (std::max)(48.f, (std::min)(92.f, (width - 56.f) / 5));
         const float hotW = slotW * 5 + gap * 4, hotX = (width - hotW) / 2, hotY = height - 112.f;
@@ -1093,7 +1108,7 @@ private:
             Text(r, hx + 66, hy + 40, "여행자의 길잡이", Paper(), hw - 90, 1.3f);
             const char* instructions[] = {
                 "W A S D  이동   /   Shift 달리기   /   + - 확대·축소",
-                "자동 공격·습득   /   Z 공명탄   X 보호막   V 생명 환원",
+                "자동 공격·습득 / 4 영약 / Z 공명탄 X 보호막 V 생명 환원",
                 "Space 잔향 도약   /   F 공명 파열   /   보스 예고 뒤 반격",
                 "E  주민·사물과 상호작용, 채집, 신호대, 포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",

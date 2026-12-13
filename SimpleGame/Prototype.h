@@ -118,6 +118,7 @@ class Prototype
 
     std::vector<MinimapSpan> minimapSpans;
     float saveTimer = 0, noticeTimer = 10;
+    float tonicFeedback = 0;
     bool savePending = false, resetRegionScene = false;
     bool showJournal = false;
     RpgMenu rpgMenu;
@@ -212,6 +213,7 @@ class Prototype
         frame.menuOpen = rpgMenu.Open();
         frame.selectedResident = selectedResident;
         frame.noticeTimer = noticeTimer;
+        frame.tonicFeedback = tonicFeedback;
         frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
         frame.victoryBoss = victoryBoss;
         frame.victoryCount = victoryCount;
@@ -610,8 +612,41 @@ class Prototype
         noticeTimer = 7;
     }
 
+    bool ConsumeTonic(std::string& message)
+    {
+        if (!legacy.CanSave())
+        {
+            message = "저장할 수 없는 상태에서는 영약을 사용할 수 없습니다.";
+            return false;
+        }
+        if (legacy.combat.PlayerDead())
+        {
+            message = "쓰러진 동안에는 영약을 사용할 수 없습니다.";
+            return false;
+        }
+        if (legacy.combat.health >= legacy.combat.MaxHealth())
+        {
+            message = "체력이 가득 차 영약을 보존했습니다.";
+            return false;
+        }
+        if (!legacy.rpg.Tonics())
+        {
+            message = "회복 영약이 없습니다. C 제작 · B 교역소에서 준비하세요.";
+            return false;
+        }
+        if (!legacy.combat.UseTonic(legacy.rpg))
+        {
+            message = "지금은 영약을 사용할 수 없습니다.";
+            return false;
+        }
+        tonicFeedback = 1.5f;
+        message = "회복 영약 사용 · 남은 " + std::to_string(legacy.rpg.Tonics()) + "개";
+        return true;
+    }
+
     void RespawnAtPlaza()
     {
+        tonicFeedback = 0;
         chunkX = chunkY = 0;
         localX = LevelOneMap::PlazaX;
         localY = LevelOneMap::PlazaY;
@@ -3267,6 +3302,23 @@ public:
         rpgMenu.AdjustTradeQuantity(direction);
     }
 
+    void UseQuickTonic()
+    {
+        if (RpgOpen() || showJournal || showDiagnostics)
+        {
+            return;
+        }
+        const unsigned lessons = legacy.combat.LearnedLessons();
+        std::string message;
+        if (ConsumeTonic(message))
+        {
+            RecordNewLessons(lessons);
+            monitoring.Record("tonic_used", message, VillageId(chunkX, chunkY), "player");
+            Save();
+        }
+        Notice(message);
+    }
+
     void UseSkill(PlayerSkills::Id id)
     {
         if (rpgMenu.Open() || !legacy.CanSave())
@@ -3801,8 +3853,7 @@ public:
             break;
         }
         case Action::Tonic:
-            changed = legacy.combat.UseTonic(legacy.rpg);
-            message = changed ? "회복 영약을 사용했습니다." : "체력이 가득 차 영약을 보존했습니다.";
+            changed = ConsumeTonic(message);
             break;
         case Action::EquipSimple:
         case Action::EquipAsh:
@@ -4734,6 +4785,7 @@ public:
                      fallen.end());
         time += dt;
         noticeTimer = (std::max)(0.f, noticeTimer - dt);
+        tonicFeedback = (std::max)(0.f, tonicFeedback - dt);
         victoryRemaining = (std::max)(0.f, victoryRemaining - dt);
 
         const bool wasHunting = InHunting();

@@ -1131,7 +1131,8 @@ public:
         }
         std::vector<Option> result{
             {Action::Tonic, "회복 영약 사용 (" + std::to_string(rpg.Tonics()) + ")",
-             "체력을 40 + 영성 투자 1당 3 회복합니다. 체력이 가득 차면 소모하지 않습니다.",
+             "체력을 40 + 영성 투자 1당 3 회복합니다. 체력이 가득 차면 소모하지 않습니다. "
+             "메뉴 밖에서는 4로 빠르게 사용합니다.",
              rpg.Tonics() > 0}};
         for (unsigned i = 0; i < 3; ++i)
         {

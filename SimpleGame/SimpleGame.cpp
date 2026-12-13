@@ -513,6 +513,12 @@ namespace
                 world.ToggleGrid();
             }
 
+            if (key == GLFW_KEY_4 || key == GLFW_KEY_KP_4)
+            {
+                world.UseQuickTonic();
+                return;
+            }
+
             if (key == GLFW_KEY_Z || key == GLFW_KEY_X || key == GLFW_KEY_V)
             {
                 world.UseSkill(key == GLFW_KEY_Z   ? PlayerSkills::Id::Bolt
@@ -986,7 +992,7 @@ int RunApplication(const LoopOptions& options)
     std::cout << "표지: 게임 시작하기 / 조작법 / 나가기 | WASD 이동 | 자동 조준·공격·습득 | Q "
                  "사거리 | E 교감·채집 | R 광장 | N 미니맵 | M "
                  "마을 | "
-                 "F8 모델 전환 | Esc 메뉴 닫기·일시정지\n";
+                 "4 영약 빠른 사용 | F8 모델 전환 | Esc 메뉴 닫기·일시정지\n";
     RunLoop(window.get(), options);
     return 0;
 }
