@@ -7,6 +7,7 @@
 #include "SupplyGuide.h"
 #include "NpcGuide.h"
 #include "CalamityGuide.h"
+#include "CampRest.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -40,6 +41,8 @@ struct WorldHudFrame
     int selectedResident = -1;
     float noticeTimer = 0;
     float tonicFeedback = 0;
+    float restRemaining = 0;
+    int restVillage = -1;
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
     float victoryRemaining = 0;
@@ -74,6 +77,10 @@ public:
         else if (calamity.urgent)
         {
             DrawCalamityGuide(r, calamity);
+        }
+        else if (restRemaining > 0)
+        {
+            DrawRestGuide(r);
         }
         else if (victory)
         {
@@ -185,6 +192,33 @@ public:
     }
 
 private:
+
+    void DrawRestGuide(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showJournal || showDiagnostics || width < 480 || height < 480)
+        {
+            return;
+        }
+        const bool compact = height < 620;
+        const float x = 20, y = 194, w = 304;
+        Panel(r, x, y, w, compact ? 84.f : 112.f, Sage());
+        Icon(r, Glyph::Home, x + 22, y + 24, 12, Sage());
+        Text(r, x + 44, y + 29,
+             restVillage >= 0 ? std::string(VillageSociety::Name(restVillage)) + " 휴식"
+                              : "정착 야영지 휴식",
+             Paper(), w - 58, .9f);
+        Text(r, x + 16, y + 54,
+             "회복까지 " + std::to_string(static_cast<int>(std::ceil(restRemaining))) +
+                 "초 · 5 중단",
+             Sage(), w - 32, .85f);
+        Bar(r, x + 16, y + 68, w - 32, 4, 1 - restRemaining / CampRest::Duration, Sage());
+        if (!compact)
+        {
+            Text(r, x + 16, y + 99, "움직임·피격·적 접근 시 중단 · 완료 시 체력 회복", Muted(),
+                 w - 32, .75f);
+        }
+    }
 
     void DrawCalamityGuide(Renderer& r, const CalamityGuide::View& guide,
                            bool besideBoss = false) const
@@ -863,7 +897,9 @@ private:
         const bool critical = alive && combat.health <= combat.MaxHealth() * .3f;
         const bool tonicReady = alive && legacy.CanSave() && legacy.rpg.Tonics() > 0 &&
                                 combat.health < combat.MaxHealth();
-        const Color healthTint = tonicFeedback > 0 ? Sage() : critical ? Danger() : Gold();
+        const Color healthTint = tonicFeedback > 0 || restRemaining > 0 ? Sage()
+                                 : critical                             ? Danger()
+                                                                        : Gold();
         Panel(r, x, y, w, 130, healthTint);
         Ring(r, x + 32, y + 35, 21, Gold(), 12);
         Icon(r, Glyph::Crystal, x + 32, y + 32, 14, Violet());
@@ -887,6 +923,7 @@ private:
                                    std::to_string(static_cast<int>(combat.MaxHealth()));
         Text(r, x + 66, y + 49, "체력  " + health, critical ? Danger() : Paper(), w - 176, .85f);
         const char* recoveryHint = !alive              ? "회복 대기"
+                                   : restRemaining > 0 ? "휴식 중"
                                    : tonicFeedback > 0 ? "영약 회복"
                                    : tonicReady        ? "4 영약"
                                    : critical          ? "R 귀환"
@@ -998,11 +1035,15 @@ private:
                    : services.NearPortal()
                        ? (legacy.journey.StageTwo() ? "E  마을로 귀환"
                                                     : "E  봉인된 연금원으로 · 권장 Lv.6~10")
-                   : services.NearCamp()         ? "E  신호대와 방문객"
+                   : services.NearCamp()         ? "E  신호대와 방문객 · 5 정착 거점 휴식"
                    : services.ShopVillage() >= 0 ? "E / B  교역소  ·  L 의뢰  ·  C 연금술"
                    : services.NearAlchemyBench() ? "E / C  연금술 작업대"
                    : services.NearQuestContact() ? "E  에린과 대화  ·  L 치료 의뢰"
-                                                 : "";
+                   : !services.InHunting() &&
+                           VillageSociety::At(services.WorldX(), services.WorldY()) >= 0 &&
+                           combat.health < combat.MaxHealth()
+                       ? "5  마을 휴식 · 4 영약 빠른 사용"
+                       : "";
         }
         if (!hint.empty())
         {
@@ -1115,7 +1156,7 @@ private:
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
                 "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계 현황",
                 "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
-                "R 귀환 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
+                "R 귀환 / 5 거점 휴식 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
                 "마우스: 선택 행 재클릭 실행 / 휠 스크롤 / 우클릭 취소",
                 "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·일시정지",

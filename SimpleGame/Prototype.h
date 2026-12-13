@@ -10,6 +10,7 @@
 #include "CombatPresentation.h"
 #include "WorldAtmosphere.h"
 #include "CampTravel.h"
+#include "CampRest.h"
 #include "SupplyGuide.h"
 #include "NpcGuide.h"
 #include "WorldScenery.h"
@@ -119,6 +120,10 @@ class Prototype
     std::vector<MinimapSpan> minimapSpans;
     float saveTimer = 0, noticeTimer = 10;
     float tonicFeedback = 0;
+    float restRemaining = 0, restHealth = 0;
+    int restVillage = -1;
+    int restKills = 0;
+    WorldPosition restOrigin;
     bool savePending = false, resetRegionScene = false;
     bool showJournal = false;
     RpgMenu rpgMenu;
@@ -214,6 +219,8 @@ class Prototype
         frame.selectedResident = selectedResident;
         frame.noticeTimer = noticeTimer;
         frame.tonicFeedback = tonicFeedback;
+        frame.restRemaining = restRemaining;
+        frame.restVillage = restVillage;
         frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
         frame.victoryBoss = victoryBoss;
         frame.victoryCount = victoryCount;
@@ -612,6 +619,64 @@ class Prototype
         noticeTimer = 7;
     }
 
+    void CancelRest(const std::string& message = {})
+    {
+        if (restRemaining <= 0)
+        {
+            return;
+        }
+        restRemaining = 0;
+        if (!message.empty())
+        {
+            Notice(message);
+        }
+    }
+
+    CampRest::Place RestPlace() const
+    {
+        return CampRest::Evaluate(Services());
+    }
+
+    void UpdateRest(float dt, float horizontal, float vertical)
+    {
+        if (restRemaining <= 0)
+        {
+            return;
+        }
+        if (horizontal != 0 || vertical != 0 || chunkX != restOrigin.cx ||
+            chunkY != restOrigin.cy ||
+            std::hypot(localX - restOrigin.x, localY - restOrigin.y) > .02)
+        {
+            CancelRest("움직여서 휴식을 중단했습니다. 회복은 완료할 때만 적용됩니다.");
+            return;
+        }
+        const auto place = RestPlace();
+        if (legacy.combat.health < restHealth || legacy.combat.kills != restKills || !place.ready)
+        {
+            CancelRest(place.ready ? "전투가 발생해 휴식을 중단했습니다." : place.reason);
+            return;
+        }
+        if (dt <= 0)
+        {
+            return;
+        }
+        restRemaining = (std::max)(0.f, restRemaining - (std::min)(dt, .05f));
+        if (restRemaining <= 0)
+        {
+            const bool healed = legacy.combat.Heal(legacy.combat.MaxHealth()) > 0;
+            const std::string message =
+                healed ? "휴식을 마쳤습니다. 체력을 회복했습니다. · 4 영약 · 5 휴식"
+                       : "휴식을 마쳤습니다. 이미 체력이 충분합니다.";
+            Notice(message);
+            if (healed)
+            {
+                monitoring.Record("camp_rest_completed", message, VillageId(chunkX, chunkY),
+                                  "player");
+                Save();
+            }
+        }
+    }
+
     bool ConsumeTonic(std::string& message)
     {
         if (!legacy.CanSave())
@@ -646,6 +711,7 @@ class Prototype
 
     void RespawnAtPlaza()
     {
+        CancelRest();
         tonicFeedback = 0;
         chunkX = chunkY = 0;
         localX = LevelOneMap::PlazaX;
@@ -3302,12 +3368,43 @@ public:
         rpgMenu.AdjustTradeQuantity(direction);
     }
 
+    void ToggleRest()
+    {
+        if (RpgOpen() || showJournal || showDiagnostics)
+        {
+            return;
+        }
+        if (restRemaining > 0)
+        {
+            CancelRest("휴식을 중단했습니다.");
+            return;
+        }
+        const auto place = RestPlace();
+        if (!place.ready)
+        {
+            Notice(place.reason);
+            return;
+        }
+        if (legacy.combat.health >= legacy.combat.MaxHealth())
+        {
+            Notice("체력이 가득 찼습니다. 영약을 준비하고 다음 원정을 떠나세요.");
+            return;
+        }
+        restRemaining = CampRest::Duration;
+        restHealth = legacy.combat.health;
+        restKills = legacy.combat.kills;
+        restOrigin = PlayerPosition();
+        restVillage = place.village;
+        Notice("잠시 쉬어 체력을 회복합니다. 움직임·피격·적 접근 시 중단 · 5 취소");
+    }
+
     void UseQuickTonic()
     {
         if (RpgOpen() || showJournal || showDiagnostics)
         {
             return;
         }
+        CancelRest();
         const unsigned lessons = legacy.combat.LearnedLessons();
         std::string message;
         if (ConsumeTonic(message))
@@ -3325,6 +3422,7 @@ public:
         {
             return;
         }
+        CancelRest("전투술을 사용해 휴식을 중단했습니다.");
         const auto before = ObserveCombat();
         const auto origin = PlayerPosition();
         double x = CombatX(), y = CombatY();
@@ -4271,6 +4369,7 @@ public:
 
     void Interact()
     {
+        CancelRest("상호작용으로 휴식을 중단했습니다.");
         if (NearPortal())
         {
             UsePortal();
@@ -4551,6 +4650,7 @@ public:
 
     void Home()
     {
+        CancelRest();
         CaptureWorld();
         chunkX = chunkY = 0;
         localX = 8;
@@ -4566,6 +4666,10 @@ public:
 
     void Update(float dt, float horizontal, float vertical, bool fast, float societyDelta = -1)
     {
+        if (restRemaining > 0 && (RpgOpen() || showJournal || showDiagnostics))
+        {
+            CancelRest("화면을 열어 휴식을 중단했습니다.");
+        }
         patrolPlaying = dt > 0 && !RpgOpen() && !legacy.combat.PlayerDead();
         gameplayMs = societyMs = monitorMs = 0;
         legacy.PollSave();
@@ -4884,6 +4988,7 @@ public:
             savePending = savePending || combatDirty || journeyDirty || rpgDirty || skillsDirty;
         }
 
+        UpdateRest(dt, horizontal, vertical);
         if (saveTimer >= (savePending ? 2.f : 10.f))
         {
             Save();

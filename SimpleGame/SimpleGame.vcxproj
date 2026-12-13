@@ -169,6 +169,7 @@
     <ClInclude Include="WorldAtmosphere.h" />
     <ClInclude Include="WorldEnvironment.h" />
     <ClInclude Include="CampTravel.h" />
+    <ClInclude Include="CampRest.h" />
     <ClInclude Include="ExpeditionAtlas.h" />
     <ClInclude Include="CampSupply.h" />
     <ClInclude Include="SupplyGuide.h" />
