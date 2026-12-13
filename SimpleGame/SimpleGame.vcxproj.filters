@@ -44,6 +44,7 @@
     <ClInclude Include="WorldEnvironment.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="CampTravel.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="CampRest.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ExpeditionReport.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ExpeditionAtlas.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="CampSupply.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SupplyGuide.h"><Filter>헤더 파일</Filter></ClInclude>

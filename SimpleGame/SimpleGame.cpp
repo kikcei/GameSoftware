@@ -513,6 +513,12 @@ namespace
                 world.ToggleGrid();
             }
 
+            if (key == GLFW_KEY_6 || key == GLFW_KEY_KP_6)
+            {
+                world.ToggleExpeditionReport();
+                return;
+            }
+
             if (key == GLFW_KEY_5 || key == GLFW_KEY_KP_5)
             {
                 world.ToggleRest();
@@ -995,10 +1001,11 @@ int RunApplication(const LoopOptions& options)
         std::to_string(framebufferHeight) + " content_scale=" + std::to_string(scaleX) + "," +
         std::to_string(scaleY));
     RenderDiagnostics::Get().Event("application_phase=title");
-    std::cout << "표지: 게임 시작하기 / 조작법 / 나가기 | WASD 이동 | 자동 조준·공격·습득 | Q "
-                 "사거리 | E 교감·채집 | R 광장 | N 미니맵 | M "
-                 "마을 | "
-                 "4 영약 빠른 사용 | 5 거점 휴식 | F8 모델 전환 | Esc 메뉴 닫기·일시정지\n";
+    std::cout
+        << "표지: 게임 시작하기 / 조작법 / 나가기 | WASD 이동 | 자동 조준·공격·습득 | Q "
+           "사거리 | E 교감·채집 | R 광장 | N 미니맵 | M "
+           "마을 | "
+           "4 영약 빠른 사용 | 5 거점 휴식 | 6 귀환 요약 | F8 모델 전환 | Esc 메뉴 닫기·일시정지\n";
     RunLoop(window.get(), options);
     return 0;
 }

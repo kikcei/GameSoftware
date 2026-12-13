@@ -11,6 +11,7 @@
 #include "WorldAtmosphere.h"
 #include "CampTravel.h"
 #include "CampRest.h"
+#include "ExpeditionReport.h"
 #include "SupplyGuide.h"
 #include "NpcGuide.h"
 #include "WorldScenery.h"
@@ -124,6 +125,7 @@ class Prototype
     int restVillage = -1;
     int restKills = 0;
     WorldPosition restOrigin;
+    ExpeditionReport expeditionReport;
     bool savePending = false, resetRegionScene = false;
     bool showJournal = false;
     RpgMenu rpgMenu;
@@ -221,6 +223,7 @@ class Prototype
         frame.tonicFeedback = tonicFeedback;
         frame.restRemaining = restRemaining;
         frame.restVillage = restVillage;
+        frame.expeditionSummary = expeditionReport.Visible();
         frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
         frame.victoryBoss = victoryBoss;
         frame.victoryCount = victoryCount;
@@ -711,6 +714,7 @@ class Prototype
 
     void RespawnAtPlaza()
     {
+        expeditionReport.Finish(Services(), ExpeditionReport::Reason::Defeat);
         CancelRest();
         tonicFeedback = 0;
         chunkX = chunkY = 0;
@@ -3368,6 +3372,18 @@ public:
         rpgMenu.AdjustTradeQuantity(direction);
     }
 
+    void ToggleExpeditionReport()
+    {
+        if (RpgOpen() || showJournal || showDiagnostics)
+        {
+            return;
+        }
+        if (!expeditionReport.Toggle())
+        {
+            Notice("아직 이번 실행의 귀환 요약이 없습니다. 원정을 다녀온 뒤 6으로 확인하세요.");
+        }
+    }
+
     void ToggleRest()
     {
         if (RpgOpen() || showJournal || showDiagnostics)
@@ -3404,6 +3420,7 @@ public:
         {
             return;
         }
+        expeditionReport.BeginIfExploring(Services());
         CancelRest();
         const unsigned lessons = legacy.combat.LearnedLessons();
         std::string message;
@@ -3423,6 +3440,7 @@ public:
             return;
         }
         CancelRest("전투술을 사용해 휴식을 중단했습니다.");
+        expeditionReport.BeginIfExploring(Services());
         const auto before = ObserveCombat();
         const auto origin = PlayerPosition();
         double x = CombatX(), y = CombatY();
@@ -3472,6 +3490,7 @@ public:
                               std::to_string(static_cast<int>(legacy.skills.Mana())),
                           VillageId(chunkX, chunkY), "player");
         RecordCombatChanges(before);
+        expeditionReport.FinishIfTown(Services(), ExpeditionReport::Reason::Walk);
         Save();
     }
 
@@ -4174,6 +4193,8 @@ public:
         resetRegionScene = true;
         legacy.society.ReleaseDialogue();
         rpgMenu.Toggle(RpgMenu::Page::Exploration);
+        expeditionReport.FinishIfTown(Services(), ExpeditionReport::Reason::Travel);
+        expeditionReport.BeginIfExploring(Services());
         const std::string message =
             plan.name + " 인근에 도착했습니다. 체력·마력과 진행 기록은 유지됩니다.";
         monitoring.Record("camp_travel", message, "",
@@ -4219,6 +4240,7 @@ public:
         resetRegionScene = true;
         legacy.skills.CancelEffects();
         monitoring.Record("stage_entered", "포털로 봉인된 연금원에 진입했습니다.");
+        expeditionReport.BeginIfExploring(Services());
         Notice(
             legacy.combat.bossDefeated
                 ? "연금원의 처치 기록이 남아 있습니다. 복원 의뢰는 L, 세 문양 가까이에서는 E로 "
@@ -4652,6 +4674,7 @@ public:
     {
         CancelRest();
         CaptureWorld();
+        expeditionReport.Finish(Services(), ExpeditionReport::Reason::Return);
         chunkX = chunkY = 0;
         localX = 8;
         localY = 11;
@@ -4877,6 +4900,7 @@ public:
 
     void UpdateGameplay(float dt, float horizontal, float vertical, bool fast)
     {
+        expeditionReport.Update(dt);
         for (auto& corpse : fallen)
         {
             corpse.age += dt;
@@ -4957,6 +4981,10 @@ public:
 
         if (legacy.CanSave())
         {
+            if (dt > 0)
+            {
+                expeditionReport.BeginIfExploring(Services());
+            }
             const auto before = ObserveCombat();
             legacy.skills.Update(dt);
             legacy.livingWorld.AssignPatrols(legacy.patrolContracts.preferred,
@@ -4989,6 +5017,7 @@ public:
         }
 
         UpdateRest(dt, horizontal, vertical);
+        expeditionReport.FinishIfTown(Services(), ExpeditionReport::Reason::Walk);
         if (saveTimer >= (savePending ? 2.f : 10.f))
         {
             Save();

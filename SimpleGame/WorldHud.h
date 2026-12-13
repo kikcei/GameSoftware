@@ -8,6 +8,7 @@
 #include "NpcGuide.h"
 #include "CalamityGuide.h"
 #include "CampRest.h"
+#include "ExpeditionReport.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -43,6 +44,7 @@ struct WorldHudFrame
     float tonicFeedback = 0;
     float restRemaining = 0;
     int restVillage = -1;
+    const ExpeditionReport::Summary* expeditionSummary = nullptr;
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
     float victoryRemaining = 0;
@@ -89,6 +91,10 @@ public:
         else if (roadAlert && patrolGuide.active)
         {
             DrawPatrolGuide(r);
+        }
+        else if (expeditionSummary)
+        {
+            DrawExpeditionReport(r);
         }
         else if (npcGuide.active)
         {
@@ -192,6 +198,48 @@ public:
     }
 
 private:
+
+    void DrawExpeditionReport(Renderer& r) const
+    {
+        using namespace GameUi;
+        if (menuOpen || showHelp || showJournal || showDiagnostics || width < 480 || height < 480)
+        {
+            return;
+        }
+        const auto& report = *expeditionSummary;
+        const bool compact = height < 620;
+        const float x = 20, y = 194, w = 304;
+        const auto tint = report.reason == ExpeditionReport::Reason::Defeat ? Danger() : Sage();
+        Panel(r, x, y, w, compact ? 84.f : 148.f, tint);
+        Icon(r, Glyph::Compass, x + 21, y + 24, 12, tint);
+        Text(r, x + 42, y + 28,
+             report.reason == ExpeditionReport::Reason::Defeat ? "쓰러진 원정 · 성장 보존"
+                                                               : "최근 원정 귀환 요약",
+             Paper(), w - 116, .85f);
+        Text(r, x + w - 74, y + 27, "6 접기", tint, 62, .75f);
+        const std::string growth = "일반몹 " + std::to_string(report.regularKills) + " · Lv." +
+                                   std::to_string(report.before.level) + "→" +
+                                   std::to_string(report.after.level) + " · 무기+" +
+                                   std::to_string(report.before.weapon) + "→" +
+                                   std::to_string(report.after.weapon);
+        Text(r, x + 16, y + 51, growth, Paper(), w - 32, .78f);
+        static const Glyph glyphs[] = {Glyph::Coin, Glyph::Herb, Glyph::Crystal, Glyph::Flask};
+        for (std::size_t i = 0; i < report.changes.size(); ++i)
+        {
+            const float cx = x + 21 + (compact ? i * 71.f : (i % 2) * 142.f);
+            const float baseline = y + 78 + (compact ? 0.f : (i / 2) * 24.f);
+            const auto color = report.changes[i] < 0 ? Gold() : Sage();
+            Icon(r, glyphs[i], cx, baseline - 6, 8, color);
+            Text(r, cx + 11, baseline, ExpeditionReport::Change(report.changes[i]), color,
+                 compact ? 43.f : 110.f, .75f);
+        }
+        if (!compact)
+        {
+            Text(r, x + 16, y + 126, "이번 실행의 소지품 증감 · 소비/거래 포함", Muted(), w - 32,
+                 .7f);
+            Text(r, x + 16, y + 143, "5 휴식 · L 보고 · O 다음 원정", tint, w - 32, .75f);
+        }
+    }
 
     void DrawRestGuide(Renderer& r) const
     {
@@ -1157,7 +1205,7 @@ private:
                 "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계 현황",
                 "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
                 "R 귀환 / 5 거점 휴식 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
-                "메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
+                "6 최근 귀환 요약 / 메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
                 "마우스: 선택 행 재클릭 실행 / 휠 스크롤 / 우클릭 취소",
                 "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·일시정지",
                 "F9 정보   /   F10 환경 연출   /   F1~8 효과   /   G 격자"};
