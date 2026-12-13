@@ -42,6 +42,7 @@ public:
         VillageTrade::Item item = VillageTrade::Item::Herb;
         unsigned quantity = 0;
         CargoState state = CargoState::Empty;
+        unsigned separated = 0; // Subset of quantity, never an additional stock owner.
     };
 
     struct TransportEvent
@@ -97,6 +98,40 @@ public:
         return slot >= 0 && cargo[slot].quantity ? &cargo[slot] : nullptr;
     }
 
+    bool SeparateCargo(int slot, VillageTrade::Item item, unsigned expectedQuantity,
+                       unsigned amount)
+    {
+        if (slot < 0 || slot >= static_cast<int>(cargo.size()))
+        {
+            return false;
+        }
+        auto& load = cargo[slot];
+        if (load.state != CargoState::Outbound || load.item != item || load.separated ||
+            load.quantity != expectedQuantity || !amount || amount > 2 || amount >= load.quantity)
+        {
+            return false;
+        }
+        load.separated = amount;
+        return true;
+    }
+
+    bool RestoreCargo(int slot, VillageTrade::Item item, unsigned expectedSeparated,
+                      unsigned amount)
+    {
+        if (slot < 0 || slot >= static_cast<int>(cargo.size()))
+        {
+            return false;
+        }
+        auto& load = cargo[slot];
+        if (load.state == CargoState::Empty || load.item != item ||
+            load.separated != expectedSeparated || !amount || amount > load.separated)
+        {
+            return false;
+        }
+        load.separated -= amount;
+        return true;
+    }
+
     std::string CargoDescription(unsigned courier) const
     {
         const auto* load = CargoFor(courier);
@@ -109,7 +144,9 @@ public:
         return std::string(load->state == CargoState::Returning ? "반송 중: " : "운송 중: ") +
                VillageTrade::Name(load->item) + " " + std::to_string(load->quantity) + "개 → " +
                VillageSociety::Name(load->state == CargoState::Returning ? CargoSource(slot)
-                                                                         : CargoDestination(slot));
+                                                                         : CargoDestination(slot)) +
+               (load->separated ? " / 현장 회수·인계 대기 " + std::to_string(load->separated) + "개"
+                                : "");
     }
 
     std::string TransportSummary(int village, const VillageSociety* society = nullptr) const
@@ -229,8 +266,8 @@ public:
             return false;
         }
         const auto item = load.item;
-        const unsigned delivered =
-            Add(markets[destination].stock[static_cast<unsigned>(item)], load.quantity, item);
+        const unsigned delivered = Add(markets[destination].stock[static_cast<unsigned>(item)],
+                                       load.quantity - load.separated, item);
         load.quantity -= delivered;
         if (load.quantity)
         {
@@ -275,8 +312,8 @@ public:
                 continue;
             }
             const auto item = load.item;
-            const unsigned returned =
-                Add(markets[source].stock[static_cast<unsigned>(item)], load.quantity, item);
+            const unsigned returned = Add(markets[source].stock[static_cast<unsigned>(item)],
+                                          load.quantity - load.separated, item);
             if (!returned)
             {
                 continue;
@@ -456,11 +493,12 @@ public:
             }
             out << '\n';
         }
-        out << "COURIER_CARGO_V1 " << cargo.size() << '\n';
+        out << "COURIER_CARGO_V2 " << cargo.size() << '\n';
         for (std::size_t slot = 0; slot < cargo.size(); ++slot)
         {
             out << slot << ' ' << static_cast<unsigned>(cargo[slot].item) << ' '
-                << cargo[slot].quantity << ' ' << static_cast<unsigned>(cargo[slot].state) << '\n';
+                << cargo[slot].quantity << ' ' << static_cast<unsigned>(cargo[slot].state) << ' '
+                << cargo[slot].separated << '\n';
         }
     }
 
@@ -498,16 +536,19 @@ public:
         }
         if (marker == "VILLAGE_ECONOMY_V2")
         {
-            if (!(in >> marker >> count) || marker != "COURIER_CARGO_V1" ||
+            if (!(in >> marker >> count) ||
+                (marker != "COURIER_CARGO_V1" && marker != "COURIER_CARGO_V2") ||
                 count != loaded.cargo.size())
             {
                 return false;
             }
+            const bool recovery = marker == "COURIER_CARGO_V2";
             for (std::size_t slot = 0; slot < loaded.cargo.size(); ++slot)
             {
-                unsigned id = 0, item = 0, quantity = 0, state = 0;
-                if (!(in >> id >> item >> quantity >> state) || id != slot || item > 2 ||
-                    state > 2 || (quantity == 0 && (item != 0 || state != 0)) ||
+                unsigned id = 0, item = 0, quantity = 0, state = 0, separated = 0;
+                if (!(in >> id >> item >> quantity >> state) || (recovery && !(in >> separated)) ||
+                    separated > quantity || separated > 2 || id != slot || item > 2 || state > 2 ||
+                    (quantity == 0 && (item != 0 || state != 0)) ||
                     (quantity != 0 &&
                      (state == 0 || quantity > CargoLimit(static_cast<VillageTrade::Item>(item)) ||
                       CargoDestination(slot) < 0 ||
@@ -516,7 +557,7 @@ public:
                     return false;
                 }
                 loaded.cargo[slot] = {static_cast<VillageTrade::Item>(item), quantity,
-                                      static_cast<CargoState>(state)};
+                                      static_cast<CargoState>(state), separated};
             }
         }
         loaded.initialized = true;

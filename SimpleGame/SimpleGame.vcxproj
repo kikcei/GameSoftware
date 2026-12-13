@@ -179,6 +179,8 @@
     <ClInclude Include="LivingWorld.h" />
     <ClInclude Include="PatrolContracts.h" />
     <ClInclude Include="ConvoyRoadEvents.h" />
+    <ClInclude Include="ConvoyAmbush.h" />
+    <ClInclude Include="CargoRecovery.h" />
     <ClInclude Include="WorldScenery.h" />
     <ClInclude Include="CombatPresentation.h" />
     <ClInclude Include="SaveWriter.h" />

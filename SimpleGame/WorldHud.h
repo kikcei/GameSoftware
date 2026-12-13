@@ -10,6 +10,7 @@
 #include "CampRest.h"
 #include "ExpeditionReport.h"
 #include "WorldHudControls.h"
+#include "ResourceRegrowth.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -32,6 +33,14 @@ struct WorldNearbyResident
     std::string name, activity;
 };
 
+struct WorldNearbyResource
+{
+    bool valid = false, herb = false, growing = false;
+    ResourceRegrowth::Key key;
+    int remaining = 0;
+    float screenX = 0, screenY = 0, scale = 1;
+};
+
 // Borrow only stable strings and minimap spans for this draw call; large world data is not copied.
 struct WorldHudFrame
 {
@@ -48,6 +57,8 @@ struct WorldHudFrame
     bool showHelp = false, showDiagnostics = false, showJournal = false, menuOpen = false;
     bool showLivingWorld = false;
     bool roadAlert = false;
+    bool convoyBattle = false;
+    bool cargoRecovery = false;
     int selectedResident = -1;
     float noticeTimer = 0;
     float tonicFeedback = 0;
@@ -56,6 +67,7 @@ struct WorldHudFrame
     const ExpeditionReport::Summary* expeditionSummary = nullptr;
     const WorldHudControls* hudControls = nullptr;
     const WorldNearbyResident* nearbyResident = nullptr;
+    const WorldNearbyResource* nearbyResource = nullptr;
     bool hasExpeditionSummary = false, skillCombat = false;
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
@@ -85,6 +97,19 @@ public:
                          nearbyResident->screenX - 16 * nearbyResident->scale,
                          nearbyResident->screenY - 46 * nearbyResident->scale,
                          8 * nearbyResident->scale, GameUi::Sage());
+        }
+        if (nearbyResource && nearbyResource->valid && !menuOpen && !showHelp && !showLivingWorld &&
+            !showJournal && !showDiagnostics && width >= 480 && height >= 480)
+        {
+            const auto tint = nearbyResource->growing ? GameUi::Muted()
+                              : nearbyResource->herb  ? GameUi::Sage()
+                                                      : GameUi::Violet();
+            GameUi::Ring(r, nearbyResource->screenX, nearbyResource->screenY,
+                         11 * nearbyResource->scale, tint, 12);
+            GameUi::Icon(r, nearbyResource->herb ? GameUi::Glyph::Herb : GameUi::Glyph::Crystal,
+                         nearbyResource->screenX,
+                         nearbyResource->screenY - 30 * nearbyResource->scale,
+                         9 * nearbyResource->scale, tint);
         }
         DrawInterface(r);
         const auto* boss = ActiveBoss();
@@ -302,7 +327,7 @@ private:
             status = ready ? "클릭 또는 6으로 다시 보기·접기"
                            : "원정을 다녀오면 이번 실행의 기록이 남습니다";
         }
-        else
+        else if (action == WorldHudControls::Talk)
         {
             title = nearbyResident ? nearbyResident->name + " · 직접 대화" : "주민 대화";
             effect =
@@ -310,6 +335,26 @@ private:
             cost = nearbyResident ? nearbyResident->activity : "가까운 주민이 필요합니다";
             ready = nearbyResident && nearbyResident->valid;
             status = ready ? "2.4타일 안의 현재 주민과 대화합니다" : "주민에게 조금 더 다가가세요";
+        }
+        else
+        {
+            const bool herb = nearbyResource && nearbyResource->herb;
+            const bool growing = nearbyResource && nearbyResource->growing;
+            const unsigned count = herb ? legacy.rpg.Herbs() : legacy.rpg.Essence();
+            const unsigned capacity = VillageTrade::Capacity(herb ? VillageTrade::Item::Herb
+                                                                  : VillageTrade::Item::Essence);
+            title =
+                std::string(herb ? "약초" : "정수") + (growing ? " · 재생 정보" : " · 클릭 채집");
+            effect = "표시된 자원 하나를 확인합니다. 성숙 자원은 기존 채집 규칙으로 재료 1개를 "
+                     "얻습니다.";
+            cost = "보유 " + std::to_string(count) + " · 재생 " + (herb ? "3분" : "6분");
+            ready = nearbyResource && nearbyResource->valid && writable && alive && !growing &&
+                    count < capacity;
+            status = growing     ? "재생까지 " + std::to_string(nearbyResource->remaining) + "초"
+                     : !writable ? "저장 상태 잠김"
+                     : !alive    ? "쓰러진 동안에는 채집할 수 없습니다"
+                     : count >= capacity ? "재료가 가득 찼습니다 · C 제작"
+                                         : "클릭으로 1개 채집 · E는 기존 주변 상호작용";
         }
         const auto box = WorldHudControls::Tooltip(action, width, height);
         Panel(r, box.x, box.y, box.w, box.h, ready ? Sage() : Gold());
@@ -906,7 +951,10 @@ private:
         Text(r, x + 14, y + 53, patrolGuide.task, Gold(), w - 28, .8f);
         Text(r, x + 14, y + 78, patrolGuide.direction, Muted(), w - 28, .75f);
         Text(r, x + 14, y + 99,
-             roadAlert ? "두 표식에서 E 정비 · T 도로 현황" : "T 순찰 의뢰 · 가까이서 E 대화",
+             convoyBattle    ? "자동 공격 · Z/X/V/Space/F · E 회수"
+             : cargoRecovery ? "금빛 상자 E 회수 · 배달부에게 E 인계"
+             : roadAlert     ? "두 표식에서 E 정비 · T 도로 현황"
+                             : "T 순찰 의뢰 · 가까이서 E 대화",
              Sage(), w - 28, .75f);
     }
 
@@ -1057,9 +1105,11 @@ private:
         }
         const auto& combat = legacy.combat;
         const float x = 20, y = 20, w = 304;
-        if (combat.HurtFlash() > 0)
+        const float hurtFlash = (std::max)(
+            combat.HurtFlash(), convoyBattle ? legacy.convoyAmbush.battle.HurtFlash() : 0.f);
+        if (hurtFlash > 0)
         {
-            const Color flash(1, .2f, .15f, combat.HurtFlash() * 1.8f);
+            const Color flash(1, .2f, .15f, hurtFlash * 1.8f);
             r.Rect(0, 0, static_cast<float>(width), 7, flash);
             r.Rect(0, height - 7.f, static_cast<float>(width), 7, flash);
             r.Rect(0, 7, 7, height - 14.f, flash);
@@ -1249,6 +1299,37 @@ private:
                 }
             }
         }
+        else if (nearbyResource && nearbyResource->valid && !showHelp && !showLivingWorld &&
+                 !showJournal && !showDiagnostics)
+        {
+            const auto button = WorldHudControls::Button(WorldHudControls::Harvest, width, height);
+            const bool compact = height < 620;
+            const auto tint = nearbyResource->growing ? Muted()
+                              : nearbyResource->herb  ? Sage()
+                                                      : Violet();
+            Panel(r, button.x, button.y, button.w, compact ? 60.f : 80.f, tint);
+            r.Rect(button.x + 2, button.y + 2, button.w - 4, button.h - 2, Color(.13f, .19f, .19f));
+            Icon(r, nearbyResource->herb ? Glyph::Herb : Glyph::Crystal, button.x + 18,
+                 button.y + 18, 10, tint);
+            Text(r, button.x + 36, button.y + 22,
+                 std::string(nearbyResource->herb ? "약초" : "정수") +
+                     (nearbyResource->growing ? " · " + std::to_string(nearbyResource->remaining) +
+                                                    "초 뒤 재생 · 클릭 확인"
+                                              : " · 클릭 채집"),
+                 Paper(), button.w - 48, .9f);
+            const std::string detail =
+                !hint.empty() ? hint
+                : nearbyResource->growing
+                    ? "재생까지 " + std::to_string(nearbyResource->remaining) + "초"
+                    : "재료 1개 · I 소지품 / C 제작";
+            const auto lines = Wrap(r, detail, button.w - 32);
+            const auto count = (std::min)(compact ? std::size_t(1) : std::size_t(2), lines.size());
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                Text(r, button.x + 16, button.y + 48 + i * 20, lines[i], Muted(), button.w - 32,
+                     .8f);
+            }
+        }
         else if (!hint.empty())
         {
             const float toastW = (std::min)(660.f, width - 40.f);
@@ -1355,7 +1436,7 @@ private:
                 "W A S D  이동   /   Shift 달리기   /   + - 확대·축소",
                 "자동 공격·습득 / 4 영약 / Z 공명탄 X 보호막 V 생명 환원",
                 "Space 잔향 도약   /   F 공명 파열   /   보스 예고 뒤 반격",
-                "E 주변 상호작용 / 가까운 주민 이름 클릭 대화 / 채집·신호대·포털",
+                "E 주변 상호작용 / 주민·자원 이름 클릭: 대화·채집 / 신호대·포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
                 "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계 현황",

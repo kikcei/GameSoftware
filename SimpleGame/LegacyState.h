@@ -29,6 +29,8 @@
 #include "LivingWorld.h"
 #include "PatrolContracts.h"
 #include "ConvoyRoadEvents.h"
+#include "ConvoyAmbush.h"
+#include "CargoRecovery.h"
 
 // Chunk-relative position used by world saves.
 struct WorldPosition
@@ -39,7 +41,7 @@ struct WorldPosition
 
 class LegacyState
 {
-    static constexpr int CurrentVersion = 25;
+    static constexpr int CurrentVersion = 28;
     std::wstring path;
     bool writable = false;
     bool needsBackup = false;
@@ -119,6 +121,8 @@ public:
     LivingWorld livingWorld;
     PatrolContracts patrolContracts;
     ConvoyRoadEvents roadEvents;
+    ConvoyAmbush convoyAmbush;
+    CargoRecovery cargoRecovery;
     std::map<std::string, Models::Appearance> appearances;
 
     ~LegacyState()
@@ -206,6 +210,8 @@ public:
         LivingWorld loadedLivingWorld;
         PatrolContracts loadedPatrolContracts;
         ConvoyRoadEvents loadedRoadEvents;
+        ConvoyAmbush loadedConvoyAmbush;
+        CargoRecovery loadedCargoRecovery;
         std::map<std::string, Models::Appearance> loadedAppearances;
         std::string magic;
         unsigned seed = 0;
@@ -342,6 +348,30 @@ public:
                  loadedRoadEvents.Validate(loadedPatrolContracts, loadedEconomy, loadedSociety);
         }
 
+        if (ok && version >= 26)
+        {
+            ok = loadedConvoyAmbush.Read(in) &&
+                 loadedConvoyAmbush.Validate(loadedPatrolContracts, loadedRoadEvents, loadedEconomy,
+                                             loadedSociety);
+        }
+
+        if (ok && version >= 27)
+        {
+            ok = loadedCargoRecovery.Read(in);
+        }
+        if (ok)
+        {
+            ok = loadedCargoRecovery.Validate(loadedPatrolContracts, loadedEconomy, loadedSociety);
+            if (ok && loadedCargoRecovery.Active())
+            {
+                ok = !loadedRoadEvents.Active() &&
+                     (!loadedConvoyAmbush.Active() ||
+                      (!loadedCargoRecovery.crewWorking &&
+                       (loadedConvoyAmbush.slot == loadedCargoRecovery.slot &&
+                        loadedConvoyAmbush.trip == loadedCargoRecovery.trip)));
+            }
+        }
+
         if (ok && version >= 4)
         {
             std::string marker;
@@ -405,6 +435,8 @@ public:
         livingWorld = std::move(loadedLivingWorld);
         patrolContracts = std::move(loadedPatrolContracts);
         roadEvents = std::move(loadedRoadEvents);
+        convoyAmbush = std::move(loadedConvoyAmbush);
+        cargoRecovery = std::move(loadedCargoRecovery);
         appearances = std::move(loadedAppearances);
         if (version < 5)
         {
@@ -441,6 +473,8 @@ private:
         LivingWorld livingWorld;
         PatrolContracts patrolContracts;
         ConvoyRoadEvents roadEvents;
+        ConvoyAmbush convoyAmbush;
+        CargoRecovery cargoRecovery;
         NpcRelationships relationships;
         std::map<std::string, Models::Appearance> appearances;
 
@@ -450,6 +484,7 @@ private:
               journey(state.journey.SnapshotForSave()), rpg(state.rpg), skills(state.skills),
               society(state.society), economy(state.economy), livingWorld(state.livingWorld),
               patrolContracts(state.patrolContracts), roadEvents(state.roadEvents),
+              convoyAmbush(state.convoyAmbush), cargoRecovery(state.cargoRecovery),
               relationships(state.relationships), appearances(state.appearances)
         {
         }
@@ -476,6 +511,8 @@ private:
             livingWorld.Write(out);
             patrolContracts.Write(out);
             roadEvents.Write(out);
+            convoyAmbush.Write(out);
+            cargoRecovery.Write(out);
             out << "APPEARANCES_V1 " << appearances.size() << '\n';
             for (const auto& pair : appearances)
             {

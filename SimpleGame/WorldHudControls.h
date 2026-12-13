@@ -16,6 +16,7 @@ public:
         Rest,
         Report,
         Talk,
+        Harvest,
         Count
     };
 
@@ -65,6 +66,10 @@ public:
             const float w = (std::min)(660.f, width - 40.f);
             return {(width - w) / 2, height - (height < 620 ? 198.f : 218.f), w, 28};
         }
+        if (action == Harvest)
+        {
+            return Button(Talk, width, height);
+        }
         return {};
     }
 
@@ -97,6 +102,7 @@ public:
         painted = false;
         drawn = false;
         talkAvailable = false;
+        harvestAvailable = false;
         if (warning && SaveWarning(width).Contains(mouseX, mouseY))
         {
             hovered = -1;
@@ -112,6 +118,15 @@ public:
     {
         talkAvailable = available;
         if (!available && hovered == Talk)
+        {
+            hovered = -1;
+        }
+    }
+
+    void SetHarvestAvailable(bool available)
+    {
+        harvestAvailable = available;
+        if (!available && hovered == Harvest)
         {
             hovered = -1;
         }
@@ -163,6 +178,10 @@ public:
             {
                 continue;
             }
+            if (i == Harvest && !harvestAvailable)
+            {
+                continue;
+            }
             if (Button(i, width, height).Contains(x, y))
             {
                 return i;
@@ -175,6 +194,7 @@ private:
 
     bool painted = false, eligible = false, drawn = false, saveWarning = false;
     bool talkAvailable = false;
+    bool harvestAvailable = false;
     int paintedWidth = 0, paintedHeight = 0, hovered = -1;
     float mouseX = -1, mouseY = -1;
 };

@@ -15,6 +15,8 @@
 #include "SupplyGuide.h"
 #include "PatrolContracts.h"
 #include "ConvoyRoadEvents.h"
+#include "ConvoyAmbush.h"
+#include "CargoRecovery.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -93,7 +95,8 @@ public:
         PatrolReportEscort,
         PatrolRecall,
         PatrolTrack,
-        PatrolReserve
+        PatrolReserve,
+        PatrolSupport
     };
 
     struct Option
@@ -141,6 +144,8 @@ public:
         int trackedResident = -1;
         const PatrolContracts* patrolContracts = nullptr;
         const ConvoyRoadEvents* roadEvents = nullptr;
+        const ConvoyAmbush* convoyAmbush = nullptr;
+        const CargoRecovery* cargoRecovery = nullptr;
         double roadElapsed = 0;
         const LivingWorld* livingWorld = nullptr;
         PatrolContracts::Location patrolLocation;
@@ -662,7 +667,10 @@ public:
                 "\n화물은 기존 배달부가 실제 운반합니다. 배치와 보고는 같은 순찰대 가까이에서 "
                 "실행하세요." +
                 (context.roadEvents ? context.roadEvents->Describe(village, context.roadElapsed)
-                                    : "");
+                                    : "") +
+                (context.convoyAmbush ? context.convoyAmbush->Describe(village, context.roadElapsed)
+                                      : "") +
+                (context.cargoRecovery ? context.cargoRecovery->Describe(village) : "");
             std::vector<Option> result{
                 {Action::PatrolTalk, record.met ? "지난 순찰과 물자길 이야기" : "순찰대와 인사하기",
                  briefing, near},
@@ -689,8 +697,9 @@ public:
                      service.escort.duty == PatrolContracts::Duty::Report},
                 {Action::PatrolRecall, "호위 복귀 요청·출발 예약 취소",
                  "순찰대는 실제 길을 따라 복귀합니다. 화물·배달부·창고 재고는 기존 운송을 계속하며 "
-                 "변경하지 않습니다.",
+                 "변경하지 않습니다. 화물 수습 중이면 순찰대가 배달부에게 돌아온 뒤 요청하세요.",
                  near && service.Reserved() == village &&
+                     !(context.cargoRecovery && context.cargoRecovery->CrewForVillage(village)) &&
                      (service.escort.duty == PatrolContracts::Duty::Outbound ||
                       service.escort.duty == PatrolContracts::Duty::Waiting)},
                 {Action::PatrolTrack,
@@ -707,7 +716,16 @@ public:
                  "않습니다.",
                  near && !context.patrolLocation.field && !context.patrolLocation.escorting &&
                      context.patrolSafe && record.hunt == PatrolContracts::Hunt::Trusted &&
-                     !service.Busy()}};
+                     !service.Busy()},
+                {Action::PatrolSupport, "순찰대에 화물 수습 지원 요청",
+                 "대화를 마치면 이 순찰대가 흩어진 상자로 걸어가 회수하고 배달부에게 돌아와 "
+                 "인계합니다. "
+                 "전투가 끝난 뒤 요청할 수 있습니다. 플레이어가 운반하는 짐은 직접 인계하세요. "
+                 "수습 중인 순찰대는 배달부에게 돌아온 뒤 복귀를 요청할 수 있습니다.",
+                 near && context.cargoRecovery && context.convoyAmbush &&
+                     context.cargoRecovery->CanRequestSupport(village, service, *context.economy,
+                                                              *context.society,
+                                                              *context.convoyAmbush)}};
             for (auto& option : result)
             {
                 option.patrolVillage = village;
@@ -1183,6 +1201,7 @@ public:
         case Action::PatrolStartEscort:
         case Action::PatrolReserve:
         case Action::PatrolRecall:
+        case Action::PatrolSupport:
             return G::Shield;
         case Action::PatrolReport:
         case Action::PatrolReportEscort:

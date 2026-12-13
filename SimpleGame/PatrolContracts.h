@@ -67,6 +67,7 @@ public:
     struct Location
     {
         bool valid = false, field = false, escorting = false, returning = false;
+        bool recovering = false;
         unsigned village = 0;
         double x = 0, y = 0;
         float health = 0, cooldown = 0;
@@ -115,6 +116,11 @@ public:
             result += (escort.covered & bit) != 0;
         }
         return result;
+    }
+
+    unsigned CargoTrip(int slot) const
+    {
+        return slot >= 0 && slot < static_cast<int>(trips.size()) ? trips[slot] : 0;
     }
 
     void SeedCargo(const VillageEconomy& economy)

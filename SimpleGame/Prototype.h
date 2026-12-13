@@ -78,6 +78,7 @@ class Prototype
         int enemy = -1;
         int resident = -1;
         int hunter = -1;
+        bool roadEnemy = false;
     };
 
     SceneGraph scene;
@@ -116,6 +117,7 @@ class Prototype
     WorldAtmosphere::View frameEnvironment;
     unsigned sceneryBudget = 0;
     LevelOneMap farmingMap;
+    LevelOneMap convoyMap;
 
     using MinimapSpan = WorldMinimapSpan;
 
@@ -129,6 +131,7 @@ class Prototype
     ExpeditionReport expeditionReport;
     WorldHudControls hudControls;
     WorldNearbyResident nearbyResident;
+    WorldNearbyResource nearbyResource;
     bool savePending = false, resetRegionScene = false;
     bool showJournal = false;
     RpgMenu rpgMenu;
@@ -219,7 +222,11 @@ class Prototype
         frame.showDiagnostics = showDiagnostics;
         frame.showJournal = showJournal;
         frame.showLivingWorld = showLivingWorld;
-        frame.roadAlert = legacy.roadEvents.Active() && !legacy.journey.StageTwo();
+        frame.convoyBattle = legacy.convoyAmbush.Active() && !legacy.journey.StageTwo();
+        frame.cargoRecovery = legacy.cargoRecovery.Active() && !legacy.journey.StageTwo();
+        frame.roadAlert =
+            (legacy.roadEvents.Active() || frame.convoyBattle || frame.cargoRecovery) &&
+            !legacy.journey.StageTwo();
         frame.menuOpen = rpgMenu.Open();
         frame.selectedResident = selectedResident;
         frame.noticeTimer = noticeTimer;
@@ -229,8 +236,11 @@ class Prototype
         frame.expeditionSummary = expeditionReport.Visible();
         frame.hudControls = &hudControls;
         frame.nearbyResident = &nearbyResident;
+        frame.nearbyResource = &nearbyResource;
         frame.hasExpeditionSummary = expeditionReport.HasSummary();
-        frame.skillCombat = InHunting();
+        const bool roadBattle =
+            legacy.convoyAmbush.Contains(WorldX(), WorldY(), legacy.journey.StageTwo(), convoyMap);
+        frame.skillCombat = roadBattle ? legacy.convoyAmbush.warning <= 0 : InHunting();
         frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
         frame.victoryBoss = victoryBoss;
         frame.victoryCount = victoryCount;
@@ -243,8 +253,34 @@ class Prototype
 
     PatrolContracts::Location PatrolPosition(int village) const
     {
-        return legacy.patrolContracts.Locate(
+        auto position = legacy.patrolContracts.Locate(
             village, legacy.livingWorld, legacy.journey.ActiveRegion(), legacy.journey.StageTwo());
+        if (legacy.convoyAmbush.Active() && legacy.patrolContracts.Reserved() == village)
+        {
+            position.health *= legacy.convoyAmbush.guardFraction;
+            position.cooldown = legacy.convoyAmbush.guardCooldown;
+        }
+        if (position.valid && legacy.cargoRecovery.CrewForVillage(village))
+        {
+            position.x = legacy.cargoRecovery.crewX;
+            position.y = legacy.cargoRecovery.crewY;
+            position.recovering = true;
+            position.returning = legacy.cargoRecovery.CrewReturning();
+        }
+        return position;
+    }
+
+    int HeldPatrol() const
+    {
+        if (rpgMenu.Current() != RpgMenu::Page::Patrol)
+        {
+            return -1;
+        }
+        const int village = rpgMenu.SelectedPatrol();
+        const auto position = PatrolPosition(village);
+        return position.valid && std::hypot(position.x - WorldX(), position.y - WorldY()) < 2.4
+                   ? village
+                   : -1;
     }
 
     int NearPatrol() const
@@ -266,6 +302,25 @@ class Prototype
             }
         }
         return found;
+    }
+
+    int HeldConvoyCourier() const
+    {
+        return legacy.cargoRecovery.Active()  ? legacy.cargoRecovery.HeldCourier()
+               : legacy.convoyAmbush.Active() ? legacy.convoyAmbush.HeldCourier()
+                                              : legacy.roadEvents.HeldCourier();
+    }
+
+    void CaptureCargoImpact()
+    {
+        const auto impact = legacy.convoyAmbush.TakeCargoImpact();
+        if (legacy.cargoRecovery.Start(impact, legacy.patrolContracts, legacy.economy,
+                                       legacy.society))
+        {
+            savePending = true;
+            monitoring.Record("cargo_scattered",
+                              "실제 피격으로 운송 화물 일부의 현장 회수가 필요합니다.");
+        }
     }
 
     void CaptureWorld()
@@ -644,7 +699,14 @@ class Prototype
 
     CampRest::Place RestPlace() const
     {
-        return CampRest::Evaluate(Services());
+        auto place = CampRest::Evaluate(Services());
+        if (place.ready &&
+            legacy.convoyAmbush.Contains(WorldX(), WorldY(), legacy.journey.StageTwo(), convoyMap))
+        {
+            place.ready = false;
+            place.reason = "호송 교전 중에는 휴식할 수 없습니다. 안전한 마을로 이동하세요.";
+        }
+        return place;
     }
 
     void UpdateRest(float dt, float horizontal, float vertical)
@@ -674,6 +736,10 @@ class Prototype
         if (restRemaining <= 0)
         {
             const bool healed = legacy.combat.Heal(legacy.combat.MaxHealth()) > 0;
+            if (healed && legacy.convoyAmbush.Active())
+            {
+                legacy.convoyAmbush.SyncPlayer(legacy.combat, legacy.skills);
+            }
             const std::string message =
                 healed ? "휴식을 마쳤습니다. 체력을 회복했습니다. · 4 영약 · 5 휴식"
                        : "휴식을 마쳤습니다. 이미 체력이 충분합니다.";
@@ -713,6 +779,11 @@ class Prototype
         {
             message = "지금은 영약을 사용할 수 없습니다.";
             return false;
+        }
+        // The next road update must start with the same healed player and learned lesson.
+        if (legacy.convoyAmbush.Active())
+        {
+            legacy.convoyAmbush.SyncPlayer(legacy.combat, legacy.skills);
         }
         tonicFeedback = 1.5f;
         message = "회복 영약 사용 · 남은 " + std::to_string(legacy.rpg.Tonics()) + "개";
@@ -1197,7 +1268,8 @@ class Prototype
             // Gameplay markers are composited after the opaque model pass.
             if (o.enemy >= 0)
             {
-                const auto& enemy = legacy.combat.enemies[o.enemy];
+                const auto& enemy = o.roadEnemy ? legacy.convoyAmbush.battle.enemies[o.enemy]
+                                                : legacy.combat.enemies[o.enemy];
                 const float size = enemy.boss ? (legacy.journey.StageTwo() ? 1.15f : 2.f) : 1.f;
                 const float hp = enemy.maxHealth > 0 ? enemy.health / enemy.maxHealth : 0;
                 r.WorldOverlay(
@@ -1228,7 +1300,8 @@ class Prototype
 
         if (o.enemy >= 0)
         {
-            const auto& enemy = legacy.combat.enemies[o.enemy];
+            const auto& enemy = o.roadEnemy ? legacy.convoyAmbush.battle.enemies[o.enemy]
+                                            : legacy.combat.enemies[o.enemy];
             float size = enemy.boss ? (legacy.journey.StageTwo() ? 1.15f : 2.f) : 1.f;
             float bob = std::sin(time * 3 + enemy.id) * 2 * s;
             Color robe = enemy.boss ? Color(.40f, .16f, .24f) : Color(.26f, .22f, .37f);
@@ -1596,6 +1669,8 @@ class Prototype
         context.supplyGoal = supplyGoal;
         context.patrolContracts = &legacy.patrolContracts;
         context.roadEvents = &legacy.roadEvents;
+        context.convoyAmbush = &legacy.convoyAmbush;
+        context.cargoRecovery = &legacy.cargoRecovery;
         context.roadElapsed = legacy.regrowth.Elapsed();
         context.livingWorld = &legacy.livingWorld;
         context.patrolLocation = PatrolPosition(rpgMenu.SelectedPatrol());
@@ -1936,9 +2011,12 @@ class Prototype
                 std::string role;
                 if (appearance.enemy >= 0)
                 {
-                    const auto& enemy = legacy.combat.enemies[appearance.enemy];
-                    role = legacy.journey.StageTwo() ? (enemy.boss ? "stage2_boss" : "stage2_mob")
-                                                     : (enemy.boss ? "boss" : "mob");
+                    const auto& enemy = appearance.roadEnemy
+                                            ? legacy.convoyAmbush.battle.enemies[appearance.enemy]
+                                            : legacy.combat.enemies[appearance.enemy];
+                    role = (appearance.roadEnemy || legacy.journey.StageTwo())
+                               ? (enemy.boss ? "stage2_boss" : "stage2_mob")
+                               : (enemy.boss ? "boss" : "mob");
                     variant = enemy.worldBoss ? static_cast<unsigned>(enemy.worldBoss)
                               : enemy.boss    ? static_cast<unsigned>(enemy.bossArena)
                                               : enemy.id;
@@ -2000,9 +2078,12 @@ class Prototype
                     ? 1.570796327f
                     : 0;
         }
-        if (actor.model && appearance.enemy >= 0 && legacy.journey.StageTwo())
+        if (actor.model && appearance.enemy >= 0 &&
+            (legacy.journey.StageTwo() || appearance.roadEnemy))
         {
-            const auto& enemy = legacy.combat.enemies[appearance.enemy];
+            const auto& enemy = appearance.roadEnemy
+                                    ? legacy.convoyAmbush.battle.enemies[appearance.enemy]
+                                    : legacy.combat.enemies[appearance.enemy];
             auto& model = *actor.model;
             model.combatant = true;
             model.actionLoop = false;
@@ -2091,6 +2172,224 @@ class Prototype
                       pose.y + static_cast<double>(chunkY) * 16,
                       radius * static_cast<float>(pose.scale), color, dashed);
         };
+    }
+
+    void PlaceCargoRecovery()
+    {
+        const auto& recovery = legacy.cargoRecovery;
+        if (!recovery.Active() || legacy.journey.StageTwo())
+        {
+            return;
+        }
+        const auto glyph = recovery.item == 0   ? GameUi::Glyph::Herb
+                           : recovery.item == 1 ? GameUi::Glyph::Crystal
+                                                : GameUi::Glyph::Flask;
+        for (unsigned i = 0; i < recovery.count; ++i)
+        {
+            if (recovery.picked & (1u << i))
+            {
+                continue;
+            }
+            const auto point = recovery.Point(i);
+            const double x = point.x - static_cast<double>(chunkX) * 16,
+                         y = point.y - static_cast<double>(chunkY) * 16;
+            if (!OnScreen(x, y, 150))
+            {
+                continue;
+            }
+            const std::string id = "cargo-recovery/pile/" + std::to_string(i);
+            PlaceRing(id + "/ring", "effects", x, y, .65f, GameUi::Gold(), true);
+            auto& actor = Place(id, "effects", x, y, ActorLayer::Object);
+            actor.onDraw = [this, glyph](Renderer& r, const Actor& object)
+            {
+                const auto& pose = object.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                const float s = zoom;
+                r.Quad({p.x - 13 * s, p.y - 11 * s}, {p.x, p.y - 4 * s}, {p.x, p.y - 21 * s},
+                       {p.x - 13 * s, p.y - 28 * s}, Color(.46f, .31f, .17f));
+                r.Quad({p.x, p.y - 4 * s}, {p.x + 13 * s, p.y - 11 * s},
+                       {p.x + 13 * s, p.y - 28 * s}, {p.x, p.y - 21 * s}, Color(.32f, .23f, .14f));
+                r.Line({p.x - 10 * s, p.y - 17 * s}, {p.x, p.y - 11 * s}, 3 * s, GameUi::Gold());
+                r.WorldOverlay(
+                    [p, s, glyph](Renderer& overlay)
+                    {
+                        GameUi::Icon(overlay, glyph, p.x, p.y - 42 * s, 10 * s, GameUi::Gold());
+                        GameUi::Text(overlay, p.x - 52 * s, p.y - 61 * s, "E 화물 1개 회수",
+                                     GameUi::Gold(), 160 * s, .8f);
+                    });
+            };
+        }
+        if (recovery.crewWorking && recovery.CrewCarried())
+        {
+            const double x = recovery.crewX - static_cast<double>(chunkX) * 16,
+                         y = recovery.crewY - static_cast<double>(chunkY) * 16;
+            if (OnScreen(x, y, 150))
+            {
+                const auto carried = recovery.CrewCarried();
+                auto& actor =
+                    Place("cargo-recovery/crew-load", "effects", x, y, ActorLayer::Projectile);
+                actor.onDraw = [this, carried, glyph](Renderer& r, const Actor& object)
+                {
+                    const auto& pose = object.WorldTransform();
+                    const auto p = Project(pose.x, pose.y);
+                    const float s = zoom;
+                    r.WorldOverlay(
+                        [p, s, carried, glyph](Renderer& overlay)
+                        {
+                            GameUi::Icon(overlay, glyph, p.x + 24 * s, p.y - 25 * s, 8 * s,
+                                         GameUi::Sage());
+                            GameUi::Text(overlay, p.x + 32 * s, p.y - 22 * s,
+                                         "수습 " + std::to_string(carried), GameUi::Sage(), 100 * s,
+                                         .75f);
+                        });
+                };
+            }
+        }
+        if (recovery.Carried())
+        {
+            const auto carried = recovery.Carried();
+            auto& actor =
+                Place("cargo-recovery/carried", "effects", localX, localY, ActorLayer::Projectile);
+            actor.onDraw = [this, carried, glyph](Renderer& r, const Actor& object)
+            {
+                const auto& pose = object.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                const float s = zoom;
+                r.WorldOverlay(
+                    [p, s, carried, glyph](Renderer& overlay)
+                    {
+                        GameUi::Icon(overlay, glyph, p.x + 24 * s, p.y - 25 * s, 8 * s,
+                                     GameUi::Gold());
+                        GameUi::Text(overlay, p.x + 32 * s, p.y - 22 * s,
+                                     "운반 " + std::to_string(carried), GameUi::Gold(), 100 * s,
+                                     .75f);
+                    });
+            };
+            const auto* carrier =
+                legacy.society.FindResident(VillageEconomy::CourierId(recovery.slot));
+            if (carrier)
+            {
+                const double x = carrier->position.x - static_cast<double>(chunkX) * 16,
+                             y = carrier->position.y - static_cast<double>(chunkY) * 16;
+                if (OnScreen(x, y, 150))
+                {
+                    PlaceRing("cargo-recovery/handoff", "effects", x, y, .8f, GameUi::Sage(), true);
+                    auto& mark = Place("cargo-recovery/handoff-label", "effects", x, y,
+                                       ActorLayer::Projectile);
+                    mark.onDraw = [this](Renderer& r, const Actor& object)
+                    {
+                        const auto& pose = object.WorldTransform();
+                        const auto p = Project(pose.x, pose.y);
+                        r.WorldOverlay(
+                            [p](Renderer& overlay)
+                            {
+                                GameUi::Text(overlay, p.x - 55, p.y - 98, "E 회수 화물 인계",
+                                             GameUi::Sage(), 190, .8f);
+                            });
+                    };
+                }
+            }
+        }
+    }
+
+    void PlaceConvoyAmbush()
+    {
+        const auto& ambush = legacy.convoyAmbush;
+        if (legacy.journey.StageTwo())
+        {
+            return;
+        }
+        for (unsigned road = 0; road < ambush.routes.size(); ++road)
+        {
+            const auto memory = ambush.routes[road];
+            if (!memory.outcome)
+            {
+                continue;
+            }
+            const auto site = ConvoyRoadEvents::Site(static_cast<int>(road * 2));
+            const double x = site.x - static_cast<double>(chunkX) * 16,
+                         y = VillageSociety::StreetY - .7 - static_cast<double>(chunkY) * 16;
+            if (!OnScreen(x, y, 120))
+            {
+                continue;
+            }
+            auto& flag = Place("convoy/defense/" + std::to_string(road), "effects", x, y,
+                               ActorLayer::Object);
+            flag.onDraw = [this, memory](Renderer& r, const Actor& actor)
+            {
+                const auto& pose = actor.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                const auto tint = memory.outcome == 2 ? GameUi::Gold() : GameUi::Sage();
+                r.Line(p, {p.x, p.y - 38 * zoom}, 3 * zoom, Color(.38f, .27f, .17f));
+                r.Triangle({p.x, p.y - 38 * zoom}, {p.x + 22 * zoom, p.y - 32 * zoom},
+                           {p.x, p.y - 23 * zoom}, tint);
+                if (std::hypot(pose.x - localX, pose.y - localY) < 8)
+                {
+                    GameUi::Text(r, p.x - 65 * zoom, p.y - 55 * zoom,
+                                 "이 길에서 함께 방어 " + std::to_string(memory.defended) + "회",
+                                 tint, 210 * zoom, .8f);
+                }
+            };
+        }
+        if (!ambush.Active())
+        {
+            return;
+        }
+        const auto origin = ambush.Origin();
+        const double ox = origin.x - static_cast<double>(chunkX) * 16,
+                     oy = origin.y - static_cast<double>(chunkY) * 16;
+        for (std::size_t i = 0; i < ambush.battle.enemies.size(); ++i)
+        {
+            const auto& enemy = ambush.battle.enemies[i];
+            const double x = enemy.x + ox, y = enemy.y + oy;
+            if (!OnScreen(x, y, 160))
+            {
+                continue;
+            }
+            const std::string id = "convoy/ambusher/" + std::to_string(enemy.id);
+            PlaceSprite(id, "residents", x, y, {Ground, false, static_cast<int>(i), -1, -1, true});
+            if (ambush.warning > 0 || enemy.telegraph > 0)
+            {
+                PlaceRing(id + "/intent", "effects", enemy.aimX + ox, enemy.aimY + oy, .85f,
+                          GameUi::Danger(), true);
+                auto& aim = Place(id + "/aim", "effects", x, y, ActorLayer::Decal);
+                aim.onDraw = [this, enemy](Renderer& r, const Actor& object)
+                {
+                    const auto& pose = object.WorldTransform();
+                    r.Line(Project(pose.x, pose.y),
+                           Project(pose.x + enemy.aimX - enemy.x, pose.y + enemy.aimY - enemy.y),
+                           2 * zoom, GameUi::Danger());
+                };
+            }
+        }
+        for (std::size_t i = 0; i < ambush.battle.projectiles.size(); ++i)
+        {
+            const auto shot = ambush.battle.projectiles[i];
+            auto& actor = Place("convoy/shot/" + std::to_string(i), "effects", shot.x + ox,
+                                shot.y + oy, ActorLayer::Projectile);
+            actor.onDraw = [this, shot](Renderer& r, const Actor& object)
+            {
+                DrawProjectile(r, object, shot);
+            };
+        }
+        for (const auto& hit : ambush.battle.Hits())
+        {
+            auto& actor = Place("convoy/hit/" + std::to_string(hit.id), "effects", hit.x + ox,
+                                hit.y + oy, ActorLayer::Projectile);
+            actor.onDraw = [this, hit](Renderer& r, const Actor& object)
+            {
+                const auto& pose = object.WorldTransform();
+                const auto p = Project(pose.x, pose.y);
+                const float age = .75f - hit.remaining;
+                r.WorldOverlay(
+                    [p, hit, age](Renderer& overlay)
+                    {
+                        GameUi::Text(overlay, p.x - 10, p.y - 42 - age * 35,
+                                     std::to_string(static_cast<int>(std::ceil(hit.damage))),
+                                     hit.player ? GameUi::Danger() : GameUi::Gold(), 80, 1);
+                    });
+            };
+        }
     }
 
     void PlaceRoadEvents()
@@ -2503,7 +2802,19 @@ class Prototype
         {
             patrolView = legacy.roadEvents.MakeGuide(WorldX(), WorldY(), legacy.journey.StageTwo());
         }
+        if (legacy.cargoRecovery.Active())
+        {
+            patrolView = legacy.cargoRecovery.MakeGuide(WorldX(), WorldY(),
+                                                        legacy.journey.StageTwo(), legacy.society);
+        }
+        if (legacy.convoyAmbush.Active())
+        {
+            patrolView =
+                legacy.convoyAmbush.MakeGuide(WorldX(), WorldY(), legacy.journey.StageTwo());
+        }
         PlaceRoadEvents();
+        PlaceConvoyAmbush();
+        PlaceCargoRecovery();
         if (patrolView.active)
         {
             const double x = patrolView.x - static_cast<double>(chunkX) * 16;
@@ -2579,7 +2890,8 @@ class Prototype
                         GameUi::Bar(overlay, p.x - 22 * scale, p.y - 62 * scale, 44 * scale,
                                     3 * scale, patrol.health / hunter.MaxHealth(), color);
                         GameUi::Text(overlay, p.x - 50 * scale, p.y - 72 * scale,
-                                     std::string(patrol.returning   ? "복귀 "
+                                     std::string(patrol.recovering  ? "수습 "
+                                                 : patrol.returning ? "복귀 "
                                                  : patrol.escorting ? "호위 "
                                                                     : "순찰 ") +
                                          "Lv." + std::to_string(hunter.Level()) + " / 무기 +" +
@@ -2675,6 +2987,51 @@ class Prototype
             nearbyResident.activity = legacy.society.ActivityLabel(*nearby);
             nearbyResident.activity += " · ";
             nearbyResident.activity += VillageSociety::Name(nearby->village);
+        }
+        nearbyResource.valid = false;
+        if (showNearby && !nearbyResident.valid)
+        {
+            const int resourceX = static_cast<int>(std::floor(localX + .5)),
+                      resourceY = static_cast<int>(std::floor(localY + .5));
+            double closest = 2.25;
+            for (int y = resourceY - 1; y <= resourceY + 1; ++y)
+            {
+                for (int x = resourceX - 1; x <= resourceX + 1; ++x)
+                {
+                    const double dx = x - localX, dy = y - localY;
+                    const double distance = dx * dx + dy * dy;
+                    if (distance > 2.25 || !OnScreen(x, y, 40))
+                    {
+                        continue;
+                    }
+                    const auto tile = At(x, y);
+                    const bool mature = tile.kind == Flowers || tile.kind == Crystal;
+                    const bool growing = !mature;
+                    const Kind kind = mature ? tile.kind : tile.growing;
+                    if ((kind != Flowers && kind != Crystal) ||
+                        (nearbyResource.valid &&
+                         ((!mature && !nearbyResource.growing) ||
+                          (growing == nearbyResource.growing && distance >= closest))))
+                    {
+                        continue;
+                    }
+                    const int cx = FloorDiv(x), cy = FloorDiv(y),
+                              index = (y - cy * 16) * 16 + (x - cx * 16);
+                    nearbyResource.valid = true;
+                    nearbyResource.herb = kind == Flowers;
+                    nearbyResource.growing = growing;
+                    nearbyResource.key = {chunkX + cx, chunkY + cy, index};
+                    nearbyResource.remaining =
+                        mature ? 0
+                               : static_cast<int>(std::ceil(legacy.regrowth.Remaining(
+                                     nearbyResource.key, ResourceKind(kind))));
+                    const auto screen = Project(x, y);
+                    nearbyResource.screenX = screen.x;
+                    nearbyResource.screenY = screen.y;
+                    nearbyResource.scale = zoom;
+                    closest = distance;
+                }
+            }
         }
         for (std::size_t i = 0; i < legacy.combat.enemies.size(); ++i)
         {
@@ -3085,6 +3442,7 @@ public:
         legacy.combat.ConfigureBuild(legacy.rpg.Build());
         legacy.combat.ConfigureSkills(legacy.skills);
         farmingMap.Generate(legacy.combat.seed);
+        convoyMap.GenerateRoadEncounter();
         BuildMinimap();
         // Every session starts in the safe plaza, including after loading a hunting save.
         chunkX = chunkY = 0;
@@ -3095,8 +3453,13 @@ public:
 
     void Save()
     {
+        CaptureCargoImpact();
         legacy.roadEvents.Reconcile(legacy.patrolContracts, legacy.economy, legacy.society);
-        legacy.society.HoldRoadCourier(legacy.roadEvents.HeldCourier());
+        legacy.convoyAmbush.Reconcile(legacy.regrowth.Elapsed(), legacy.patrolContracts,
+                                      legacy.economy, legacy.society);
+        legacy.cargoRecovery.Reconcile(legacy.patrolContracts, legacy.economy, legacy.society,
+                                       legacy.convoyAmbush);
+        legacy.society.HoldRoadCourier(HeldConvoyCourier());
         CaptureWorld();
         legacy.journey.RememberCombat(legacy.combat);
         legacy.player = PlayerPosition();
@@ -3223,6 +3586,10 @@ public:
         else if (action == WorldHudControls::Talk)
         {
             TalkToNearbyResident();
+        }
+        else if (action == WorldHudControls::Harvest)
+        {
+            GatherNearbyResource();
         }
     }
 
@@ -3547,12 +3914,27 @@ public:
         expeditionReport.BeginIfExploring(Services());
         const auto before = ObserveCombat();
         const auto origin = PlayerPosition();
-        double x = CombatX(), y = CombatY();
+        const bool roadBattle =
+            legacy.convoyAmbush.Contains(WorldX(), WorldY(), legacy.journey.StageTwo(), convoyMap);
+        const auto roadOrigin =
+            roadBattle ? legacy.convoyAmbush.Origin() : VillageSociety::Position{};
+        double x = roadBattle ? WorldX() - roadOrigin.x : CombatX(),
+               y = roadBattle ? WorldY() - roadOrigin.y : CombatY();
         const double oldX = x, oldY = y;
-        const auto result =
-            id == PlayerSkills::Id::Dash
-                ? legacy.combat.Dash(legacy.skills, x, y, lastMoveX, lastMoveY, farmingMap)
-                : legacy.combat.CastSkill(legacy.skills, id, x, y, farmingMap);
+        if (roadBattle)
+        {
+            if (legacy.convoyAmbush.warning > 0)
+            {
+                Notice("습격 예고 중입니다. 잠시 뒤 현장에서 전투할 수 있습니다.");
+                return;
+            }
+            legacy.convoyAmbush.SyncPlayer(legacy.combat, legacy.skills);
+        }
+        auto& combat = roadBattle ? legacy.convoyAmbush.battle : legacy.combat;
+        const auto& map = roadBattle ? convoyMap : farmingMap;
+        const auto result = id == PlayerSkills::Id::Dash
+                                ? combat.Dash(legacy.skills, x, y, lastMoveX, lastMoveY, map)
+                                : combat.CastSkill(legacy.skills, id, x, y, map);
         if (result != PlayerSkills::Status::Ready)
         {
             Notice(PlayerSkills::Message(result));
@@ -3582,6 +3964,12 @@ public:
                 localY -= 16;
                 ++chunkY;
             }
+        }
+        if (roadBattle)
+        {
+            legacy.convoyAmbush.Resolve(legacy.regrowth.Elapsed(), legacy.combat,
+                                        legacy.livingWorld, legacy.patrolContracts, WorldX(),
+                                        WorldY(), true);
         }
         skillEffectOrigin = origin;
         skillEffectPosition = PlayerPosition();
@@ -3853,8 +4241,16 @@ public:
                 service.Describe(village) + "\n순찰대가 실제 길을 따라 우체국으로 복귀합니다.";
             break;
         case Action::PatrolRecall:
-            changed = service.Recall(village);
+            changed = !legacy.cargoRecovery.CrewForVillage(village) && service.Recall(village);
             message = "순찰대 복귀를 요청했습니다. 기존 화물 운송은 계속됩니다.";
+            break;
+        case Action::PatrolSupport:
+            changed = legacy.cargoRecovery.RequestSupport(village, service, legacy.economy,
+                                                          legacy.society, legacy.convoyAmbush);
+            message =
+                changed
+                    ? "화물 수습 지원을 요청했습니다. 대화를 닫으면 순찰대가 현장에서 수습합니다."
+                    : "진행 중인 화물과 전투·순찰대 상태를 다시 확인하세요.";
             break;
         default:
             return;
@@ -4508,6 +4904,115 @@ public:
         return true;
     }
 
+    void GatherNearbyResource()
+    {
+        if (!HudInteractive() || !nearbyResource.valid || legacy.journey.StageTwo())
+        {
+            return;
+        }
+        if (!legacy.CanSave() || legacy.combat.PlayerDead())
+        {
+            Notice("저장 상태와 생존 상태를 확인한 뒤 채집하세요.");
+            return;
+        }
+        const auto key = nearbyResource.key;
+        const auto targetX = std::get<0>(key), targetY = std::get<1>(key);
+        const int index = std::get<2>(key);
+        // Check adjacent chunks before subtraction, including at the coordinate limits.
+        const auto adjacent = [](std::int64_t target, std::int64_t current)
+        {
+            return target == current || (target > current && target - 1 == current) ||
+                   (target < current && target + 1 == current);
+        };
+        if (index < 0 || index >= 256 || !adjacent(targetX, chunkX) || !adjacent(targetY, chunkY))
+        {
+            nearbyResource.valid = false;
+            hudControls.Invalidate();
+            Notice("채집 대상이 멀어졌습니다. 자원 가까이 다가가세요.");
+            return;
+        }
+        const int x = static_cast<int>(targetX - chunkX) * 16 + index % 16,
+                  y = static_cast<int>(targetY - chunkY) * 16 + index / 16;
+        const double dx = x - localX, dy = y - localY;
+        if (dx * dx + dy * dy > 2.25)
+        {
+            nearbyResource.valid = false;
+            hudControls.Invalidate();
+            Notice("채집 대상이 멀어졌습니다. 자원 가까이 다가가세요.");
+            return;
+        }
+        const auto tile = At(x, y);
+        const Kind kind = nearbyResource.herb ? Flowers : Crystal;
+        if (tile.kind == kind)
+        {
+            CancelRest("채집으로 휴식을 중단했습니다.");
+            HarvestResource(x, y, kind);
+        }
+        else if (tile.growing == kind)
+        {
+            const int seconds =
+                static_cast<int>(std::ceil(legacy.regrowth.Remaining(key, ResourceKind(kind))));
+            Notice(std::string(kind == Flowers ? "약초 새싹" : "응집 중인 정수") + " / 재생까지 " +
+                   std::to_string(seconds) + "초 / 다른 곳을 탐험한 뒤 돌아오세요.");
+        }
+        else
+        {
+            nearbyResource.valid = false;
+            hudControls.Invalidate();
+            Notice("채집 대상이 바뀌었습니다. 가까운 자원을 다시 확인하세요.");
+        }
+    }
+
+    void HarvestResource(int x, int y, Kind kind)
+    {
+        const int cx = FloorDiv(x), cy = FloorDiv(y), index = (y - cy * 16) * 16 + (x - cx * 16);
+        const LegacyState::Harvest key{chunkX + cx, chunkY + cy, index};
+        if (legacy.harvested.size() >= 1000000 && !legacy.harvested.count(key))
+        {
+            Notice("시제품의 채집 기록 한도에 도달했습니다.");
+
+            return;
+        }
+
+        const bool herb = kind == Flowers;
+        if (!legacy.regrowth.CanSchedule(key, ResourceKind(kind)))
+        {
+            Notice("재생 대기 자원이 많습니다. 먼저 채집한 곳이 다시 자랄 때까지 기다려 "
+                   "주세요.");
+            return;
+        }
+        const bool inserted = legacy.harvested.insert(key).second;
+        if (!legacy.regrowth.Schedule(key, ResourceKind(kind)))
+        {
+            if (inserted)
+            {
+                legacy.harvested.erase(key);
+            }
+            Notice("재생 기록을 준비할 수 없습니다. 잠시 뒤 다시 시도하세요.");
+            return;
+        }
+        if (legacy.rpg.StoreMaterial(herb ? 0 : 1, 1) != 1)
+        {
+            legacy.regrowth.Cancel(key);
+            if (inserted)
+            {
+                legacy.harvested.erase(key);
+            }
+            Notice("해당 재료가 가득 찼습니다. 제작으로 공간을 확보하세요.");
+            return;
+        }
+
+        dirtyResourceTiles.insert(key);
+        monitoring.Record(herb ? "herb_gathered" : "crystal_gathered",
+                          herb ? "약초 1개를 채집했습니다." : "수정에서 정수 1개를 얻었습니다.",
+                          VillageId(chunkX + cx, chunkY + cy), "player");
+        Notice(herb ? "약초 +1 / 3분 뒤 재생 / I 소지품, C 제작"
+                    : "정수 +1 / 6분 뒤 재생 / I 소지품, C 제작");
+        Save();
+        nearbyResource.valid = false;
+        hudControls.Invalidate();
+    }
+
     void Interact()
     {
         CancelRest("상호작용으로 휴식을 중단했습니다.");
@@ -4556,6 +5061,23 @@ public:
                 legacy.combat.bossDefeated
                     ? "L 연금원 복원 의뢰 / 수비대장·기사대장의 세 터에서 E 문양 확인 / R 마을 귀환"
                     : "E: 입구 포털에서 귀환 / 수비대장 자리에서 봉인 해제. R: 마을 귀환.");
+            return;
+        }
+        if (legacy.cargoRecovery.NearAction(WorldX(), WorldY(), legacy.society) >= 0)
+        {
+            if (!legacy.CanSave() || legacy.combat.PlayerDead())
+            {
+                Notice("생존 상태와 저장 상태를 확인한 뒤 화물을 회수·인계하세요.");
+                return;
+            }
+            if (legacy.cargoRecovery.Interact(WorldX(), WorldY(), legacy.patrolContracts,
+                                              legacy.economy, legacy.society))
+            {
+                const auto message = legacy.cargoRecovery.TakeNotice();
+                Notice(message);
+                monitoring.Record("cargo_recovery", message);
+                Save();
+            }
             return;
         }
         if (legacy.roadEvents.NearWork(WorldX(), WorldY()) >= 0)
@@ -4693,52 +5215,7 @@ public:
                     continue;
                 }
 
-                const int cx = FloorDiv(x), cy = FloorDiv(y),
-                          index = (y - cy * 16) * 16 + (x - cx * 16);
-                const LegacyState::Harvest key{chunkX + cx, chunkY + cy, index};
-                if (legacy.harvested.size() >= 1000000 && !legacy.harvested.count(key))
-                {
-                    Notice("시제품의 채집 기록 한도에 도달했습니다.");
-
-                    return;
-                }
-
-                const bool herb = kind == Flowers;
-                if (!legacy.regrowth.CanSchedule(key, ResourceKind(kind)))
-                {
-                    Notice("재생 대기 자원이 많습니다. 먼저 채집한 곳이 다시 자랄 때까지 기다려 "
-                           "주세요.");
-                    return;
-                }
-                const bool inserted = legacy.harvested.insert(key).second;
-                if (!legacy.regrowth.Schedule(key, ResourceKind(kind)))
-                {
-                    if (inserted)
-                    {
-                        legacy.harvested.erase(key);
-                    }
-                    Notice("재생 기록을 준비할 수 없습니다. 잠시 뒤 다시 시도하세요.");
-                    return;
-                }
-                if (legacy.rpg.StoreMaterial(herb ? 0 : 1, 1) != 1)
-                {
-                    legacy.regrowth.Cancel(key);
-                    if (inserted)
-                    {
-                        legacy.harvested.erase(key);
-                    }
-                    Notice("해당 재료가 가득 찼습니다. 제작으로 공간을 확보하세요.");
-                    return;
-                }
-
-                dirtyResourceTiles.insert(key);
-                monitoring.Record(herb ? "herb_gathered" : "crystal_gathered",
-                                  herb ? "약초 1개를 채집했습니다."
-                                       : "수정에서 정수 1개를 얻었습니다.",
-                                  VillageId(chunkX + cx, chunkY + cy), "player");
-                Notice(herb ? "약초 +1 / 3분 뒤 재생 / I 소지품, C 제작"
-                            : "정수 +1 / 6분 뒤 재생 / I 소지품, C 제작");
-                Save();
+                HarvestResource(x, y, kind);
 
                 return;
             }
@@ -4914,11 +5391,19 @@ public:
     void UpdateSociety(float dt)
     {
         legacy.patrolContracts.SeedCargo(legacy.economy);
+        CaptureCargoImpact();
         UpdateResourceRegrowth(dt);
         legacy.roadEvents.Update(dt, legacy.regrowth.Elapsed(), legacy.patrolContracts,
                                  legacy.economy, legacy.society, WorldX(), WorldY(),
-                                 patrolPlaying && !legacy.journey.StageTwo());
-        legacy.society.HoldRoadCourier(legacy.roadEvents.HeldCourier());
+                                 patrolPlaying && !legacy.journey.StageTwo() &&
+                                     !legacy.cargoRecovery.Active());
+        legacy.convoyAmbush.UpdateWorld(
+            dt, legacy.regrowth.Elapsed(), legacy.patrolContracts, legacy.roadEvents,
+            legacy.economy, legacy.society, legacy.livingWorld, legacy.combat, WorldX(), WorldY(),
+            patrolPlaying && !legacy.journey.StageTwo() && !legacy.cargoRecovery.Active());
+        legacy.cargoRecovery.Update(dt, legacy.patrolContracts, legacy.economy, legacy.society,
+                                    legacy.convoyAmbush, HeldPatrol());
+        legacy.society.HoldRoadCourier(HeldConvoyCourier());
         // Unload a returning courier before the next social step can dispatch another letter.
         for (const auto& event : legacy.economy.RecoverReturnedCargo(legacy.society))
         {
@@ -4977,17 +5462,23 @@ public:
                   << " status=" << (event.rumor ? "unverified" : "confirmed")
                   << " message=" << event.message << '\n';
         }
-        const int selectedPatrol = rpgMenu.SelectedPatrol();
-        const auto patrolPosition = PatrolPosition(selectedPatrol);
-        const int heldPatrol =
-            rpgMenu.Current() == RpgMenu::Page::Patrol && patrolPosition.valid &&
-                    std::hypot(patrolPosition.x - WorldX(), patrolPosition.y - WorldY()) < 2.4
-                ? selectedPatrol
-                : -1;
+        const int heldPatrol = HeldPatrol();
         legacy.patrolContracts.Update(dt, legacy.economy, legacy.society, WorldX(), WorldY(),
                                       patrolPlaying, heldPatrol);
         savePending = legacy.patrolContracts.TakeDirty() || savePending;
         savePending = legacy.roadEvents.TakeDirty() || savePending;
+        savePending = legacy.convoyAmbush.TakeDirty() || savePending;
+        savePending = legacy.cargoRecovery.TakeDirty() || savePending;
+        const auto ambushNotice = legacy.convoyAmbush.TakeNotice();
+        if (!ambushNotice.empty())
+        {
+            Notice(ambushNotice);
+            monitoring.Record("convoy_ambush", ambushNotice);
+            if (rpgMenu.Current() == RpgMenu::Page::Patrol)
+            {
+                rpgMenu.Notify(ambushNotice);
+            }
+        }
         const auto roadNotice = legacy.roadEvents.TakeNotice();
         if (!roadNotice.empty())
         {
@@ -5009,6 +5500,16 @@ public:
                 }
                 Notice(message);
                 monitoring.Record("patrol_mission", message);
+            }
+        }
+        const auto recoveryNotice = legacy.cargoRecovery.TakeNotice();
+        if (!recoveryNotice.empty())
+        {
+            Notice(recoveryNotice);
+            monitoring.Record("cargo_recovery", recoveryNotice);
+            if (rpgMenu.Current() == RpgMenu::Page::Patrol)
+            {
+                rpgMenu.Notify(recoveryNotice);
             }
         }
         const auto text = audit.str();
@@ -5112,6 +5613,9 @@ public:
             legacy.livingWorld.Prepare(legacy.combat, farmingMap, legacy.journey.ActiveRegion(),
                                        legacy.regrowth.Elapsed(), CombatX(), CombatY());
             legacy.combat.Update(dt, CombatX(), CombatY(), farmingMap, &legacy.rpg, &legacy.skills);
+            legacy.convoyAmbush.UpdateBattle(
+                dt, legacy.regrowth.Elapsed(), legacy.combat, legacy.skills, legacy.livingWorld,
+                legacy.patrolContracts, convoyMap, WorldX(), WorldY(), legacy.journey.StageTwo());
             legacy.livingWorld.UpdatePatrols(dt, legacy.combat, farmingMap,
                                              legacy.journey.ActiveRegion(),
                                              legacy.regrowth.Elapsed(), CombatX(), CombatY());
@@ -5155,6 +5659,7 @@ public:
         const auto removedBefore = scene.RemovedCount();
         SyncScene();
         hudControls.SetTalkAvailable(nearbyResident.valid);
+        hudControls.SetHarvestAvailable(nearbyResource.valid);
         const auto synced = FrameClock::now();
         scene.PrepareDraw();
         const auto prepared = FrameClock::now();

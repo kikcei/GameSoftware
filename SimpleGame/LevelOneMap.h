@@ -103,6 +103,7 @@ public:
 
     void Generate(unsigned seed, bool wilderness = false)
     {
+        m_RoadEncounter = false;
         m_StageTwo = seed == StageTwoSeed;
         m_Wilderness = wilderness;
         if (m_StageTwo)
@@ -221,8 +222,28 @@ public:
                terrain == Terrain::Lantern || terrain == Terrain::Barrel;
     }
 
+    // A temporary local view of the existing three-tile inter-village road.
+    // It never replaces authored terrain or a journey archive.
+    void GenerateRoadEncounter()
+    {
+        m_RoadEncounter = m_Wilderness = true;
+        m_StageTwo = false;
+        m_Tiles.fill(Terrain::FenceY);
+        for (int y = 39; y <= 41; ++y)
+        {
+            for (int x = 20; x <= 60; ++x)
+            {
+                m_Tiles[Index(x, y)] = Terrain::Path;
+            }
+        }
+    }
+
     bool CombatArea(double x, double y, double margin = 0) const
     {
+        if (m_RoadEncounter)
+        {
+            return x >= 20 + margin && x <= 60 - margin && y >= 38.5 + margin && y <= 41.5 - margin;
+        }
         if (m_StageTwo)
         {
             return x >= 2 + margin && y >= 2 + margin && x < Size - 2 - margin &&
@@ -298,7 +319,7 @@ public:
 
 private:
 
-    bool m_Wilderness = false, m_StageTwo = false;
+    bool m_Wilderness = false, m_StageTwo = false, m_RoadEncounter = false;
     std::array<Terrain, Size * Size> m_Tiles;
 
     static bool Inside(int x, int y)

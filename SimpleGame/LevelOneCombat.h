@@ -357,6 +357,33 @@ public:
         }
     }
 
+    // Dedicated road encounters reuse targeting/skills/AI but cannot enter the reward path.
+    // Their compact enemy state is owned and serialized by ConvoyAmbush, not LEVEL_ONE_V7.
+    void BeginRoadEncounter()
+    {
+        *this = LevelOneCombat();
+        seed = LevelOneMap::StageTwoSeed;
+        initialized = m_RoadEncounter = true;
+        m_Invulnerability = 1;
+    }
+
+    void SuspendRoadEncounter()
+    {
+        if (!m_RoadEncounter)
+        {
+            return;
+        }
+        projectiles.clear();
+        m_Hits.clear();
+        m_HurtFlash = 0;
+        for (auto& enemy : enemies)
+        {
+            enemy.telegraph = enemy.chargeRemaining = 0;
+            enemy.visualAttack = -1;
+            enemy.attackCooldown = (std::max)(.8f, enemy.attackCooldown);
+        }
+    }
+
     bool BossArenaDefeated(int arena) const
     {
         return arena >= 0 && arena < LevelOneMap::BossArenaCount &&
@@ -789,6 +816,10 @@ public:
             return;
         }
 
+        if (m_RoadEncounter)
+        {
+            return;
+        }
         UpdateDrops(dt, playerX, playerY, map, rpg);
         m_SpawnTimer -= dt;
 
@@ -1195,6 +1226,7 @@ private:
     int m_TargetY = -1;
     bool m_Dirty = false;
     bool m_Wilderness = false;
+    bool m_RoadEncounter = false;
     double m_ExperienceFraction = 0;
     unsigned m_RewardCycle = 0;
     RpgBuild m_Build;
@@ -2149,6 +2181,17 @@ private:
                 continue;
             }
 
+            if (m_RoadEncounter)
+            {
+                m_EcologyDefeats.push_back(
+                    {enemy.id % 3, 0, enemy.lastHunter, enemy.playerHit, false, enemy.x, enemy.y});
+                if (m_VisualDefeats.size() < 3)
+                {
+                    m_VisualDefeats.push_back(enemy);
+                }
+                m_Dirty = true;
+                continue;
+            }
             if (!StageTwo())
             {
                 m_EcologyDefeats.push_back({enemy.id % 3, enemy.worldBoss, enemy.lastHunter,

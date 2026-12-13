@@ -124,6 +124,24 @@ public:
         return patrolBound && patrolRegion == region;
     }
 
+    void RecordHunterKill(unsigned village)
+    {
+        if (village >= hunters.size())
+        {
+            return;
+        }
+        auto& hunter = hunters[village];
+        const auto level = hunter.Level(), weapon = hunter.weapon;
+        hunter.kills = (std::min)(1000000000u, hunter.kills + 1);
+        hunter.weapon = (std::min)(20u, hunter.kills / 4);
+        if ((weapon != hunter.weapon || level != hunter.Level()) && notice.empty())
+        {
+            notice = "순찰대 " + std::to_string(village + 1) + " 성장 · Lv." +
+                     std::to_string(hunter.Level()) + " / " + hunter.WeaponName() + " +" +
+                     std::to_string(hunter.weapon);
+        }
+    }
+
     void Capture(LevelOneCombat& combat, const Key& region, double now, double playerX,
                  double playerY)
     {
@@ -146,16 +164,7 @@ public:
             count = (std::min)(1000000000u, count + 1);
             if (defeat.hunter >= 0 && defeat.hunter < 7)
             {
-                auto& hunter = hunters[defeat.hunter];
-                const auto level = hunter.Level(), weapon = hunter.weapon;
-                hunter.kills = (std::min)(1000000000u, hunter.kills + 1);
-                hunter.weapon = (std::min)(20u, hunter.kills / 4);
-                if ((weapon != hunter.weapon || level != hunter.Level()) && notice.empty())
-                {
-                    notice = "순찰대 " + std::to_string(defeat.hunter + 1) + " 성장 · Lv." +
-                             std::to_string(hunter.Level()) + " / " + hunter.WeaponName() + " +" +
-                             std::to_string(hunter.weapon);
-                }
+                RecordHunterKill(static_cast<unsigned>(defeat.hunter));
             }
             if (defeat.worldBoss)
             {
