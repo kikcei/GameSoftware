@@ -12,6 +12,7 @@
 #include "CampTravel.h"
 #include "CampRest.h"
 #include "ExpeditionReport.h"
+#include "WorldHudControls.h"
 #include "SupplyGuide.h"
 #include "NpcGuide.h"
 #include "WorldScenery.h"
@@ -126,6 +127,7 @@ class Prototype
     int restKills = 0;
     WorldPosition restOrigin;
     ExpeditionReport expeditionReport;
+    WorldHudControls hudControls;
     bool savePending = false, resetRegionScene = false;
     bool showJournal = false;
     RpgMenu rpgMenu;
@@ -224,6 +226,9 @@ class Prototype
         frame.restRemaining = restRemaining;
         frame.restVillage = restVillage;
         frame.expeditionSummary = expeditionReport.Visible();
+        frame.hudControls = &hudControls;
+        frame.hasExpeditionSummary = expeditionReport.HasSummary();
+        frame.skillCombat = InHunting();
         frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
         frame.victoryBoss = victoryBoss;
         frame.victoryCount = victoryCount;
@@ -2962,6 +2967,7 @@ class Prototype
             else
             {
                 view.DrawWorld(r);
+                hudControls.MarkDrawn();
             }
             view.DrawLivingWorldStatus(r);
             view.DrawSaveWarning(r);
@@ -3101,6 +3107,7 @@ public:
 
     void Journal()
     {
+        hudControls.Invalidate();
         showJournal = !showJournal;
     }
 
@@ -3111,6 +3118,7 @@ public:
 
     void ToggleLivingWorld()
     {
+        hudControls.Invalidate();
         showLivingWorld = !showLivingWorld;
         showJournal = false;
         rpgMenu.InvalidatePointer();
@@ -3124,6 +3132,54 @@ public:
     void InvalidateRpgPointer()
     {
         rpgMenu.InvalidatePointer();
+        hudControls.Invalidate();
+    }
+
+    bool HudInteractive() const
+    {
+        return !RpgOpen() && !showJournal && !showDiagnostics && width >= 480 && height >= 480;
+    }
+
+    void HoverHudPointer(float x, float y)
+    {
+        if (HudInteractive())
+        {
+            hudControls.Hover(x, y, width, height);
+        }
+        else
+        {
+            hudControls.Leave();
+        }
+    }
+
+    void LeaveHudPointer()
+    {
+        hudControls.Leave();
+    }
+
+    void ClickHudPointer(float x, float y)
+    {
+        if (!HudInteractive())
+        {
+            return;
+        }
+        const int action = hudControls.Hit(x, y, width, height);
+        if (action >= 0 && action < WorldHudControls::SkillCount)
+        {
+            UseSkill(static_cast<PlayerSkills::Id>(action));
+        }
+        else if (action == WorldHudControls::Tonic)
+        {
+            UseQuickTonic();
+        }
+        else if (action == WorldHudControls::Rest)
+        {
+            ToggleRest();
+        }
+        else if (action == WorldHudControls::Report)
+        {
+            ToggleExpeditionReport();
+        }
     }
 
     void ClickRpgPointer(float x, float y, bool back)
@@ -3216,6 +3272,7 @@ public:
 
     bool CloseRpg()
     {
+        hudControls.Invalidate();
         if (showLivingWorld && !showHelp)
         {
             showLivingWorld = false;
@@ -3238,6 +3295,7 @@ public:
 
     void ToggleRpg(RpgMenu::Page page)
     {
+        hudControls.Invalidate();
         showLivingWorld = false;
         legacy.society.ReleaseDialogue();
         showJournal = false;
@@ -3303,6 +3361,7 @@ public:
 
     void ToggleHelp()
     {
+        hudControls.Invalidate();
         if (!rpgMenu.Open())
         {
             showHelp = !showHelp;
@@ -3318,6 +3377,7 @@ public:
 
     void ToggleDiagnostics()
     {
+        hudControls.Invalidate();
         showDiagnostics = !showDiagnostics;
     }
 
@@ -4650,6 +4710,7 @@ public:
 
     void Resize(int w, int h)
     {
+        hudControls.Invalidate();
         rpgMenu.InvalidatePointer();
         width = w > 0 ? w : 1;
         height = h > 0 ? h : 1;
@@ -5026,6 +5087,7 @@ public:
 
     void Draw(Renderer& r)
     {
+        hudControls.Prepare(width, height, HudInteractive(), WorldHud::SaveWarningVisible(legacy));
         frameEnvironment = Atmosphere();
         sceneryBudget = 0;
         RecordFrame();
@@ -5082,6 +5144,7 @@ public:
         const auto postEnd = FrameClock::now();
         scene.Draw(r, true);
         r.Flush();
+        hudControls.Complete();
         const auto uiEnd = FrameClock::now();
         r.SetSceneProfile(scene.Size(), FrameMilliseconds(start, synced),
                           FrameMilliseconds(synced, prepared),

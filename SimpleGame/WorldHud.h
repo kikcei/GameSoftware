@@ -9,6 +9,7 @@
 #include "CalamityGuide.h"
 #include "CampRest.h"
 #include "ExpeditionReport.h"
+#include "WorldHudControls.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -45,6 +46,8 @@ struct WorldHudFrame
     float restRemaining = 0;
     int restVillage = -1;
     const ExpeditionReport::Summary* expeditionSummary = nullptr;
+    const WorldHudControls* hudControls = nullptr;
+    bool hasExpeditionSummary = false, skillCombat = false;
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
     float victoryRemaining = 0;
@@ -125,6 +128,7 @@ public:
             DrawCalamityStatus(r, calamity);
             DrawQuestTracker(r);
         }
+        DrawHudControls(r);
     }
 
     static Color BossArenaColor(const LegacyState& legacy, int index)
@@ -140,14 +144,20 @@ public:
         return legacy.combat.bossAwakened ? Color(.95f, .36f, .28f) : Color(.67f, .53f, .78f);
     }
 
+    static bool SaveWarningVisible(const LegacyState& state)
+    {
+        return !state.CanSave() || state.saveStatus.find("오류") != std::string::npos ||
+               state.saveStatus.find("실패") != std::string::npos;
+    }
+
     void DrawSaveWarning(Renderer& r) const
     {
-        if (legacy.CanSave() && legacy.saveStatus.find("오류") == std::string::npos &&
-            legacy.saveStatus.find("실패") == std::string::npos)
+        if (!SaveWarningVisible(legacy))
         {
             return;
         }
-        const float w = (std::min)(720.f, width - 24.f), x = (width - w) / 2;
+        const auto bounds = WorldHudControls::SaveWarning(width);
+        const float w = bounds.w, x = bounds.x;
         GameUi::Panel(r, x, 8, w, 42, GameUi::Danger());
         GameUi::Icon(r, GameUi::Glyph::Lock, x + 18, 29, 10, GameUi::Danger());
         GameUi::Text(r, x + 38, 35, legacy.saveStatus, GameUi::Danger(), w - 50);
@@ -198,6 +208,92 @@ public:
     }
 
 private:
+
+    void DrawHudControls(Renderer& r) const
+    {
+        if (!hudControls || hudControls->Hovered() < 0 || menuOpen || showHelp || showLivingWorld ||
+            showJournal || showDiagnostics || width < 480 || height < 480)
+        {
+            return;
+        }
+        using namespace GameUi;
+        const int action = hudControls->Hovered();
+        const auto button = WorldHudControls::Button(action, width, height);
+        r.Rect(button.x, button.y, button.w, 2, Paper());
+        r.Rect(button.x, button.y + button.h - 2, button.w, 2, Paper());
+        r.Rect(button.x, button.y, 2, button.h, Paper());
+        r.Rect(button.x + button.w - 2, button.y, 2, button.h, Paper());
+        std::string title, effect, cost, status;
+        const auto& combat = legacy.combat;
+        const bool writable = legacy.CanSave(), alive = !combat.PlayerDead();
+        bool ready = false;
+        if (action < WorldHudControls::SkillCount)
+        {
+            const auto id = static_cast<PlayerSkills::Id>(action);
+            const int rank = legacy.skills.Rank(id);
+            const float cooldown = legacy.skills.Remaining(id);
+            title = std::string(PlayerSkills::Name(id)) + " · " + PlayerSkills::Key(id);
+            effect = PlayerSkills::Description(id, (std::max)(1, rank));
+            cost = "마력 " + std::to_string(static_cast<int>(PlayerSkills::Cost(id))) +
+                   " · 기본 대기 " + std::to_string(static_cast<int>(PlayerSkills::Cooldown(id))) +
+                   "초";
+            ready = writable && alive && rank > 0 && cooldown <= 0 &&
+                    legacy.skills.Mana() >= PlayerSkills::Cost(id) && skillCombat;
+            status = !writable   ? "저장 상태 잠김"
+                     : !alive    ? "쓰러진 동안에는 사용할 수 없습니다"
+                     : rank == 0 ? "K에서 스킬을 먼저 배우세요"
+                     : cooldown > 0
+                         ? "재충전 " + std::to_string(static_cast<int>(std::ceil(cooldown))) + "초"
+                     : legacy.skills.Mana() < PlayerSkills::Cost(id) ? "마력이 부족합니다"
+                     : !skillCombat ? "사냥터·실제 호송 교전에서 사용하세요"
+                                    : "클릭으로 사용 · 대상과 진로 조건을 확인하세요";
+        }
+        else if (action == WorldHudControls::Tonic)
+        {
+            title = "회복 영약 · 4";
+            effect = "클릭하면 영약 1개로 체력을 회복합니다. 가득 차면 소모하지 않습니다.";
+            cost = "회복 40 + 영성×3 · 보유 " + std::to_string(legacy.rpg.Tonics()) + "개";
+            ready =
+                writable && alive && legacy.rpg.Tonics() > 0 && combat.health < combat.MaxHealth();
+            status = !writable                             ? "저장 상태 잠김"
+                     : !alive                              ? "쓰러진 동안에는 사용할 수 없습니다"
+                     : combat.health >= combat.MaxHealth() ? "체력이 가득 찼습니다"
+                     : !legacy.rpg.Tonics()                ? "C 제작 · B 교역소에서 준비하세요"
+                                            : "클릭 또는 4로 사용 · 누르고 있어도 한 번만 사용";
+        }
+        else if (action == WorldHudControls::Rest)
+        {
+            title = "거점 휴식 · 5";
+            effect = "안전한 마을·정착 야영지에서 체력을 회복합니다. 이동·위험 시 중단됩니다.";
+            cost = "4게임초 대기 · 완료 전에는 부분 회복하지 않습니다";
+            ready = writable && alive && restRemaining > 0;
+            status = !writable           ? "저장 상태 잠김"
+                     : !alive            ? "쓰러진 동안에는 사용할 수 없습니다"
+                     : restRemaining > 0 ? "클릭 또는 5로 휴식을 중단합니다"
+                     : combat.health >= combat.MaxHealth()
+                         ? "체력이 가득 찼습니다"
+                         : "클릭하면 현재 거점의 안전 조건을 확인합니다";
+        }
+        else
+        {
+            title = "최근 원정 귀환 요약 · 6";
+            effect = "최근 외출의 처치 기록·레벨·무기 단계와 소지품 증감을 확인합니다.";
+            cost = "소지품 증감에는 사용·제작·거래가 포함됩니다";
+            ready = hasExpeditionSummary;
+            status = ready ? "클릭 또는 6으로 다시 보기·접기"
+                           : "원정을 다녀오면 이번 실행의 기록이 남습니다";
+        }
+        const auto box = WorldHudControls::Tooltip(action, width, height);
+        Panel(r, box.x, box.y, box.w, box.h, ready ? Sage() : Gold());
+        Text(r, box.x + 14, box.y + 26, title, Paper(), box.w - 28, .95f);
+        const auto lines = Wrap(r, effect, box.w - 28);
+        for (std::size_t i = 0; i < (std::min)(std::size_t(2), lines.size()); ++i)
+        {
+            Text(r, box.x + 14, box.y + 48 + i * 18, lines[i], Muted(), box.w - 28, .73f);
+        }
+        Text(r, box.x + 14, box.y + 87, cost, Muted(), box.w - 28, .7f);
+        Text(r, box.x + 14, box.y + 110, status, ready ? Sage() : Gold(), box.w - 28, .75f);
+    }
 
     void DrawExpeditionReport(Renderer& r) const
     {
@@ -966,7 +1062,11 @@ private:
         {
             district = VillageSociety::Name(village);
         }
-        Text(r, x + 66, y + 26, district, Gold(), w - 82);
+        Text(r, x + 66, y + 26, district, Gold(), w - 158);
+        const auto restButton = WorldHudControls::Button(WorldHudControls::Rest, width, height);
+        const auto reportButton = WorldHudControls::Button(WorldHudControls::Report, width, height);
+        Key(r, restButton.x, restButton.y, "5", restRemaining > 0 ? Sage() : Gold());
+        Key(r, reportButton.x, reportButton.y, "6", hasExpeditionSummary ? Sage() : Muted());
         const std::string health = std::to_string(static_cast<int>(combat.health)) + " / " +
                                    std::to_string(static_cast<int>(combat.MaxHealth()));
         Text(r, x + 66, y + 49, "체력  " + health, critical ? Danger() : Paper(), w - 176, .85f);
@@ -992,21 +1092,24 @@ private:
         Chip(r, Glyph::Coin, x + 9, y + 143, 104, std::to_string(legacy.rpg.Coins()));
         Chip(r, Glyph::Herb, x + 112, y + 143, 88, std::to_string(legacy.rpg.Herbs()), Sage());
         const Color tonicTint = tonicReady ? (critical ? Danger() : Sage()) : Muted();
-        Icon(r, Glyph::Flask, x + 220, y + 156, 10, tonicTint);
-        Text(r, x + 238, y + 162, std::to_string(legacy.rpg.Tonics()), tonicTint, 30, .85f);
-        Key(r, x + 272, y + 145, "4", tonicTint, 22);
+        const auto tonicButton = WorldHudControls::Button(WorldHudControls::Tonic, width, height);
+        Icon(r, Glyph::Flask, tonicButton.x + 12, tonicButton.y + 13, 10, tonicTint);
+        Text(r, tonicButton.x + 30, tonicButton.y + 19, std::to_string(legacy.rpg.Tonics()),
+             tonicTint, 30, .85f);
+        Key(r, tonicButton.x + 64, tonicButton.y + 2, "4", tonicTint, 22);
 
-        const float gap = 6, slotW = (std::max)(48.f, (std::min)(92.f, (width - 56.f) / 5));
-        const float hotW = slotW * 5 + gap * 4, hotX = (width - hotW) / 2, hotY = height - 112.f;
+        const auto hotbar = WorldHudControls::Bar(width, height);
+        const float slotW = hotbar.slot, hotW = hotbar.w, hotX = hotbar.x, hotY = hotbar.y;
         for (unsigned i = 0; i < static_cast<unsigned>(PlayerSkills::Id::Count); ++i)
         {
             const auto id = static_cast<PlayerSkills::Id>(i);
             const int rank = legacy.skills.Rank(id);
             const bool wardActive =
                 id == PlayerSkills::Id::Ward && legacy.skills.WardRemaining() > 0;
-            const float cooldown = legacy.skills.Remaining(id), sx = hotX + i * (slotW + gap);
+            const float cooldown = legacy.skills.Remaining(id);
+            const float sx = WorldHudControls::Button(static_cast<int>(i), width, height).x;
             const bool enough = legacy.skills.Mana() >= PlayerSkills::Cost(id);
-            const bool available = rank > 0 && cooldown <= 0 && enough && services.InHunting() &&
+            const bool available = rank > 0 && cooldown <= 0 && enough && skillCombat &&
                                    !combat.PlayerDead() && legacy.CanSave();
             const Color tint = rank == 0 ? Muted()
                                : i == 0  ? Gold()
@@ -1040,10 +1143,10 @@ private:
                                    std::to_string(
                                        static_cast<int>(std::ceil(legacy.skills.WardRemaining()))) +
                                    "초"
-                : cooldown > 0          ? "재충전"
-                : !enough               ? "마력 부족"
-                : !services.InHunting() ? "안전 지역"
-                                        : "준비";
+                : cooldown > 0 ? "재충전"
+                : !enough      ? "마력 부족"
+                : !skillCombat ? "전투 구역 밖"
+                               : "준비";
             Text(r, sx + 9, hotY + 77, state,
                  wardActive && legacy.CanSave() && !combat.PlayerDead() ? Sage()
                  : available                                            ? Paper()
@@ -1206,7 +1309,7 @@ private:
                 "J 주민 정보 / L 인물 추적 / Backspace 해제 / M 경로 / N 지도",
                 "R 귀환 / 5 거점 휴식 / Q 사거리 / U 보급 해제 / 1·2·3 감정",
                 "6 최근 귀환 요약 / 메뉴: ↑↓ 선택 / ←→ 항목·수량 / Enter 실행",
-                "마우스: 선택 행 재클릭 실행 / 휠 스크롤 / 우클릭 취소",
+                "마우스: 스킬·영약·5·6 클릭 / 메뉴 재클릭·휠 / 우클릭 취소",
                 "PgUp·PgDn 상세 설명   /   Esc 메뉴 닫기·일시정지",
                 "F9 정보   /   F10 환경 연출   /   F1~8 효과   /   G 격자"};
             for (int i = 0; i < 13; ++i)

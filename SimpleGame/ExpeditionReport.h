@@ -93,6 +93,11 @@ public:
         return summary.valid && (pinned || remaining > 0) ? &summary : nullptr;
     }
 
+    bool HasSummary() const
+    {
+        return summary.valid;
+    }
+
     bool Toggle()
     {
         if (!summary.valid)

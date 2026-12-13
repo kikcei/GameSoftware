@@ -171,6 +171,7 @@
     <ClInclude Include="CampTravel.h" />
     <ClInclude Include="CampRest.h" />
     <ClInclude Include="ExpeditionReport.h" />
+    <ClInclude Include="WorldHudControls.h" />
     <ClInclude Include="ExpeditionAtlas.h" />
     <ClInclude Include="CampSupply.h" />
     <ClInclude Include="SupplyGuide.h" />

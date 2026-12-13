@@ -695,8 +695,8 @@ namespace
     bool PointerPosition(GLFWwindow* window, float& x, float& y)
     {
         if (!renderer || !focused || iconified || resizePending ||
-            (!title.Active() && !world.RpgOpen()) || framebufferWidth <= 0 ||
-            framebufferHeight <= 0)
+            (!title.Active() && !world.RpgOpen() && !world.HudInteractive()) ||
+            framebufferWidth <= 0 || framebufferHeight <= 0)
         {
             return false;
         }
@@ -735,16 +735,20 @@ namespace
                 ApplyTitleCommand(title.Click(x, y, framebufferWidth, framebufferHeight,
                                               button == GLFW_MOUSE_BUTTON_RIGHT));
             }
-            else
+            else if (world.RpgOpen())
             {
                 world.ClickRpgPointer(x, y, button == GLFW_MOUSE_BUTTON_RIGHT);
+            }
+            else if (button == GLFW_MOUSE_BUTTON_LEFT)
+            {
+                world.ClickHudPointer(x, y);
             }
         }
     }
 
     void ScrollCallback(GLFWwindow* window, double, double offset)
     {
-        if (title.Active())
+        if (title.Active() || !world.RpgOpen())
         {
             pointerWheel = 0;
             return;
@@ -884,6 +888,18 @@ namespace
                 if (PointerPosition(window, x, y))
                 {
                     title.Hover(x, y, framebufferWidth, framebufferHeight);
+                }
+            }
+            else if (active && !world.RpgOpen())
+            {
+                float x = 0, y = 0;
+                if (PointerPosition(window, x, y))
+                {
+                    world.HoverHudPointer(x, y);
+                }
+                else
+                {
+                    world.LeaveHudPointer();
                 }
             }
             Tick(active);
