@@ -24,6 +24,14 @@ struct WorldMinimapSpan
     Color tint;
 };
 
+struct WorldNearbyResident
+{
+    bool valid = false;
+    unsigned id = 0;
+    float screenX = 0, screenY = 0, scale = 1;
+    std::string name, activity;
+};
+
 // Borrow only stable strings and minimap spans for this draw call; large world data is not copied.
 struct WorldHudFrame
 {
@@ -47,6 +55,7 @@ struct WorldHudFrame
     int restVillage = -1;
     const ExpeditionReport::Summary* expeditionSummary = nullptr;
     const WorldHudControls* hudControls = nullptr;
+    const WorldNearbyResident* nearbyResident = nullptr;
     bool hasExpeditionSummary = false, skillCombat = false;
     int trackedBoss = -1, victoryBoss = -1;
     unsigned victoryCount = 0;
@@ -67,6 +76,16 @@ public:
 
     void DrawWorld(Renderer& r) const
     {
+        if (nearbyResident && nearbyResident->valid && !menuOpen && !showHelp && !showLivingWorld &&
+            !showJournal && !showDiagnostics && width >= 480 && height >= 480)
+        {
+            GameUi::Ring(r, nearbyResident->screenX, nearbyResident->screenY,
+                         12 * nearbyResident->scale, GameUi::Sage(), 12);
+            GameUi::Icon(r, GameUi::Glyph::Talk,
+                         nearbyResident->screenX - 16 * nearbyResident->scale,
+                         nearbyResident->screenY - 46 * nearbyResident->scale,
+                         8 * nearbyResident->scale, GameUi::Sage());
+        }
         DrawInterface(r);
         const auto* boss = ActiveBoss();
         const bool victory = !boss && victoryRemaining > 0 && BossJournal::Valid(victoryBoss);
@@ -274,7 +293,7 @@ private:
                          ? "체력이 가득 찼습니다"
                          : "클릭하면 현재 거점의 안전 조건을 확인합니다";
         }
-        else
+        else if (action == WorldHudControls::Report)
         {
             title = "최근 원정 귀환 요약 · 6";
             effect = "최근 외출의 처치 기록·레벨·무기 단계와 소지품 증감을 확인합니다.";
@@ -282,6 +301,15 @@ private:
             ready = hasExpeditionSummary;
             status = ready ? "클릭 또는 6으로 다시 보기·접기"
                            : "원정을 다녀오면 이번 실행의 기록이 남습니다";
+        }
+        else
+        {
+            title = nearbyResident ? nearbyResident->name + " · 직접 대화" : "주민 대화";
+            effect =
+                "이름을 클릭하면 해당 주민의 대화창을 엽니다. E는 기존 주변 상호작용을 따릅니다.";
+            cost = nearbyResident ? nearbyResident->activity : "가까운 주민이 필요합니다";
+            ready = nearbyResident && nearbyResident->valid;
+            status = ready ? "2.4타일 안의 현재 주민과 대화합니다" : "주민에게 조금 더 다가가세요";
         }
         const auto box = WorldHudControls::Tooltip(action, width, height);
         Panel(r, box.x, box.y, box.w, box.h, ready ? Sage() : Gold());
@@ -1196,7 +1224,32 @@ private:
                        ? "5  마을 휴식 · 4 영약 빠른 사용"
                        : "";
         }
-        if (!hint.empty())
+        if (nearbyResident && nearbyResident->valid && !showHelp && !showLivingWorld &&
+            !showJournal && !showDiagnostics)
+        {
+            const auto button = WorldHudControls::Button(WorldHudControls::Talk, width, height);
+            const bool compact = height < 620;
+            Panel(r, button.x, button.y, button.w, compact ? 60.f : 80.f, Sage());
+            r.Rect(button.x + 2, button.y + 2, button.w - 4, button.h - 2, Color(.13f, .22f, .19f));
+            Icon(r, Glyph::Talk, button.x + 18, button.y + 18, 10, Sage());
+            Text(r, button.x + 36, button.y + 22, nearbyResident->name + " · 클릭 대화", Paper(),
+                 button.w - 48, .9f);
+            const auto& detail = hint.empty() ? nearbyResident->activity : hint;
+            if (compact)
+            {
+                Text(r, button.x + 16, button.y + 48, detail, Muted(), button.w - 32, .78f);
+            }
+            else
+            {
+                const auto lines = Wrap(r, detail, button.w - 32);
+                for (std::size_t i = 0; i < (std::min)(std::size_t(2), lines.size()); ++i)
+                {
+                    Text(r, button.x + 16, button.y + 48 + i * 20, lines[i], Muted(), button.w - 32,
+                         .85f);
+                }
+            }
+        }
+        else if (!hint.empty())
         {
             const float toastW = (std::min)(660.f, width - 40.f);
             const auto lines = Wrap(r, hint, toastW - 48);
@@ -1302,7 +1355,7 @@ private:
                 "W A S D  이동   /   Shift 달리기   /   + - 확대·축소",
                 "자동 공격·습득 / 4 영약 / Z 공명탄 X 보호막 V 생명 환원",
                 "Space 잔향 도약   /   F 공명 파열   /   보스 예고 뒤 반격",
-                "E  주민·사물과 상호작용, 채집, 신호대, 포털",
+                "E 주변 상호작용 / 가까운 주민 이름 클릭 대화 / 채집·신호대·포털",
                 "I 소지품·장비·성장   /   K 주술 습득·강화",
                 "L 의뢰·보상   /   O 탐험·이동 / Tab 지도   /   P 토벌",
                 "C 연금술 / B 교역소 / T 순찰 대화·의뢰 / Y 세계 현황",

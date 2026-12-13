@@ -128,6 +128,7 @@ class Prototype
     WorldPosition restOrigin;
     ExpeditionReport expeditionReport;
     WorldHudControls hudControls;
+    WorldNearbyResident nearbyResident;
     bool savePending = false, resetRegionScene = false;
     bool showJournal = false;
     RpgMenu rpgMenu;
@@ -227,6 +228,7 @@ class Prototype
         frame.restVillage = restVillage;
         frame.expeditionSummary = expeditionReport.Visible();
         frame.hudControls = &hudControls;
+        frame.nearbyResident = &nearbyResident;
         frame.hasExpeditionSummary = expeditionReport.HasSummary();
         frame.skillCombat = InHunting();
         frame.trackedBoss = trackedBossRegion == legacy.journey.ActiveRegion() ? trackedBoss : -1;
@@ -2598,6 +2600,12 @@ class Prototype
                     });
             };
         }
+        nearbyResident.valid = false;
+        const VillageSociety::Resident* nearby = nullptr;
+        double nearbyDistance = 2.4 * 2.4;
+        bool nearbyTracked = false;
+        const bool showNearby = HudInteractive() && !legacy.journey.StageTwo();
+        const double talkWorldX = WorldX(), talkWorldY = WorldY();
         for (std::size_t i = 0; i < legacy.society.residents.size(); ++i)
         {
             const auto& resident = legacy.society.residents[i];
@@ -2605,6 +2613,22 @@ class Prototype
             const double y = resident.position.y - static_cast<double>(chunkY) * 16;
             if (OnScreen(x, y, 160))
             {
+                if (showNearby)
+                {
+                    const double dx = resident.position.x - talkWorldX,
+                                 dy = resident.position.y - talkWorldY;
+                    const double distance = dx * dx + dy * dy;
+                    const bool tracked = trackedResident >= 0 &&
+                                         resident.id == static_cast<unsigned>(trackedResident);
+                    if (distance < 2.4 * 2.4 &&
+                        (!nearby || (tracked && !nearbyTracked) ||
+                         (tracked == nearbyTracked && distance < nearbyDistance)))
+                    {
+                        nearby = &resident;
+                        nearbyDistance = distance;
+                        nearbyTracked = tracked;
+                    }
+                }
                 PlaceSprite(VillageSociety::ResidentId(resident.id), "residents", x, y,
                             {Ground, false, -1, static_cast<int>(i)});
                 const auto* cargo =
@@ -2635,6 +2659,22 @@ class Prototype
                     };
                 }
             }
+        }
+        if (nearby)
+        {
+            if (nearbyResident.id != nearby->id || nearbyResident.name.empty())
+            {
+                nearbyResident.name = VillageSociety::ResidentName(*nearby);
+            }
+            nearbyResident.valid = true;
+            nearbyResident.id = nearby->id;
+            const auto screen = ProjectWorld(nearby->position.x, nearby->position.y);
+            nearbyResident.screenX = screen.x;
+            nearbyResident.screenY = screen.y;
+            nearbyResident.scale = zoom;
+            nearbyResident.activity = legacy.society.ActivityLabel(*nearby);
+            nearbyResident.activity += " · ";
+            nearbyResident.activity += VillageSociety::Name(nearby->village);
         }
         for (std::size_t i = 0; i < legacy.combat.enemies.size(); ++i)
         {
@@ -3179,6 +3219,10 @@ public:
         else if (action == WorldHudControls::Report)
         {
             ToggleExpeditionReport();
+        }
+        else if (action == WorldHudControls::Talk)
+        {
+            TalkToNearbyResident();
         }
     }
 
@@ -4430,6 +4474,21 @@ public:
         rpgMenu.Notify(message);
     }
 
+    void TalkToNearbyResident()
+    {
+        if (!HudInteractive() || !nearbyResident.valid)
+        {
+            return;
+        }
+        CancelRest("대화를 시작해 휴식을 중단했습니다.");
+        if (!OpenResidentDialogue(nearbyResident.id))
+        {
+            hudControls.Invalidate();
+            nearbyResident.valid = false;
+            Notice("주민이 이동했습니다. 가까이 다가가 대화하세요.");
+        }
+    }
+
     bool OpenResidentDialogue(unsigned id)
     {
         const auto* resident = legacy.society.FindResident(id);
@@ -5095,6 +5154,7 @@ public:
         const auto createdBefore = scene.CreatedCount();
         const auto removedBefore = scene.RemovedCount();
         SyncScene();
+        hudControls.SetTalkAvailable(nearbyResident.valid);
         const auto synced = FrameClock::now();
         scene.PrepareDraw();
         const auto prepared = FrameClock::now();
