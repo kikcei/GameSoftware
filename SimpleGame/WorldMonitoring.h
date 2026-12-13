@@ -82,6 +82,8 @@ namespace Monitoring
         float health = 0, maxHealth = 0;
         bool boss = false;
         std::string state;
+        std::string source = "region";
+        unsigned worldBoss = 0;
     };
 
     struct Event
@@ -152,7 +154,102 @@ namespace Monitoring
         std::string courierId, fromVillageId, toVillageId, item;
         unsigned quantity = 0;
         bool returning = false;
+        unsigned separated = 0;
     };
+
+    struct Raid
+    {
+        bool active = false;
+        std::int64_t regionX = 0, regionY = 0;
+        unsigned cycle = 0;
+        double nextInSeconds = 0, remainingSeconds = 0;
+        float healthFraction = 1;
+    };
+
+    struct Patrol
+    {
+        unsigned village = 0, level = 1, kills = 0, weapon = 0;
+        bool active = false, escorting = false, returning = false, recovering = false;
+        double x = 0, y = 0;
+        float health = 0, maxHealth = 0;
+    };
+
+    struct Logistics
+    {
+        int escortVillage = -1, escortDuty = 0, ambushSlot = -1, recoverySlot = -1;
+        bool repairing = false, supportRequested = false, crewWorking = false;
+        unsigned enemies = 0, separated = 0, carried = 0, crewCarried = 0;
+        double ambushRemaining = 0, recoveryRemaining = 0;
+    };
+
+    struct World
+    {
+        double elapsedSeconds = 0;
+        bool stageTwo = false, saveWritable = false;
+        std::string saveStatus;
+        unsigned generation = 1;
+        std::array<unsigned, 3> deaths{};
+        float toughness = 1, strength = 1;
+        std::array<Raid, 2> raids;
+        std::array<Patrol, 7> patrols;
+        Logistics logistics;
+    };
+
+    inline void WriteWorld(std::ostream& out, const World& world)
+    {
+        out << "{\"elapsedSeconds\":" << world.elapsedSeconds
+            << ",\"stageTwo\":" << (world.stageTwo ? "true" : "false")
+            << ",\"saveWritable\":" << (world.saveWritable ? "true" : "false")
+            << ",\"saveStatus\":";
+        String(out, world.saveStatus);
+        out << ",\"generation\":" << world.generation << ",\"deaths\":[" << world.deaths[0] << ','
+            << world.deaths[1] << ',' << world.deaths[2] << "],\"toughness\":" << world.toughness
+            << ",\"strength\":" << world.strength << ",\"raids\":[";
+        for (std::size_t i = 0; i < world.raids.size(); ++i)
+        {
+            if (i)
+            {
+                out << ',';
+            }
+            const auto& raid = world.raids[i];
+            out << "{\"kind\":";
+            String(out, i == 0 ? "champion" : "calamity");
+            out << ",\"active\":" << (raid.active ? "true" : "false")
+                << ",\"regionX\":" << raid.regionX << ",\"regionY\":" << raid.regionY
+                << ",\"cycle\":" << raid.cycle << ",\"nextInSeconds\":" << raid.nextInSeconds
+                << ",\"remainingSeconds\":" << raid.remainingSeconds
+                << ",\"healthFraction\":" << raid.healthFraction << '}';
+        }
+        out << "],\"patrols\":[";
+        for (std::size_t i = 0; i < world.patrols.size(); ++i)
+        {
+            if (i)
+            {
+                out << ',';
+            }
+            const auto& patrol = world.patrols[i];
+            out << "{\"village\":" << patrol.village << ",\"level\":" << patrol.level
+                << ",\"kills\":" << patrol.kills << ",\"weapon\":" << patrol.weapon
+                << ",\"active\":" << (patrol.active ? "true" : "false")
+                << ",\"escorting\":" << (patrol.escorting ? "true" : "false")
+                << ",\"returning\":" << (patrol.returning ? "true" : "false")
+                << ",\"recovering\":" << (patrol.recovering ? "true" : "false")
+                << ",\"x\":" << patrol.x << ",\"y\":" << patrol.y << ",\"health\":" << patrol.health
+                << ",\"maxHealth\":" << patrol.maxHealth << '}';
+        }
+        const auto& logistics = world.logistics;
+        out << "],\"logistics\":{\"escortVillage\":" << logistics.escortVillage
+            << ",\"escortDuty\":" << logistics.escortDuty
+            << ",\"repairing\":" << (logistics.repairing ? "true" : "false")
+            << ",\"ambushSlot\":" << logistics.ambushSlot << ",\"enemies\":" << logistics.enemies
+            << ",\"ambushRemaining\":" << logistics.ambushRemaining
+            << ",\"recoverySlot\":" << logistics.recoverySlot
+            << ",\"separated\":" << logistics.separated << ",\"carried\":" << logistics.carried
+            << ",\"crewCarried\":" << logistics.crewCarried
+            << ",\"recoveryRemaining\":" << logistics.recoveryRemaining
+            << ",\"supportRequested\":" << (logistics.supportRequested ? "true" : "false")
+            << ",\"crewWorking\":" << (logistics.crewWorking ? "true" : "false") << "}}";
+    }
 
     // Immutable labels captured once on the game thread, never pointers into live society state.
     struct Labels
@@ -175,6 +272,7 @@ namespace Monitoring
 
     struct Snapshot
     {
+        World world;
         std::shared_ptr<const Labels> labels;
         std::uint64_t sequence = 0, timestamp = 0;
         double playerX = 0, playerY = 0;
@@ -403,6 +501,9 @@ namespace Monitoring
                 << ",\"health\":" << mob.health << ",\"maxHealth\":" << mob.maxHealth
                 << ",\"boss\":" << (mob.boss ? "true" : "false") << ",\"state\":";
             String(out, mob.state);
+            out << ",\"source\":";
+            String(out, mob.source);
+            out << ",\"worldBoss\":" << mob.worldBoss;
             out << '}';
         }
         out << "],\"events\":[";
@@ -557,7 +658,7 @@ namespace Monitoring
             String(out, cargo.toVillageId);
             out << ",\"item\":";
             String(out, cargo.item);
-            out << ",\"quantity\":" << cargo.quantity
+            out << ",\"quantity\":" << cargo.quantity << ",\"separated\":" << cargo.separated
                 << ",\"returning\":" << (cargo.returning ? "true" : "false") << '}';
         }
         out << "],\"resourceRegrowth\":{\"elapsed\":" << state.resourceElapsed
@@ -579,7 +680,9 @@ namespace Monitoring
                 << ",\"destination\":" << region.destination
                 << ",\"counted\":" << (region.counted ? "true" : "false") << '}';
         }
-        out << "]}}";
+        out << "]},\"world\":";
+        WriteWorld(out, state.world);
+        out << '}';
         return out.str();
     }
 

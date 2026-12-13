@@ -110,6 +110,105 @@ def valid_snapshot(data):
             value = data["communication"].get(key)
             if type(value) is not int or value < 0:
                 raise ValueError(f"Invalid communication.{key}")
+    # New observations are optional, so schema-1 snapshots from older builds remain valid.
+    def integer(value, name, low=0, high=1000000000000):
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f"Invalid integer {name}")
+
+    def flag(row, key):
+        if not isinstance(row.get(key), bool):
+            raise ValueError(f"Invalid boolean {key}")
+
+    def rows(key, limit):
+        value = data.get(key, [])
+        if not isinstance(value, list) or len(value) > limit or not all(isinstance(row, dict) for row in value):
+            raise ValueError(f"Invalid {key} array")
+        return value
+
+    for mob in data["mobs"]:
+        if "source" in mob and mob["source"] not in ("region", "convoy"):
+            raise ValueError("Invalid mob.source")
+        if "worldBoss" in mob:
+            integer(mob["worldBoss"], "mob.worldBoss", 0, 2)
+    for bond in rows("npcBonds", 512):
+        text(bond.get("firstId"), "bond.firstId", 128)
+        text(bond.get("secondId"), "bond.secondId", 128)
+        integer(bond.get("affinity"), "bond.affinity", -20, 20)
+        integer(bond.get("meetings"), "bond.meetings", 0, 1000000)
+        flag(bond, "reconciled")
+    for shipment in rows("shipments", 256):
+        for key in ("courierId", "fromVillageId", "toVillageId", "item"):
+            text(shipment.get(key), f"shipment.{key}", 128)
+        integer(shipment.get("quantity"), "shipment.quantity")
+        integer(shipment.get("separated", 0), "shipment.separated", 0, min(2, shipment["quantity"]))
+        flag(shipment, "returning")
+    if "resourceRegrowth" in data:
+        resource = data["resourceRegrowth"]
+        if not isinstance(resource, dict):
+            raise ValueError("Invalid resourceRegrowth")
+        number(resource.get("elapsed"), "resourceRegrowth.elapsed")
+        integer(resource.get("activeCooldowns"), "resourceRegrowth.activeCooldowns", 0, 8192)
+    if "world" in data:
+        world = data["world"]
+        if not isinstance(world, dict):
+            raise ValueError("Invalid world")
+        for key in ("stageTwo", "saveWritable"):
+            flag(world, key)
+        text(world.get("saveStatus"), "world.saveStatus", 500, required=False)
+        for key in ("elapsedSeconds", "toughness", "strength"):
+            number(world.get(key), f"world.{key}")
+            if world[key] < 0:
+                raise ValueError(f"Negative world.{key}")
+        integer(world.get("generation"), "world.generation", 1)
+        deaths = world.get("deaths")
+        if not isinstance(deaths, list) or len(deaths) != 3:
+            raise ValueError("Invalid world.deaths")
+        for count in deaths:
+            integer(count, "world.deaths", 0, 1000000000)
+        raids, patrols = world.get("raids"), world.get("patrols")
+        if not isinstance(raids, list) or len(raids) != 2 or not all(isinstance(row, dict) for row in raids):
+            raise ValueError("Invalid world.raids")
+        for raid, kind in zip(raids, ("champion", "calamity")):
+            if raid.get("kind") != kind:
+                raise ValueError("Invalid raid.kind")
+            flag(raid, "active")
+            for key in ("regionX", "regionY"):
+                integer(raid.get(key), f"raid.{key}", -1000000000000)
+            integer(raid.get("cycle"), "raid.cycle")
+            for key in ("nextInSeconds", "remainingSeconds", "healthFraction"):
+                number(raid.get(key), f"raid.{key}")
+                if raid[key] < 0:
+                    raise ValueError(f"Negative raid.{key}")
+            if raid["healthFraction"] > 1:
+                raise ValueError("Invalid raid.healthFraction")
+        if not isinstance(patrols, list) or len(patrols) != 7 or not all(isinstance(row, dict) for row in patrols):
+            raise ValueError("Invalid world.patrols")
+        for village, patrol in enumerate(patrols):
+            if type(patrol.get("village")) is not int or patrol["village"] != village:
+                raise ValueError("Invalid patrol.village")
+            for key in ("active", "escorting", "returning", "recovering"):
+                flag(patrol, key)
+            for key in ("level", "kills", "weapon"):
+                integer(patrol.get(key), f"patrol.{key}")
+            for key in ("x", "y", "health", "maxHealth"):
+                number(patrol.get(key), f"patrol.{key}")
+            if not 0 <= patrol["health"] <= patrol["maxHealth"]:
+                raise ValueError("Invalid patrol health")
+        logistics = world.get("logistics")
+        if not isinstance(logistics, dict):
+            raise ValueError("Invalid world.logistics")
+        integer(logistics.get("escortVillage"), "logistics.escortVillage", -1, 6)
+        integer(logistics.get("escortDuty"), "logistics.escortDuty", 0, 4)
+        for key in ("ambushSlot", "recoverySlot"):
+            integer(logistics.get(key), f"logistics.{key}", -1, 13)
+        for key in ("enemies", "separated", "carried", "crewCarried"):
+            integer(logistics.get(key), f"logistics.{key}", 0, 3 if key == "enemies" else 2)
+        for key in ("ambushRemaining", "recoveryRemaining"):
+            number(logistics.get(key), f"logistics.{key}")
+            if logistics[key] < 0:
+                raise ValueError(f"Negative logistics.{key}")
+        for key in ("repairing", "supportRequested", "crewWorking"):
+            flag(logistics, key)
     return data
 
 

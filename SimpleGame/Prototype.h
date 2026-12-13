@@ -391,6 +391,68 @@ class Prototype
         monitoringLabels = std::move(labels);
     }
 
+    void CaptureMonitoringWorld(Monitoring::Snapshot& snapshot) const
+    {
+        auto& world = snapshot.world;
+        const auto& living = legacy.livingWorld;
+        world.elapsedSeconds = legacy.regrowth.Elapsed();
+        world.stageTwo = legacy.journey.StageTwo();
+        world.saveWritable = legacy.CanSave();
+        world.saveStatus = legacy.saveStatus;
+        world.generation = living.Generation();
+        world.deaths = living.deaths;
+        world.toughness = living.Toughness();
+        world.strength = living.Strength();
+        for (std::size_t i = 0; i < world.raids.size(); ++i)
+        {
+            const auto& raid = i == 0 ? living.champion : living.calamity;
+            auto& observed = world.raids[i];
+            observed.active = raid.active;
+            observed.regionX = raid.region.first;
+            observed.regionY = raid.region.second;
+            observed.cycle = raid.cycle;
+            observed.nextInSeconds =
+                raid.active ? 0 : (std::max)(0.0, raid.due - world.elapsedSeconds);
+            observed.remainingSeconds =
+                raid.active ? (std::max)(0.0, raid.until - world.elapsedSeconds) : 0;
+            observed.healthFraction = raid.fraction;
+        }
+        for (unsigned i = 0; i < world.patrols.size(); ++i)
+        {
+            const auto& hunter = living.hunters[i];
+            const auto location = PatrolPosition(i);
+            auto& observed = world.patrols[i];
+            observed.village = i;
+            observed.level = hunter.Level();
+            observed.kills = hunter.kills;
+            observed.weapon = hunter.weapon;
+            observed.active = location.valid;
+            observed.escorting = location.escorting;
+            observed.returning = location.returning;
+            observed.recovering = location.recovering;
+            observed.x = location.x;
+            observed.y = location.y;
+            observed.health = location.health;
+            observed.maxHealth = hunter.MaxHealth();
+        }
+        const auto& ambush = legacy.convoyAmbush;
+        const auto& recovery = legacy.cargoRecovery;
+        auto& logistics = world.logistics;
+        logistics.escortVillage = legacy.patrolContracts.Reserved();
+        logistics.escortDuty = static_cast<int>(legacy.patrolContracts.escort.duty);
+        logistics.repairing = legacy.roadEvents.Active();
+        logistics.ambushSlot = ambush.slot;
+        logistics.enemies = static_cast<unsigned>(ambush.battle.enemies.size());
+        logistics.ambushRemaining = ambush.remaining;
+        logistics.recoverySlot = recovery.slot;
+        logistics.separated = recovery.Outstanding();
+        logistics.carried = recovery.Carried();
+        logistics.crewCarried = recovery.CrewCarried();
+        logistics.recoveryRemaining = recovery.remaining;
+        logistics.supportRequested = recovery.supportRequested;
+        logistics.crewWorking = recovery.crewWorking;
+    }
+
     void PublishMonitoring()
     {
         if (!monitoring.Due())
@@ -398,6 +460,7 @@ class Prototype
             return;
         }
         Monitoring::Snapshot snapshot;
+        CaptureMonitoringWorld(snapshot);
         if (!monitoringLabels)
         {
             BuildMonitoringLabels();
@@ -502,7 +565,7 @@ class Prototype
                  VillageSociety::Id(VillageEconomy::CargoSource(slot)),
                  VillageSociety::Id(VillageEconomy::CargoDestination(slot)),
                  VillageTrade::Name(cargo.item), cargo.quantity,
-                 cargo.state == VillageEconomy::CargoState::Returning});
+                 cargo.state == VillageEconomy::CargoState::Returning, cargo.separated});
         }
         snapshot.npcBonds.reserve(society.bonds.All().size());
         for (const auto& edge : society.bonds.All())
@@ -656,8 +719,31 @@ class Prototype
             mob.health = enemy.health;
             mob.maxHealth = enemy.maxHealth;
             mob.boss = enemy.boss;
+            mob.worldBoss = enemy.worldBoss;
             mob.state = enemy.telegraph > 0 ? "telegraph" : "active";
             snapshot.mobs.push_back(std::move(mob));
+        }
+        if (legacy.convoyAmbush.Active())
+        {
+            const auto origin = legacy.convoyAmbush.Origin();
+            for (const auto& enemy : legacy.convoyAmbush.battle.enemies)
+            {
+                if (enemy.health <= 0)
+                {
+                    continue;
+                }
+                Monitoring::Mob mob;
+                mob.id = enemy.id;
+                mob.x = origin.x + enemy.x;
+                mob.y = origin.y + enemy.y;
+                mob.health = enemy.health;
+                mob.maxHealth = enemy.maxHealth;
+                mob.source = "convoy";
+                mob.state = legacy.convoyAmbush.warning > 0 ? "warning"
+                            : enemy.telegraph > 0           ? "telegraph"
+                                                            : "active";
+                snapshot.mobs.push_back(std::move(mob));
+            }
         }
         monitoring.Submit(std::move(snapshot));
     }

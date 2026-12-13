@@ -7,6 +7,7 @@ const labels = {
   unverified:"미확인 소문", confirmed:"확정 사건", dismissed:"기각됨", camp:"캠프", settlement:"정착지", region:"임시 구역", external:"외부 기록",
   session_started:"관측 시작", player_respawned:"플레이어 회복", mob_defeated:"몹 처치", boss_awakened:"보스 등장", boss_defeated:"보스 처치",
   farming_lesson:"파밍 학습 완료", mood_changed:"기분 변경", crystal_gathered:"수정 채집", herb_gathered:"약초 채집",
+  living_world:"야생·순찰대 변화", convoy_ambush:"호송 습격", cargo_scattered:"보급 화물 분리", cargo_recovery:"화물 회수·수습", convoy_road_repair:"물자길 정비", resources_regrown:"자원 재생", camp_rest_completed:"안전 휴식", tonic_used:"영약 사용", camp_travel:"거점 이동", boss_victory:"토벌 기록", npc_conversation:"NPC 간 대화", npc_bond_reconciled:"NPC 관계 중재",
   rpg_action:"성장·제작·의뢰", quest_completed:"의뢰 결과", quest_accepted:"의뢰 수락", quest_updated:"의뢰 진행", quest_ready:"의뢰 목표 달성", shop_trade:"상점 거래", npc_dialogue:"주민 대화", npc_relationship:"주민 관계 변화", skill_cast:"스킬 사용", skill_learned:"스킬 습득·강화", murder_rumor:"살인 소문", murder:"살인 사건",
   at_home:"집에서 휴식", to_square:"광장으로 이동", socializing:"교류 중", returning_home:"귀가 중", delivering_letter:"편지 배달 중", courier_return:"배달 후 귀환", migrating:"이사 중",
   resident:"주민", courier:"우편 배달부", letter_sent:"편지 발송", letter_delivered:"편지 도착", traveler_news:"여행자 소식 전달", village_news:"마을 소식", village_rumor:"마을 소문", migration_started:"이사 출발", migration_arrived:"이사 완료"
@@ -15,8 +16,8 @@ const label = value => labels[value] || value || "—";
 const num = value => typeof value === "number" && Number.isFinite(value) ? value : 0;
 const pos = (x,y) => `(${num(x).toFixed(1)}, ${num(y).toFixed(1)})`;
 const node = (tag,text,className) => { const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(className)el.className=className; return el; };
-let state = null, npcPage = 0, eventPage = 0, wholeWorld = false;
-const NPC_PAGE = 50, EVENT_PAGE = 30;
+let state = null, npcPage = 0, eventPage = 0, bondPage = 0, wholeWorld = false;
+const NPC_PAGE = 50, EVENT_PAGE = 30, BOND_PAGE = 20;
 
 function badge(text, status="") { return node("span",text,`badge ${status}`); }
 function setConnection(text, cls) { $("connection").textContent=text; $("connection").className=`badge ${cls}`; }
@@ -69,6 +70,75 @@ function eventList() {
   }
   if(!result.rows.length)fragment.append(node("p","해당 사건이 없습니다.","empty"));
   $("events").replaceChildren(fragment);
+}
+function bondTable() {
+  if (!state) return;
+  const bonds = state.npcBonds || [];
+  const result = pages(bonds, bondPage, BOND_PAGE, "bond");
+  bondPage = result.page;
+  const names = new Map(state.npcs.map(n => [n.id, n.name || n.id]));
+  const fragment = document.createDocumentFragment();
+  for (const bond of result.rows) {
+    const affinity = num(bond.affinity);
+    const row = node("tr");
+    row.append(node("td", names.get(bond.firstId) || bond.firstId),
+      node("td", names.get(bond.secondId) || bond.secondId),
+      node("td", `${affinity <= -5 ? "갈등" : affinity >= 6 ? "협력" : "알아가는 사이"} · ${affinity}`),
+      node("td", `${num(bond.meetings)}회`), node("td", bond.reconciled ? "완료" : "—"));
+    fragment.append(row);
+  }
+  if (!result.rows.length) {
+    const row = node("tr"), cell = node("td", "기록된 관계가 없습니다. 이전 빌드는 관계 정보가 없을 수 있습니다.", "empty");
+    cell.colSpan = 5; row.append(cell); fragment.append(row);
+  }
+  $("bond-summary").textContent = `${bonds.length}쌍 · 협력 ${bonds.filter(b => num(b.affinity) >= 6).length} · 갈등 ${bonds.filter(b => num(b.affinity) <= -5).length}`;
+  $("bonds").replaceChildren(fragment);
+}
+function worldStatus() {
+  const world = state.world, fragment = document.createDocumentFragment();
+  const patrolRows = document.createDocumentFragment();
+  if (!world) {
+    $("world-clock").textContent = "이전 빌드 · 확장 월드 상태 미제공";
+    $("world-save").textContent = "최신 게임 빌드에서 야생·재앙·운송 상태를 관측할 수 있습니다.";
+    fragment.append(node("p", "기존 NPC·사건 관측은 계속 사용할 수 있습니다.", "empty"));
+  } else {
+    const seconds = value => `${Math.ceil(Math.max(0, num(value)))}초`;
+    const village = id => state.villages.find(v => v.id === `village/${id}`)?.name || `마을 ${id + 1}`;
+    $("world-clock").textContent = `세계 ${seconds(world.elapsedSeconds)} · ${world.stageTwo ? "연금원" : "오픈월드"} · 재생 대기 ${num(state.resourceRegrowth?.activeCooldowns)}곳`;
+    const card = (title, detail, warning = false) => {
+      const article = node("article", undefined, "world-card");
+      article.append(badge(title, warning ? "warn" : "live"), node("p", detail));
+      fragment.append(article);
+    };
+    card(`야생 ${num(world.generation)}세대`, `누적 사망 ${(world.deaths || []).map(num).reduce((a, b) => a + b, 0)} · 체력 기준 ×${num(world.toughness).toFixed(2)} / 공격 기준 ×${num(world.strength).toFixed(2)}`);
+    for (const raid of world.raids || []) {
+      const name = raid.kind === "calamity" ? "재앙 마왕" : "배회 지배자";
+      card(`${name} · ${raid.active ? "출현" : "대기"}`,
+        raid.active ? `지역 (${raid.regionX}, ${raid.regionY}) · 남은 체력 ${Math.round(num(raid.healthFraction) * 100)}% · 퇴각까지 ${seconds(raid.remainingSeconds)}` :
+          `다음 출현 가능까지 ${seconds(raid.nextInSeconds)} · 종료 ${num(raid.cycle)}회 · 안전한 생성 지점이 있어야 출현`, raid.active);
+    }
+    const logistics = world.logistics || {};
+    const duties = ["대기", "실물 호위", "도착 보고", "복귀", "출발 예약"];
+    card("보급 운송", `${logistics.escortVillage >= 0 ? village(logistics.escortVillage) : "호위 배정 없음"} · ${duties[logistics.escortDuty] || "대기"} · 실제 운송 ${(state.shipments || []).length}건${logistics.repairing ? " · 도로 정비 중" : ""}`);
+    card("호송 현장", logistics.ambushSlot >= 0 ? `습격자 ${num(logistics.enemies)}명 · 대기 ${seconds(logistics.ambushRemaining)}` : "진행 중인 습격 없음", logistics.ambushSlot >= 0);
+    card("화물 수습", logistics.recoverySlot >= 0 ? `미인계 ${num(logistics.separated)}개 · 직접 운반 ${num(logistics.carried)} / 순찰대 운반 ${num(logistics.crewCarried)} · 제한 ${seconds(logistics.recoveryRemaining)}${logistics.crewWorking ? " · 순찰대 수습 중" : logistics.supportRequested ? " · 지원 요청됨" : ""}` : "미인계 현장 없음", logistics.recoverySlot >= 0);
+    $("world-save").textContent = `${world.saveWritable ? "저장 가능" : "저장 잠김"} · ${world.saveStatus || "상태 미제공"} · 세계 변화는 게임 실행 중 진행하며 전체 일시정지에서는 멈춥니다.`;
+    for (const patrol of world.patrols || []) {
+      const row = node("tr");
+      const activity = !patrol.active ? "현장 비활성" : patrol.recovering ? "화물 수습" : patrol.returning ? "복귀" : patrol.escorting ? "호송 배정" : "경계·순찰";
+      row.append(node("td", village(patrol.village)), node("td", activity),
+        node("td", `Lv.${num(patrol.level)} · 무기 +${num(patrol.weapon)} · 사냥 ${num(patrol.kills)}`),
+        node("td", patrol.active ? `${Math.ceil(num(patrol.health))} / ${Math.ceil(num(patrol.maxHealth))}` : "—"),
+        node("td", patrol.active ? pos(patrol.x, patrol.y) : "—"));
+      patrolRows.append(row);
+    }
+  }
+  if (!patrolRows.childNodes.length) {
+    const row = node("tr"), cell = node("td", "순찰대 상태 미제공", "empty");
+    cell.colSpan = 5; row.append(cell); patrolRows.append(row);
+  }
+  $("world-status").replaceChildren(fragment);
+  $("patrols").replaceChildren(patrolRows);
 }
 function villages() {
   const opened=new Set([...$("villages").querySelectorAll("details[open]")].map(el=>el.dataset.villageId));
@@ -160,6 +230,7 @@ function drawMap() {
   for(const n of state.npcs)dot(num(n.x),num(n.y),n.state==="migrating"?"#e2ba69":"#87bea3",wholeWorld?2:4);
   for(const letter of state.letters||[])dot(num(letter.x),num(letter.y),"#f0d69a",wholeWorld?4:6);
   for(const m of state.mobs)dot(num(m.x),num(m.y),"#e48b79",m.boss?7:4);
+  for(const patrol of state.world?.patrols || [])if(patrol.active)dot(num(patrol.x),num(patrol.y),"#8cc5e3",5);
   dot(px,py,"#dbc18b",8);
 }
 $("map-mode").addEventListener("click",()=>{
@@ -177,9 +248,23 @@ function render(data) {
   $("npc-count").textContent=num(data.counts.npcs).toLocaleString();$("mob-count").textContent=num(data.counts.mobs).toLocaleString();
   $("village-count").textContent=num(data.counts.villages).toLocaleString();$("area-count").textContent=`전체 관측 구역 ${data.villages.length.toLocaleString()}개`;
   $("event-count").textContent=data.events.length.toLocaleString();$("rumor-count").textContent=`미확인 소문 ${data.events.filter(e=>e.status==="unverified").length}건`;
-  $("boss-state").textContent=data.combat.bossDefeated?"보스 처치 완료":data.combat.bossAwakened?"보스 등장":"보스 미등장";
+  $("boss-state").textContent=data.combat.bossDefeated?"초기 보스 토벌 완료 · 월드 교전은 계속":data.combat.bossAwakened?"초기 보스 해금":"초기 보스 미해금";
   $("player-position").textContent=`플레이어 ${pos(data.player.x,data.player.y)}${data.skills?` · 마력 ${Math.floor(num(data.skills.mana))}/100`:""}`;$("session").textContent=`세션 ${data.sessionId} · #${data.sequence}`;
-  villages();npcTable();eventList();communication();drawMap();
+  const types = $("event-type"), known = new Set([...types.options].map(option => option.value));
+  const observed = new Set(data.events.map(event => event.type));
+  for (const option of [...types.options]) {
+    if (option.dataset.observed && !observed.has(option.value) && types.value !== option.value) {
+      known.delete(option.value); option.remove();
+    }
+  }
+  for (const event of data.events) {
+    if (!known.has(event.type)) {
+      const option = node("option", label(event.type)); option.value = event.type;
+      option.dataset.observed = "true";
+      types.append(option); known.add(event.type);
+    }
+  }
+  villages();npcTable();eventList();communication();bondTable();worldStatus();drawMap();
 }
 async function poll() {
   try {
@@ -193,6 +278,7 @@ for(const id of ["npc-search","npc-village","npc-state"])$(id).addEventListener(
 for(const id of ["event-search","event-status","event-type"])$(id).addEventListener("input",()=>{eventPage=0;eventList();});
 $("npc-prev").addEventListener("click",()=>{npcPage--;npcTable();});$("npc-next").addEventListener("click",()=>{npcPage++;npcTable();});
 $("event-prev").addEventListener("click",()=>{eventPage--;eventList();});$("event-next").addEventListener("click",()=>{eventPage++;eventList();});
+$("bond-prev").addEventListener("click",()=>{bondPage--;bondTable();});$("bond-next").addEventListener("click",()=>{bondPage++;bondTable();});
 function example(kind){
   const data=kind==="event"?{kind:"event",data:{type:"murder_rumor",message:"동쪽 길에서 살인이 있었다는 소문이 돌고 있다.",villageId:"village/0",status:"unverified"}}:
     {kind:"village",data:{villageId:"village/0",classification:"benevolent",name:"잿빛 마을",atmosphere:"calm"}};
