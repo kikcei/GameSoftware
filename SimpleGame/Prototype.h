@@ -3800,9 +3800,9 @@ public:
         rpgMenu.Toggle(page);
         if (page == RpgMenu::Page::Patrol && rpgMenu.Open())
         {
-            const int near = NearPatrol(), local = VillageSociety::At(WorldX(), WorldY());
+            const int nearbyPatrol = NearPatrol(), local = VillageSociety::At(WorldX(), WorldY());
             rpgMenu.SelectPatrol(
-                near >= 0                               ? near
+                nearbyPatrol >= 0                       ? nearbyPatrol
                 : legacy.patrolContracts.Busy()         ? legacy.patrolContracts.escort.village
                 : local >= 0                            ? local
                 : legacy.patrolContracts.preferred >= 0 ? legacy.patrolContracts.preferred

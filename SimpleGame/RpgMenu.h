@@ -659,7 +659,7 @@ public:
             const auto& service = *context.patrolContracts;
             const auto& record = service.records[village];
             const auto& hunter = context.livingWorld->hunters[village];
-            const bool near = context.nearPatrol;
+            const bool inTalkRange = context.nearPatrol;
             const auto offer = service.Candidate(village, *context.economy, *context.society);
             const std::string briefing =
                 service.Describe(village) + "\nLv." + std::to_string(hunter.Level()) + " / " +
@@ -673,32 +673,32 @@ public:
                 (context.cargoRecovery ? context.cargoRecovery->Describe(village) : "");
             std::vector<Option> result{
                 {Action::PatrolTalk, record.met ? "지난 순찰과 물자길 이야기" : "순찰대와 인사하기",
-                 briefing, near},
+                 briefing, inTalkRange},
                 {Action::PatrolAccept, "공동 정찰 의뢰 수락",
                  "이 순찰대와 일반 몹 3마리의 전투에 함께 참여하세요. 순찰대 12타일 안에서 "
                  "플레이어가 공격한 적만 인정합니다. 기존 의뢰/드롭 보상은 유지합니다.",
-                 near && record.hunt == PatrolContracts::Hunt::Offered},
+                 inTalkRange && record.hunt == PatrolContracts::Hunt::Offered},
                 {Action::PatrolReport, "공동 정찰 결과 보고",
                  briefing +
                      "\n협력 이후 실제 보급 호송이 열립니다. 추가 XP·동전은 지급하지 않습니다.",
-                 near && record.hunt == PatrolContracts::Hunt::Ready},
+                 inTalkRange && record.hunt == PatrolContracts::Hunt::Ready},
                 {Action::PatrolPartner, "이 순찰대와 다음 사냥 동행",
                  "다음 야외 정찰에서 이 마을의 순찰대가 함께합니다. 다른 순찰대의 성장/의뢰 진행은 "
                  "보존합니다.",
-                 near && record.hunt != PatrolContracts::Hunt::Offered &&
+                 inTalkRange && record.hunt != PatrolContracts::Hunt::Offered &&
                      service.Reserved() != village && service.preferred != village},
                 {Action::PatrolStartEscort, "실물 보급 화물 호위 시작",
                  offer.reason + "\n우체국 근처의 순찰대와 접수하세요. 대화/지도만 열어 두거나 거점 "
                                 "이동으로 건너뛴 구간은 동행으로 계산하지 않습니다.",
-                 near && !context.patrolLocation.field && !context.patrolLocation.escorting &&
-                     context.patrolSafe && offer.ready},
+                 inTalkRange && !context.patrolLocation.field &&
+                     !context.patrolLocation.escorting && context.patrolSafe && offer.ready},
                 {Action::PatrolReportEscort, "호송 도착 결과 보고·복귀", briefing,
-                 near && service.Reserved() == village &&
+                 inTalkRange && service.Reserved() == village &&
                      service.escort.duty == PatrolContracts::Duty::Report},
                 {Action::PatrolRecall, "호위 복귀 요청·출발 예약 취소",
                  "순찰대는 실제 길을 따라 복귀합니다. 화물·배달부·창고 재고는 기존 운송을 계속하며 "
                  "변경하지 않습니다. 화물 수습 중이면 순찰대가 배달부에게 돌아온 뒤 요청하세요.",
-                 near && service.Reserved() == village &&
+                 inTalkRange && service.Reserved() == village &&
                      !(context.cargoRecovery && context.cargoRecovery->CrewForVillage(village)) &&
                      (service.escort.duty == PatrolContracts::Duty::Outbound ||
                       service.escort.duty == PatrolContracts::Duty::Waiting)},
@@ -714,15 +714,15 @@ public:
                  "우체국에서 다음 실제 화물의 호위를 예약합니다. 이웃 마을의 협력·재고 조건이 맞아 "
                  "물자가 출발할 때 순찰대가 실제로 합류합니다. 물자를 새로 만들거나 즉시 배송하지 "
                  "않습니다.",
-                 near && !context.patrolLocation.field && !context.patrolLocation.escorting &&
-                     context.patrolSafe && record.hunt == PatrolContracts::Hunt::Trusted &&
-                     !service.Busy()},
+                 inTalkRange && !context.patrolLocation.field &&
+                     !context.patrolLocation.escorting && context.patrolSafe &&
+                     record.hunt == PatrolContracts::Hunt::Trusted && !service.Busy()},
                 {Action::PatrolSupport, "순찰대에 화물 수습 지원 요청",
                  "대화를 마치면 이 순찰대가 흩어진 상자로 걸어가 회수하고 배달부에게 돌아와 "
                  "인계합니다. "
                  "전투가 끝난 뒤 요청할 수 있습니다. 플레이어가 운반하는 짐은 직접 인계하세요. "
                  "수습 중인 순찰대는 배달부에게 돌아온 뒤 복귀를 요청할 수 있습니다.",
-                 near && context.cargoRecovery && context.convoyAmbush &&
+                 inTalkRange && context.cargoRecovery && context.convoyAmbush &&
                      context.cargoRecovery->CanRequestSupport(village, service, *context.economy,
                                                               *context.society,
                                                               *context.convoyAmbush)}};

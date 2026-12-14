@@ -939,7 +939,7 @@ private:
         Text(r, x + 44, y + 24, npcGuide.title, Paper(), w - 58, .9f);
         Text(r, x + 14, y + (compact ? 46.f : 55.f), npcGuide.activity, Muted(), w - 28, .8f);
         Text(r, x + 14, y + (compact ? 66.f : 82.f), npcGuide.direction,
-             npcGuide.near ? Gold() : Paper(), w - 28, .8f);
+             npcGuide.inTalkRange ? Gold() : Paper(), w - 28, .8f);
         Text(r, x + 14, y + (compact ? 82.f : 113.f), "Backspace 인물 안내 해제", Sage(), w - 28,
              .75f);
     }
@@ -1273,7 +1273,7 @@ private:
         if (hint.empty())
         {
             const int rune = services.NearRuinsRune();
-            hint = npcGuide.near && !services.NearPortal()
+            hint = npcGuide.inTalkRange && !services.NearPortal()
                        ? "E  " + npcGuide.title + "와 대화 · 추적 인물 우선"
                    : rune >= 0 ? (legacy.rpg.Journal().RuinsAttuned(static_cast<unsigned>(rune))
                                       ? "이 문양에는 복원의 불씨가 남아 있습니다."
